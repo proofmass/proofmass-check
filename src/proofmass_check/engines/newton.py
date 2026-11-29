@@ -22,7 +22,7 @@ import newton
 import numpy as np
 import warp as wp
 from mujoco_warp import OverflowType
-from pxr import Usd, UsdPhysics
+from pxr import Sdf, Usd, UsdPhysics
 
 from proofmass_check.engines.base import (
     DropOutcome,
@@ -51,6 +51,12 @@ BUFFERS = {
 }
 FIRST_SIZES: dict[str, int] = {}  # empty: Newton's own sizes
 MAX_BUFFER = 8192  # a buffer this large does not grow again
+
+# A joint limit of the USD is hard, as in PhysX. Newton's own default limit is a soft spring (1e4 N m/rad,
+# 10 N m s/rad): a drive sent past the limit goes several degrees past it and bounces. MuJoCo's limit with
+# the shortest time constant it advises (two steps), critical damping, and an impedance near 1 holds it.
+LIMIT_SOLREF = (2 * STEP, 1.0)  # mjc:solreflimit: time constant (s), damping ratio
+LIMIT_SOLIMP = (0.99, 0.999, 0.001, 0.5, 2.0)  # mjc:solimplimit: MuJoCo's default, with dmin, dmax near 1
 
 
 def create() -> "NewtonEngine":
@@ -202,6 +208,7 @@ class _Sim:
                 stage.GetDefaultPrim().GetVariantSet(name).SetVariantSelection(value)
             for path in asset.free_roots:  # left out by the reader, and Newton would not build them
                 UsdPhysics.Joint(stage.GetPrimAtPath(path)).CreateJointEnabledAttr(False)
+            _hard_limits(stage)
         builder = newton.ModelBuilder()
         newton.solvers.SolverMuJoCo.register_custom_attributes(builder)  # so the importer reads the mjc: data
         # A held base: the importer fixes the root to the world, lifted by hold_base (a wheeled robot's, or 0).
@@ -331,6 +338,34 @@ class _Sim:
         for name, value in values.items():
             target[self.q_at[name]] = value
         self.control.joint_target_q.assign(target)
+
+
+def _hard_limits(stage: Usd.Stage) -> None:
+    """LIMIT_SOLREF and LIMIT_SOLIMP on each revolute and prismatic joint, on the current edit target.
+
+    A joint whose asset authors its own limit keeps what Newton makes of it: an mjc:solreflimit, a Newton
+    limit stiffness, or a soft PhysX limit (a physxLimit stiffness above 0; Newton does not read it, so
+    the joint keeps Newton's own soft limit). An authored mjc:solimplimit is kept too.
+    """
+    for prim in stage.Traverse():
+        if prim.IsA(UsdPhysics.RevoluteJoint):
+            axis = "angular"
+        elif prim.IsA(UsdPhysics.PrismaticJoint):
+            axis = "linear"
+        else:
+            continue
+        physx = prim.GetAttribute(f"physxLimit:{axis}:stiffness")
+        own = ("mjc:solreflimit", "newton:limitStiffness", f"newton:{axis}:limitStiffness")
+        if any(_authored(prim, name) for name in own) or (physx and (physx.Get() or 0.0) > 0.0):
+            continue
+        prim.CreateAttribute("mjc:solreflimit", Sdf.ValueTypeNames.DoubleArray).Set(list(LIMIT_SOLREF))
+        if not _authored(prim, "mjc:solimplimit"):
+            prim.CreateAttribute("mjc:solimplimit", Sdf.ValueTypeNames.DoubleArray).Set(list(LIMIT_SOLIMP))
+
+
+def _authored(prim: Usd.Prim, name: str) -> bool:
+    attribute = prim.GetAttribute(name)
+    return bool(attribute) and attribute.HasAuthoredValue()
 
 
 def _first_index(names, starts, total) -> dict[str, int]:

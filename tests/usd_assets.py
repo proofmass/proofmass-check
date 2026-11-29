@@ -216,8 +216,6 @@ def cabinet(path: Path) -> Path:
 
     frame: 10 kg, only a back panel behind the drawer.
     drawer: 2 kg, slides 0 to 0.4 m along X, with 20 N s/m of damping and no stiffness (a closer).
-    Without damping it would bounce between its limits in Newton, whose default joint limits are
-    soft springs, and never come to rest at a limit.
     door: 3 kg, its centre of mass 0.25 m from a vertical hinge, turns 0 to 90 deg.
     """
     stage = new_stage(path, "unit_cabinet")
