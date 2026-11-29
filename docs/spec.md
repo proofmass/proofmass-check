@@ -124,9 +124,12 @@ damping-only drive is a wheel there, so PASSIVE does not push it.
 
 - **Why:** an inertia far too small or too large is a wrong number, as when a unit is wrong, and
   the engines do not refuse it. Isaac Sim's Franka Panda gives each link about 1e-6 kg m² for
-  2 to 3 kg, as if its mass sat within 0.6 mm of one point. A drive then cannot stop the joint
-  that turns the upright arm about its own axis: in PhysX, its joint1 ran 75 deg past a target and
-  78 deg past a limit. With the inertia computed from its colliders, it reaches its targets.
+  0.4 to 3 kg, as if its mass sat within about 1 mm of one point. Alone, that did no harm we could
+  see. But its joint 4 rests at 0 deg, outside its limits, so holding the rest pose, as HOLD,
+  TRACK and LIMIT do, presses that joint into its limit. With both faults, joint1 ran 75 deg past
+  a target in a run of these checks in PhysX, and in a plain Isaac Sim scene it turned through
+  both of its limits. With the inertia computed from its colliders, it reaches its targets and
+  stops at its limit.
   Isaac Sim's TurtleBot3 gives its 5 g caster 0.001 kg m², a placeholder of a URDF, 870 times
   the reference; fixed to the base, it adds about half to the robot's inertia about Z.
 - **Setup:** none: INERTIA reads the file, and gives the same result in every engine. It runs
