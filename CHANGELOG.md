@@ -8,6 +8,15 @@ and the spec version.
 
 ## [Unreleased]
 
+### Fixed
+
+- The spec's reason for INERTIA (section 4.1): Franka Panda's joint1 does not fail in PhysX from its
+  near-zero inertia alone. It fails when its joint 4, which rests outside its limits, is also
+  pressed into a limit, as the joint checks do when they hold the rest pose: a plain Isaac Sim
+  scene shows it, and with either fault fixed, joint1 behaves. The text said that the inertia alone was
+  the cause, and that each link's mass sat within 0.6 mm of a point (it is 0.2 to 1.1 mm). The rule
+  and its numbers do not change.
+
 ## [0.5.0] - 2026-11-27
 
 The checks follow docs/spec.md, version 0.5. The spec holds the base of an asset with position

@@ -5,7 +5,7 @@
 The check reads the file and runs nothing, so it gives the same result in every engine. A body's
 inertia can be what it wants within a range: its mass can sit near its middle or near its rim.
 Outside that range by a factor of 100, the number is wrong, as when a unit is: Isaac Sim's Franka
-Panda gives each link about 1e-6 kg m^2 for 2 to 3 kg, as if its mass sat within 0.6 mm of a point.
+Panda gives each link about 1e-6 kg m^2 for 0.4 to 3 kg, as if its mass sat within about 1 mm of a point.
 """
 
 import math
