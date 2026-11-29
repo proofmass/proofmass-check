@@ -16,6 +16,11 @@ and the spec version.
   scene shows it, and with either fault fixed, joint1 behaves. The text said that the inertia alone was
   the cause, and that each link's mass sat within 0.6 mm of a point (it is 0.2 to 1.1 mm). The rule
   and its numbers do not change.
+- Newton: joint limits are hard, as in PhysX. Newton's own default limit is a soft spring, so a drive
+  sent past a limit went several degrees past it and bounced, and LIMIT failed: the unit arm by 5.5
+  deg, Kinova Gen3 by 56 deg, Fanuc CRX-10iA/L by 96 deg. The engine now gives each revolute and
+  prismatic joint MuJoCo's limit with a time constant of two steps, critical damping and an impedance
+  near 1 (`mjc:solreflimit`, `mjc:solimplimit`), unless the asset authors its own limit.
 
 ## [0.5.0] - 2026-11-27
 

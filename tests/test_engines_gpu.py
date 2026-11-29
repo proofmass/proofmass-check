@@ -129,6 +129,36 @@ def test_a_run_that_ends_in_nan_does_not_spoil_the_next_run(engine, arm):
     assert after.positions == pytest.approx(before.positions, abs=1e-6)
 
 
+@pytest.mark.parametrize(
+    ("authored", "solreflimit"),
+    [
+        ({}, (0.004, 1.0)),  # the engine's hard limit (LIMIT_SOLREF)
+        ({"mjc:solreflimit": [0.05, 0.5]}, (0.05, 0.5)),  # the asset's own MuJoCo limit
+        ({"newton:limitStiffness": 1e5}, (0.0, 0.0)),  # the asset's own Newton limit: no MuJoCo solreflimit
+        ({"physxLimit:angular:stiffness": 100.0}, (0.0, 0.0)),  # the asset's soft PhysX limit: Newton's own limit
+    ],
+)
+def test_newton_makes_a_limit_hard_unless_the_asset_authors_one(engine, tmp_path, authored, solreflimit):
+    """Newton's own default limit is a soft spring: the bar would go several degrees past it and bounce."""
+    if engine.name != "newton":
+        pytest.skip("the soft limits are Newton's")
+    import usd_assets
+    from pxr import Sdf, Usd
+
+    from proofmass_check.usd_reader import read_asset
+
+    path = usd_assets.arm(tmp_path / "arm.usda")
+    stage = Usd.Stage.Open(str(path))
+    joint = stage.GetPrimAtPath("/unit_arm/arm_joint")
+    for name, value in authored.items():
+        value_type = Sdf.ValueTypeNames.DoubleArray if isinstance(value, list) else Sdf.ValueTypeNames.Float
+        joint.CreateAttribute(name, value_type).Set(value)
+    stage.Save()
+    engine.open(read_asset(path), floor=None)
+    dof = engine.sim.qd_at["arm_joint"]
+    assert tuple(engine.sim.model.mujoco.solreflimit.numpy()[dof]) == pytest.approx(solreflimit)
+
+
 def test_a_measurement_that_runs_out_of_a_solver_buffer_runs_again_with_a_larger_one(engine, arm, monkeypatch):
     """MuJoCo Warp leaves out the contacts and constraints that do not fit in its buffers. With buffers this small,
     and no larger ones, the bar would go through the floor to 0.3 rad.
