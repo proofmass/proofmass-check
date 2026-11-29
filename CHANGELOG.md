@@ -29,6 +29,11 @@ and the spec version.
   limit after every step. Universal Robots UR5e had 44 unstable poses of 50 in STABLE and has none;
   Robotiq 2F-85 passes every check. Kinova Gen3's joint_6 and Franka Panda's joint1 and joint3 now
   go past their limits in Newton (4 and 66 deg): the colliding links had held them.
+- The spec's notes on Newton (section 5). They said that Newton's joint limits are soft; the engine
+  now makes them hard. They now also say which PhysX settings the engine gives Newton, and why a
+  stiff drive on a light link can fail HOLD, TRACK or LIMIT in Newton alone: MuJoCo solves a drive's
+  stiffness explicitly, and a drive at its force limit moves as if its link were far heavier. A
+  FAIL of that kind is checked in PhysX before it is taken as a fault of the asset.
 
 ## [0.5.0] - 2026-11-27
 
