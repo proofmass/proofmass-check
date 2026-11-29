@@ -286,17 +286,34 @@ note: a PASS does not cover it, and a report must say so next to the verdict, no
 | PhysX (Isaac Sim 6.1) | reference | 1/240 s; SPEED uses its own step | HOLD, TRACK, LIMIT, STABLE, SPEED, GRIP and SHAKE on an asset without PhysicsArticulationRootAPI |
 | Newton | experimental | 0.002 s, MuJoCo Warp solver | SPEED; STAND, DRIVE, TURN, STEER; the axes of a D6 joint, which the run's notes list |
 
-Two things about Newton that a reader of its results must know:
+What a reader of Newton's results must know:
 
 - **Results can differ from run to run.** On the GPU, the same asset can give slightly different
   numbers each run. A joint close to a rule's limit can pass in one run and fail in the next.
   PhysX gave the same numbers in every run we compared.
-- **Joint limits are soft.** When the USD does not set them, Newton's limits are stiff springs with
-  little damping. A joint without damping or friction can bounce between its limits and not come
-  to rest at one, so PASSIVE fails. In PhysX the same joint stops at the limit.
+- **The engine gives Newton three PhysX settings that Newton does not read.** Joint limits are hard
+  (Newton's own limit is a soft spring), an articulation's `physxArticulation:enabledSelfCollisions`
+  applies, and each joint keeps its speed within `physxJoint:maxJointVelocity`. A joint limit that
+  the USD makes soft for PhysX (`physxLimit` stiffness above 0) stays Newton's own soft limit.
 - **PhysX joint friction is not read.** `physxJoint:jointFriction` is a PhysX attribute. Newton
   moves the joint without it, so a joint that friction holds still in PhysX can pass PASSIVE in
   Newton. A note names each joint that has it, with its value, in every engine but PhysX.
+- **A stiff drive on a light link can fail in Newton alone.** PhysX solves a drive implicitly,
+  with its force limit. MuJoCo solves only the drive's damping implicitly, and its stiffness
+  explicitly. Three results follow, and no setting of the engine removes them at this step:
+  - A drive whose stiffness is too high for the link's inertia at this step swings and does not
+    settle, so HOLD or TRACK fails (in Newton: Universal Robots UR5e's wrist_3).
+  - A drive at its force limit, with damping that is large against the link's inertia, moves as if
+    the link were far heavier, so TRACK fails: the joint does not reach its target in time and
+    then goes past it (in Newton: Franka Panda's joints 5 to 7, Fanuc CRX-10iA/L's J4 to J6). A
+    force limit on the actuator instead of the joint makes these drives jump between their speed
+    limits.
+  - A stiff drive sent past a limit can push its joint several degrees past it, so LIMIT fails
+    (in Newton: Kinova Gen3's joint_6, 4 deg; it passes LIMIT in PhysX).
+
+  A shorter step makes these misses smaller (at 0.0005 s, Gen3's joint_6 goes 1.1 deg past its
+  limit and CRX passes TRACK) and makes a run about four times slower. A HOLD, TRACK or LIMIT FAIL
+  in Newton on such a joint is checked in PhysX before it is taken as a fault of the asset.
 
 ## 6. Results
 

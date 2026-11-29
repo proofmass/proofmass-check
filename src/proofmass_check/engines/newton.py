@@ -14,6 +14,16 @@ Not done yet:
 - The axes of a D6 joint: Newton builds a D6 joint as one joint with several degrees of freedom,
   and we do not address them one by one yet. The run's notes list these joints. Their speed limits
   are not applied either.
+
+Differences from PhysX that remain (docs/spec.md, section 5). PhysX solves a drive implicitly, with
+its force limit. MuJoCo solves the drive's damping implicitly, its stiffness explicitly, and Newton
+puts the drive's force limit on the joint (jnt_actfrcrange), not on the actuator:
+- A drive too stiff for its link's inertia at STEP swings: stable only while
+  (w dt)^2 < 4 + 2 dt kd / I, with w = sqrt(ke / I). UR5e's wrist_3 is 150 times over.
+- MuJoCo Warp drops the implicit damping only for a force that the actuator's own range clamps.
+  At the joint's limit it keeps it, so a saturated drive moves as if the link had dt x kd more
+  inertia (Franka's joint5: 9.2 kg m2 on 0.005). With the limit on the actuator, the damping turns
+  explicit, and such drives jump between their speed limits every step; so it stays on the joint.
 """
 
 import functools
