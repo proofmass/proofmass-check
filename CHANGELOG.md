@@ -8,6 +8,12 @@ and the spec version.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-11-29
+
+The checks follow docs/spec.md, version 0.5, as in 0.5.0. In Newton, joint limits are hard, an
+asset's self-collision flag and joint speed limits apply, and the spec says what Newton still does
+differently from PhysX. Newton results of 0.5.0 and 0.5.1 can differ.
+
 ### Fixed
 
 - The spec's reason for INERTIA (section 4.1): Franka Panda's joint1 does not fail in PhysX from its
@@ -333,7 +339,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/proofmass/proofmass-check/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/proofmass/proofmass-check/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/proofmass/proofmass-check/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/proofmass/proofmass-check/compare/v0.3.3...v0.4.0
