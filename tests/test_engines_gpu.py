@@ -159,6 +159,52 @@ def test_newton_makes_a_limit_hard_unless_the_asset_authors_one(engine, tmp_path
     assert tuple(engine.sim.model.mujoco.solreflimit.numpy()[dof]) == pytest.approx(solreflimit)
 
 
+@pytest.mark.parametrize(
+    ("authored", "fingers_collide"),
+    [
+        ({}, True),
+        ({"physxArticulation:enabledSelfCollisions": False}, False),
+        ({"physxArticulation:enabledSelfCollisions": True}, True),
+        ({"physxArticulation:enabledSelfCollisions": False, "newton:selfCollisionEnabled": True}, True),
+    ],
+)
+def test_newton_turns_off_self_collisions_as_the_asset_says(engine, tmp_path, authored, fingers_collide):
+    """Newton reads only newton:selfCollisionEnabled. Without the PhysX flag, an arm whose links touch would
+    collide with itself in Newton alone."""
+    if engine.name != "newton":
+        pytest.skip("PhysX reads its own flag")
+    import usd_assets
+    from pxr import Sdf, Usd
+
+    from proofmass_check.usd_reader import read_asset
+
+    path = usd_assets.gripper(tmp_path / "gripper.usda")
+    stage = Usd.Stage.Open(str(path))
+    for name, value in authored.items():
+        stage.GetDefaultPrim().CreateAttribute(name, Sdf.ValueTypeNames.Bool).Set(value)
+    stage.Save()
+    engine.open(read_asset(path), floor=None)
+    model, bodies = engine.sim.model, engine.sim.bodies
+    shape_body = model.shape_body.numpy().tolist()
+    left, right = (shape_body.index(bodies[f"/unit_gripper/finger_{side}"]) for side in "lr")
+    assert ((min(left, right), max(left, right)) not in model.shape_collision_filter_pairs) == fingers_collide
+
+
+def test_newton_keeps_a_joint_within_its_speed_limit(engine, arm):
+    """Newton's MuJoCo solver has no joint speed limit: the bar would swing at up to 680 deg/s, not 90."""
+    if engine.name != "newton":
+        pytest.skip("PhysX has its own speed limit")
+    engine.open(arm, floor=None)
+    sim = engine.sim
+    sim.reset()
+    sim.targets({"arm_joint": math.radians(30)})
+    speeds = []
+    for _ in range(100):  # 0.2 s: the bar is still on its way
+        sim.advance()
+        speeds.append(abs(float(sim.s0.joint_qd.numpy()[sim.qd_at["arm_joint"]])))
+    assert max(speeds) == pytest.approx(math.radians(90), rel=1e-5)
+
+
 def test_a_measurement_that_runs_out_of_a_solver_buffer_runs_again_with_a_larger_one(engine, arm, monkeypatch):
     """MuJoCo Warp leaves out the contacts and constraints that do not fit in its buffers. With buffers this small,
     and no larger ones, the bar would go through the floor to 0.3 rad.

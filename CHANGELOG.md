@@ -21,6 +21,14 @@ and the spec version.
   deg, Kinova Gen3 by 56 deg, Fanuc CRX-10iA/L by 96 deg. The engine now gives each revolute and
   prismatic joint MuJoCo's limit with a time constant of two steps, critical damping and an impedance
   near 1 (`mjc:solreflimit`, `mjc:solimplimit`), unless the asset authors its own limit.
+- Newton: an articulation's `physxArticulation:enabledSelfCollisions` and each joint's
+  `physxJoint:maxJointVelocity` apply, as in PhysX. Newton reads only its own self-collision flag,
+  and its MuJoCo solver has no joint speed limit, so the links of an arm collided with each other and
+  a drive swung far faster than the asset allows. The engine now copies the flag to
+  `newton:selfCollisionEnabled` (unless the asset authors it) and keeps each joint speed within its
+  limit after every step. Universal Robots UR5e had 44 unstable poses of 50 in STABLE and has none;
+  Robotiq 2F-85 passes every check. Kinova Gen3's joint_6 and Franka Panda's joint1 and joint3 now
+  go past their limits in Newton (4 and 66 deg): the colliding links had held them.
 
 ## [0.5.0] - 2026-11-27
 

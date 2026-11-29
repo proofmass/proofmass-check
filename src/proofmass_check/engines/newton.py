@@ -12,7 +12,8 @@ Not done yet:
 - SPEED: it needs a run at another physics step.
 - STAND, DRIVE, TURN, STEER: driving the wheels.
 - The axes of a D6 joint: Newton builds a D6 joint as one joint with several degrees of freedom,
-  and we do not address them one by one yet. The run's notes list these joints.
+  and we do not address them one by one yet. The run's notes list these joints. Their speed limits
+  are not applied either.
 """
 
 import functools
@@ -57,6 +58,14 @@ MAX_BUFFER = 8192  # a buffer this large does not grow again
 # the shortest time constant it advises (two steps), critical damping, and an impedance near 1 holds it.
 LIMIT_SOLREF = (2 * STEP, 1.0)  # mjc:solreflimit: time constant (s), damping ratio
 LIMIT_SOLIMP = (0.99, 0.999, 0.001, 0.5, 2.0)  # mjc:solimplimit: MuJoCo's default, with dmin, dmax near 1
+
+
+@wp.kernel
+def _clamp_speeds(qd: wp.array(dtype=wp.float32), limit: wp.array(dtype=wp.float32)):
+    """Each joint speed within its limit, as PhysX's maxJointVelocity keeps it. Newton's MuJoCo solver has no
+    joint speed limit of its own."""
+    i = wp.tid()
+    qd[i] = wp.clamp(qd[i], -limit[i], limit[i])
 
 
 def create() -> "NewtonEngine":
@@ -209,6 +218,7 @@ class _Sim:
             for path in asset.free_roots:  # left out by the reader, and Newton would not build them
                 UsdPhysics.Joint(stage.GetPrimAtPath(path)).CreateJointEnabledAttr(False)
             _hard_limits(stage)
+            _self_collisions(stage)
         builder = newton.ModelBuilder()
         newton.solvers.SolverMuJoCo.register_custom_attributes(builder)  # so the importer reads the mjc: data
         # A held base: the importer fixes the root to the world, lifted by hold_base (a wheeled robot's, or 0).
@@ -234,6 +244,7 @@ class _Sim:
         names = [label.rsplit("/", 1)[-1] for label in model.joint_label]
         self.q_at = _first_index(names, model.joint_q_start.numpy().tolist(), model.joint_coord_count)
         self.qd_at = _first_index(names, model.joint_qd_start.numpy().tolist(), model.joint_dof_count)
+        self.speed_limit = _speed_limits(asset, self.qd_at, model.joint_dof_count)
         free = int(newton.JointType.FREE)
         self.free = [n for n, t in zip(names, model.joint_type.numpy().tolist(), strict=True) if t == free]
         self.bodies = dict(info["path_body_map"])  # USD path: body index
@@ -265,6 +276,8 @@ class _Sim:
 
     def _step(self):
         self.solver.step(self.s0, self.s1, self.control, None, STEP)
+        if self.speed_limit is not None:  # Newton gives the state to MuJoCo again at each step, so this holds
+            wp.launch(_clamp_speeds, self.model.joint_dof_count, (self.s1.joint_qd, self.speed_limit), device=DEVICE)
         self.s0, self.s1 = self.s1, self.s0
 
     def reset(self, lift: float = 0.0):
@@ -361,6 +374,28 @@ def _hard_limits(stage: Usd.Stage) -> None:
         prim.CreateAttribute("mjc:solreflimit", Sdf.ValueTypeNames.DoubleArray).Set(list(LIMIT_SOLREF))
         if not _authored(prim, "mjc:solimplimit"):
             prim.CreateAttribute("mjc:solimplimit", Sdf.ValueTypeNames.DoubleArray).Set(list(LIMIT_SOLIMP))
+
+
+def _self_collisions(stage: Usd.Stage) -> None:
+    """An articulation's physxArticulation:enabledSelfCollisions as newton:selfCollisionEnabled, on the current
+    edit target. Newton reads only its own attribute (the PhysX one only with its PhysX schema resolver), so
+    the links of an arm that turns them off would collide with each other in Newton alone. An authored
+    newton:selfCollisionEnabled is kept."""
+    for prim in stage.Traverse():
+        if _authored(prim, "physxArticulation:enabledSelfCollisions") and not _authored(
+            prim, "newton:selfCollisionEnabled"
+        ):
+            value = bool(prim.GetAttribute("physxArticulation:enabledSelfCollisions").Get())
+            prim.CreateAttribute("newton:selfCollisionEnabled", Sdf.ValueTypeNames.Bool).Set(value)
+
+
+def _speed_limits(asset: Asset, qd_at: dict[str, int], dofs: int) -> wp.array | None:
+    """Each degree of freedom's speed limit (rad/s or m/s; inf for none), or None when no joint has one."""
+    limits = np.full(dofs, np.inf, np.float32)
+    for joint in asset.joints:
+        if joint.name in qd_at and math.isfinite(joint.max_speed) and joint.max_speed > 0:
+            limits[qd_at[joint.name]] = joint.max_speed
+    return wp.array(limits, dtype=wp.float32, device=DEVICE) if np.isfinite(limits).any() else None
 
 
 def _authored(prim: Usd.Prim, name: str) -> bool:
