@@ -259,9 +259,27 @@ class Asset:
 
     @property
     def root_body(self) -> str:
-        """The first body that no joint carries."""
-        carried = {j.body1 for j in self.joints if j.body0 and j.body1}
-        return next((path for path in self.bodies if path not in carried), next(iter(self.bodies)))
+        """The body the asset hangs from: the body a fixed joint holds to the world, else the one jointed body
+        that no joint carries (a joint carries body1).
+
+        A file may write its joints the other way, from the outer links in: each of Isaac Sim's Leatherback
+        joints has the part nearer the chassis as body1, so its four wheels and four shock ends are carried
+        by nothing. When the joints leave other than one such body, the root is the body with the most
+        joints, as a chassis is; the first of them on a tie. An asset whose bodies have no joints between
+        them hangs from its first body.
+        """
+        fixed = [j.body0 or j.body1 for j in self.joints if j.name in self.world_fixed]
+        if fixed:
+            return fixed[0]
+        linked = [j for j in self.joints if j.body0 and j.body1]
+        carried = {j.body1 for j in linked}
+        jointed = [path for path in self.bodies if any(path in (j.body0, j.body1) for j in linked)]
+        tops = [path for path in jointed if path not in carried]
+        if len(tops) == 1:
+            return tops[0]
+        if jointed:
+            return max(jointed, key=lambda path: sum(path in (j.body0, j.body1) for j in linked))
+        return next(iter(self.bodies))
 
     def carried(self, body: str) -> list[str]:
         """The bodies that `body` carries through joints (body0 to body1), itself first."""
