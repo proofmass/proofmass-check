@@ -18,6 +18,15 @@ and the spec version.
   damping-only drive on a wheeled robot is a wheel is gone: a wheel has no limits, so PASSIVE never
   pushed one, and the rule only hid such a suspension.
 
+### Fixed
+
+- The root body of an asset whose joints are written from the outer links in (spec 0.6, section 3).
+  Isaac Sim's Leatherback has the part nearer the chassis as body1 of each joint, so the root body
+  was "the first body no joint carries": its rear right wheel. The checks held the car by that
+  wheel. The root is now the body a fixed joint holds to the world, else the one body no joint
+  carries, else the body with the most joints: Leatherback's chassis. Of 49 other assets (Isaac
+  Sim's arms and wheeled robots, Lightwheel's set, the test assets), none changes its root.
+
 ## [0.5.1] - 2026-11-29
 
 The checks follow docs/spec.md, version 0.5, as in 0.5.0. In Newton, joint limits are hard, an

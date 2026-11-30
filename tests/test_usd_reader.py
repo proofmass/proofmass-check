@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Paweł Kikta
 # SPDX-License-Identifier: Apache-2.0
+import dataclasses
 import math
 
 import numpy as np
@@ -234,3 +235,20 @@ def test_physx_joint_friction(tmp_path):
     asset = read_asset(path)
     assert asset.joint("door_joint").physx_friction == pytest.approx(5.0)
     assert asset.joint("drawer_joint").physx_friction == 0.0
+
+
+def test_the_root_body_with_joints_written_from_the_outer_links_in(rover, arm, loose_arm):
+    """Isaac Sim's Leatherback writes each joint with the part nearer the chassis as body1. Then the wheels are
+    carried by nothing, and the root is the body with the most joints: the chassis, not a wheel."""
+
+    def reversed_joints(asset):
+        flipped = [
+            dataclasses.replace(j, body0=j.body1, body1=j.body0) if j.body0 and j.body1 else j for j in asset.joints
+        ]
+        return dataclasses.replace(asset, joints=tuple(flipped))
+
+    assert rover.root_body == reversed_joints(rover).root_body == "/rover/base"
+    # a body fixed to the world is the root, whichever way the other joints go
+    assert arm.root_body == reversed_joints(arm).root_body == "/unit_arm/base"
+    # a single chain written the other way has one body that nothing carries, and it is the root
+    assert reversed_joints(loose_arm).root_body == "/unit_arm/arm"

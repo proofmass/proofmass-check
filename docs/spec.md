@@ -1,7 +1,8 @@
 # proofmass-check specification
 
 Version 0.6 (draft). Version 0.6 does not push a joint that its damper holds, as a lock does
-(PASSIVE, section 4.1).
+(PASSIVE, section 4.1), and finds the root body of an asset whose joints are written from the outer
+links in (section 3).
 Version 0.5 holds the base of an asset with position drives that is not fixed
 to the world (section 3), leaves out a D6 joint to the world with every axis free (section 2), and
 adds INERTIA (section 4.1).
@@ -105,6 +106,13 @@ not a wheeled robot is held: every check runs with its root body fixed where the
 scene fixes an arm, and with no floor (section 1). The checks then test its drives, not how it
 stands. A note says so. Isaac Sim's Franka Panda is such an asset once its root joint is left out
 (section 2): held, it gives in PhysX the same results as with that joint.
+
+**The root body** is the body a fixed joint holds to the world. Else it is the one body, of those
+joined to another, that no joint carries (a joint carries its body1). A file can write its joints the
+other way, from the outer links in: Isaac Sim's Leatherback has the part nearer the chassis as body1,
+so its wheels are carried by nothing. When there is not exactly one such body, the root is the body
+with the most joints, as a chassis is. A single chain written the other way still gives its outer
+link: nothing in the file tells the two ends apart.
 
 **Wheeled robots.** LOAD, the drive checks and PASSIVE run with the robot's root body held
 `BASE_LIFT` = 0.05 m above its file pose, so the wheels do not touch the floor. A wheel has no
