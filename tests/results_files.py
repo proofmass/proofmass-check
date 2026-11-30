@@ -20,6 +20,7 @@ def results(
     engine_cannot_run=None,
     wheels_without_mobile=None,
     gripper_without_site=None,
+    wheels_without_force_limit=None,
 ) -> dict:
     """A results file. verdicts: {check ID: verdict}. measurements: {check ID: [measurement, ...]}.
 
@@ -54,6 +55,8 @@ def results(
         data["gripper_without_site"] = list(gripper_without_site)
     if wheels_without_mobile is not None:
         data["wheels_without_mobile"] = list(wheels_without_mobile)
+    if wheels_without_force_limit is not None:
+        data["wheels_without_force_limit"] = list(wheels_without_force_limit)
     return data
 
 

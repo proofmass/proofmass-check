@@ -98,7 +98,9 @@ drive) gets a note that names them, and `wheels_without_mobile` in `results.json
 checks do not run on it. In the same way, an asset without a gripper site whose joints look like a
 gripper's fingers (a joint that others follow, or driven sliding joints with limits on one body that
 move along one line) gets a note, and `gripper_without_site` lists them: GRIP and SHAKE do not run
-on it. When LOAD
+on it. A wheeled robot whose driven wheels have no force limit (a drive `maxForce` that is not set, infinite,
+or the largest float, 3.4e38, as Isaac Sim writes it) gets a note, and `wheels_without_force_limit` lists them: their motors give any torque, so no check
+tests whether they can move the robot. When LOAD
 finds that the engine did not build every joint, every other check reports `N/A`.
 
 **A base that is not fixed.** An asset with a position drive that is not fixed to the world and is
@@ -339,7 +341,8 @@ the engine cannot run yet (section 5). Results of tool 0.3.0 and older do not ha
 `wheels_without_mobile` lists the joints that look like wheels on an asset with no mobile description
 (section 3). Results of tool 0.3.2 and older do not have it. `gripper_without_site` lists the joints that
 look like a gripper's fingers on an asset with no gripper site (section 3). Results of tool 0.3.3 and
-older do not have it.
+older do not have it. `wheels_without_force_limit` lists the driven wheels with no force limit (section 3).
+Results of tool 0.6.0 and older do not have it.
 
 **Measurements.** Each check that ran also lists the numbers it compared with its rule, so that a
 program can read them without the detail text. A measurement has a subject (a joint, a gripper

@@ -8,6 +8,13 @@ and the spec version.
 
 ## [Unreleased]
 
+### Added
+
+- "torque not checked": a note, `wheels_without_force_limit` in `results.json` (a new optional
+  field) and a mark next to the verdict in the GUI and the HTML report, when a wheeled robot's driven
+  wheels have no force limit (`maxForce`). Their motors then give any torque, so STAND, DRIVE, TURN
+  and STEER pass however weak the real motors are. Isaac Sim's wheeled robots have none.
+
 ### Fixed
 
 - Newton: an asset its USD importer refuses with a `ValueError` or `NotImplementedError`, such as

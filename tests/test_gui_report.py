@@ -88,6 +88,14 @@ def test_html_marks_a_grip_that_was_not_checked():
     assert "1 of these assets have joints that look like a gripper's fingers" in page
 
 
+def test_html_marks_wheel_torque_that_was_not_checked():
+    rover = results("rover", verdicts={"LOAD": "PASS", "DRIVE": "PASS"}, wheels_without_force_limit=["left_wheel"])
+    page = report.to_html([_run("rover.json", rover), _run("arm.json", results())], made="today")
+    assert '<span class=badge title="left_wheel have no force limit (maxForce)' in page
+    assert page.count(">torque not checked</span>") == 2  # the matrix and the rover's section
+    assert "1 of these robots have driven wheels with no force limit" in page
+
+
 def test_html_shows_every_verdict_reason_and_note():
     data = results(
         engine="newton",

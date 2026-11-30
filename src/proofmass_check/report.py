@@ -55,6 +55,7 @@ def to_dict(run: Run) -> dict:
     data["engine_cannot_run"] = list(run.engine_cannot_run)
     data["gripper_without_site"] = list(run.gripper_without_site)
     data["wheels_without_mobile"] = list(run.wheels_without_mobile)
+    data["wheels_without_force_limit"] = list(run.wheels_without_force_limit)
     data["checks"] = [_check(r) for r in run.results]
     data["passed"] = run.passed
     data["seconds"] = run.seconds

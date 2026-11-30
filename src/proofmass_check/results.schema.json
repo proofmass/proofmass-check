@@ -58,6 +58,11 @@
       "description": "Joints that look like wheels on an asset whose root layer has no SimReady_Metadata.mobile: the wheeled checks did not run on it (docs/spec.md, section 3). Older results do not have it.",
       "items": {"type": "string"}
     },
+    "wheels_without_force_limit": {
+      "type": "array",
+      "description": "Driven wheels whose drive has no force limit (maxForce): the wheeled checks did not test whether the motors can move the robot (docs/spec.md, section 3). Older results do not have it.",
+      "items": {"type": "string"}
+    },
     "checks": {
       "type": "array",
       "items": {
