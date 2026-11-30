@@ -190,6 +190,29 @@ def test_newton_turns_off_self_collisions_as_the_asset_says(engine, tmp_path, au
     assert ((min(left, right), max(left, right)) not in model.shape_collision_filter_pairs) == fingers_collide
 
 
+def test_newton_refuses_a_joint_written_from_the_outer_link_in_with_one_line(engine, tmp_path):
+    """Newton's importer refuses such a joint (Isaac Sim's Leatherback has them) with a ValueError. The engine
+    reports it as an EngineBuildError, which the CLI prints as one line, not a traceback."""
+    if engine.name != "newton":
+        pytest.skip("PhysX builds such a joint")
+    import usd_assets
+    from pxr import Gf, Usd, UsdPhysics
+
+    from proofmass_check.engines import EngineBuildError
+    from proofmass_check.usd_reader import read_asset
+
+    path = usd_assets.arm(tmp_path / "arm.usda")
+    stage = Usd.Stage.Open(str(path))
+    hinge = UsdPhysics.RevoluteJoint(stage.GetPrimAtPath("/unit_arm/arm_joint"))
+    hinge.GetBody0Rel().SetTargets(["/unit_arm/arm"])
+    hinge.GetBody1Rel().SetTargets(["/unit_arm/base"])
+    hinge.GetLocalPos0Attr().Set(Gf.Vec3f(0, 0, 0))
+    hinge.GetLocalPos1Attr().Set(Gf.Vec3f(0, 0, 0.25))
+    stage.Save()
+    with pytest.raises(EngineBuildError, match=r"^Newton cannot load this asset: Reversed joints are not supported"):
+        engine.open(read_asset(path), floor=None)
+
+
 def test_newton_keeps_a_joint_within_its_speed_limit(engine, arm):
     """Newton's MuJoCo solver has no joint speed limit: the bar would swing at up to 680 deg/s, not 90."""
     if engine.name != "newton":
