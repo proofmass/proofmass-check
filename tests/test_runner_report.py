@@ -103,3 +103,9 @@ def test_wheels_without_their_description_are_in_the_results(rover):
     data = report.to_dict(run)
     jsonschema.validate(data, SCHEMA)
     assert data["wheels_without_mobile"] == ["left_wheel_joint", "right_wheel_joint"]
+
+
+def test_wheels_without_a_force_limit_are_in_the_results(rover):
+    data = report.to_dict(run_checks(IdealEngine(), rover, Settings()))
+    jsonschema.validate(data, SCHEMA)
+    assert data["wheels_without_force_limit"] == ["left_wheel_joint", "right_wheel_joint"]

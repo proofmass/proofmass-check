@@ -30,6 +30,7 @@ class Plan:
     engine_cannot_run: tuple[str, ...] = ()  # checks the asset needs that the engine cannot run yet
     gripper_without_site: tuple[str, ...] = ()  # joints that look like fingers, on an asset with no gripper site
     wheels_without_mobile: tuple[str, ...] = ()  # joints that look like wheels, on an asset with no mobile description
+    wheels_without_force_limit: tuple[str, ...] = ()  # driven wheels whose drive has no maxForce
 
     def runs(self, check_id: str) -> bool:
         return check_id not in self.skip
@@ -92,9 +93,40 @@ def make_plan(
             f"{', '.join(fingers)} look like a gripper's fingers, but the asset has no gripper site "
             "(gripper_maxOpening, gripper_maxPayload), so GRIP and SHAKE do not run (docs/spec.md, GRIP)"
         )
+    unlimited = _unlimited_wheels(asset)
+    if unlimited:  # an ideal motor gives any torque, so DRIVE passes however weak the real motor is
+        notes.append(
+            f"{', '.join(unlimited)} have no force limit (maxForce), so their motors give any torque: STAND, DRIVE, "
+            "TURN and STEER do not test whether the motors can move the robot (docs/spec.md, section 3)"
+        )
     return Plan(
-        skip, driven, limited, speed_limited, passive, site, tuple(notes), cannot, tuple(fingers), tuple(wheels)
+        skip,
+        driven,
+        limited,
+        speed_limited,
+        passive,
+        site,
+        tuple(notes),
+        cannot,
+        tuple(fingers),
+        tuple(wheels),
+        tuple(unlimited),
     )
+
+
+NO_FORCE_LIMIT = 1e30  # a maxForce this large is no limit: files write inf or the largest float32, 3.4e38
+
+
+def _unlimited_wheels(asset: Asset) -> list[str]:
+    """The driven wheels of a described robot whose drive has no force limit. It decides nothing but a note."""
+    if asset.wheeled is None:
+        return []
+    names = []
+    for wheel in asset.wheeled.wheels:
+        drive = asset.joint(wheel.name).drive
+        if wheel.driven and drive and (drive.max_force is None or drive.max_force >= NO_FORCE_LIMIT):
+            names.append(wheel.name)
+    return names
 
 
 def _fingers(asset: Asset) -> list[str]:

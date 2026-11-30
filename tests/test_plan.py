@@ -76,6 +76,25 @@ def test_wheels_without_their_description_are_noted(rover, cabinet):
     assert not any("look like wheels" in n for n in make_plan(cabinet, "physx", ALL, Settings()).notes)
 
 
+def test_wheels_without_a_force_limit_are_noted(rover, arm):
+    note = (
+        "left_wheel_joint, right_wheel_joint have no force limit (maxForce), so their motors give any torque: STAND, "
+        "DRIVE, TURN and STEER do not test whether the motors can move the robot (docs/spec.md, section 3)"
+    )
+    plan = make_plan(rover, "physx", ALL, Settings())  # the rover's wheel drives have no maxForce, as Isaac Sim's
+    assert note in plan.notes and plan.wheels_without_force_limit == ("left_wheel_joint", "right_wheel_joint")
+    left = rover.joint("left_wheel_joint")
+    limited = dataclasses.replace(left, drive=dataclasses.replace(left.drive, max_force=5.0))
+    one = dataclasses.replace(rover, joints=tuple(limited if j is left else j for j in rover.joints))
+    assert make_plan(one, "physx", ALL, Settings()).wheels_without_force_limit == ("right_wheel_joint",)
+    largest = dataclasses.replace(left, drive=dataclasses.replace(left.drive, max_force=3.4028234663852886e38))
+    as_isaac = dataclasses.replace(rover, joints=tuple(largest if j is left else j for j in rover.joints))
+    assert make_plan(as_isaac, "physx", ALL, Settings()).wheels_without_force_limit == plan.wheels_without_force_limit
+    assert make_plan(arm, "physx", ALL, Settings()).wheels_without_force_limit == ()
+    bare = dataclasses.replace(rover, wheeled=None)  # its wheels are not checked at all, which has its own mark
+    assert make_plan(bare, "physx", ALL, Settings()).wheels_without_force_limit == ()
+
+
 def test_fingers_without_a_gripper_site_are_noted(gripper, arm):
     bare = dataclasses.replace(gripper, sites=())  # a gripper from another maker: fingers, no site
     plan = make_plan(bare, "physx", ALL, Settings())

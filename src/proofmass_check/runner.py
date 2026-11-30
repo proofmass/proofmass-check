@@ -38,6 +38,7 @@ class Run:
     engine_cannot_run: tuple[str, ...] = ()  # checks the asset needs that the engine cannot run yet
     gripper_without_site: tuple[str, ...] = ()  # joints that look like fingers, with no gripper site
     wheels_without_mobile: tuple[str, ...] = ()  # joints that look like wheels, with no mobile description
+    wheels_without_force_limit: tuple[str, ...] = ()  # driven wheels whose drive has no maxForce
 
     @property
     def passed(self) -> bool:
@@ -103,6 +104,7 @@ def run_checks(
         engine_cannot_run=plan.engine_cannot_run,
         gripper_without_site=plan.gripper_without_site,
         wheels_without_mobile=plan.wheels_without_mobile,
+        wheels_without_force_limit=plan.wheels_without_force_limit,
     )
 
 

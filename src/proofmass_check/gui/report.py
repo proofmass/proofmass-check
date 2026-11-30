@@ -119,6 +119,13 @@ def to_html(runs: list[Run], title: str = "proofmass-check results", full_paths:
             f"<p class=callout>{ungripped} of these assets have joints that look like a gripper's fingers but no "
             "gripper site, so GRIP and SHAKE did not run. They carry the mark &quot;grip not checked&quot;.</p>"
         )
+    unlimited = sum(bool(d.get("wheels_without_force_limit")) for d in runs_details)
+    if unlimited:
+        parts.append(
+            f"<p class=callout>{unlimited} of these robots have driven wheels with no force limit (maxForce): their "
+            "motors give any torque, so the wheeled checks did not test whether the motors can move the robot. They "
+            "carry the mark &quot;torque not checked&quot;.</p>"
+        )
     undescribed = sum(bool(d.get("wheels_without_mobile")) for d in runs_details)
     if undescribed:
         parts.append(
@@ -174,6 +181,13 @@ def _result(d: dict) -> str:
             "SHAKE did not run."
         )
         marks.append(f'<span class=badge title="{escape(why)}">grip not checked</span>')
+    unlimited = d.get("wheels_without_force_limit", [])
+    if unlimited:
+        why = (
+            f"{', '.join(unlimited)} have no force limit (maxForce), so their motors give any torque: the wheeled "
+            "checks did not test whether the motors can move the robot."
+        )
+        marks.append(f'<span class=badge title="{escape(why)}">torque not checked</span>')
     return " ".join([main, *marks])
 
 

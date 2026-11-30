@@ -69,6 +69,7 @@ function result(run, big) {
   const gaps = run.engine_cannot_run || [];
   const wheels = run.wheels_without_mobile || [];
   const fingers = run.gripper_without_site || [];
+  const unlimited = run.wheels_without_force_limit || [];
   const marks = [
     gaps.length ? h('span', {class: 'badge',
       title: `The ${run.engine} engine cannot run ${gaps.join(', ')} on this asset yet, so this result does not cover them.`},
@@ -81,6 +82,10 @@ function result(run, big) {
       title: `${fingers.join(', ')} look like a gripper's fingers, but the asset has no gripper site `
         + '(gripper_maxOpening, gripper_maxPayload), so GRIP and SHAKE did not run.'},
     'grip not checked') : null,
+    unlimited.length ? h('span', {class: 'badge',
+      title: `${unlimited.join(', ')} have no force limit (maxForce), so their motors give any torque: `
+        + 'the wheeled checks did not test whether the motors can move the robot.'},
+    'torque not checked') : null,
   ].filter(Boolean);
   if (!marks.length) return main;
   return h('span', {}, main, marks.map(m => [' ', m]));
@@ -375,6 +380,10 @@ function folderView(folderId, batch) {
     runs.some(r => (r.gripper_without_site || []).length)
       ? banner("Some assets have joints that look like a gripper's fingers but no gripper site, so GRIP and SHAKE "
         + 'did not run. They carry the mark "grip not checked".') : null,
+    runs.some(r => (r.wheels_without_force_limit || []).length)
+      ? banner('Some robots have driven wheels with no force limit (maxForce): their motors give any torque, so the '
+        + 'wheeled checks did not test whether the motors can move the robot. They carry the mark "torque not checked".')
+      : null,
     runs.some(r => (r.wheels_without_mobile || []).length)
       ? banner('Some assets have joints that look like wheels but no SimReady_Metadata.mobile, so their wheeled checks '
         + 'did not run. They carry the mark "wheels not checked" (docs/wheeled-robots.md).') : null,
