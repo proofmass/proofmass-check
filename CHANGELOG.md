@@ -8,6 +8,12 @@ and the spec version.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-30
+
+The checks follow docs/spec.md, version 0.6. PASSIVE does not push a joint that its damper holds,
+and the root body of an asset whose joints are written from the outer links in is its chassis, not
+a wheel. Results of spec 0.5 and 0.6 are not compared.
+
 ### Changed
 
 - Spec 0.6: PASSIVE does not push a joint that its damper holds, as a lock does. A joint whose
@@ -358,7 +364,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/proofmass/proofmass-check/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/proofmass/proofmass-check/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/proofmass/proofmass-check/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/proofmass/proofmass-check/compare/v0.4.0...v0.4.1
