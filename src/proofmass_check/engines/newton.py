@@ -237,7 +237,10 @@ class _Sim:
             import_options = {"floating": False, "xform": wp.transform((0.0, 0.0, hold_base), wp.quat_identity())}
         try:
             info = builder.add_usd(stage, **import_options)
-        except RuntimeError as e:  # Newton's importer refuses a stage with composition errors, such as a missing file
+        except (ValueError, NotImplementedError) as e:  # the importer refuses the asset: reversed joints, a joint
+            # type or a shape it does not support, an actuator on a joint it cannot drive
+            raise EngineBuildError(f"Newton cannot load this asset: {' '.join(str(e).split())}") from e
+        except RuntimeError as e:  # a stage with composition errors, such as a missing file
             if not str(e).startswith("USD stage has composition errors"):
                 raise
             raise EngineBuildError(f"Newton cannot load this asset: {' '.join(str(e).split())}") from e

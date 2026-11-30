@@ -8,6 +8,13 @@ and the spec version.
 
 ## [Unreleased]
 
+### Fixed
+
+- Newton: an asset its USD importer refuses with a `ValueError` or `NotImplementedError`, such as
+  Isaac Sim's Leatherback with its joints written from the outer links in ("Reversed joints are not
+  supported"), gives the one-line "Newton cannot load this asset" error, as a missing file does,
+  not a traceback.
+
 ## [0.6.0] - 2026-11-30
 
 The checks follow docs/spec.md, version 0.6. PASSIVE does not push a joint that its damper holds,
