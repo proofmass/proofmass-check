@@ -8,6 +8,16 @@ and the spec version.
 
 ## [Unreleased]
 
+### Changed
+
+- Spec 0.6: PASSIVE does not push a joint that its damper holds, as a lock does. A joint whose
+  damping-only drive needs more than `DAMPER_LOCK` = 10 times `HAND_FORCE` at the handle to cross
+  its range in half the push is listed as held, with the push it would take; when every joint is
+  held so, PASSIVE is N/A. Isaac Sim's iRobot Create 3 holds its wheel drops with 1e7 N s/m: PASSIVE
+  pushed them with 2e5 N, on a robot of 3 kg, and failed in both engines. The rule that a
+  damping-only drive on a wheeled robot is a wheel is gone: a wheel has no limits, so PASSIVE never
+  pushed one, and the rule only hid such a suspension.
+
 ## [0.5.1] - 2026-11-29
 
 The checks follow docs/spec.md, version 0.5, as in 0.5.0. In Newton, joint limits are hard, an

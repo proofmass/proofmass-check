@@ -1,6 +1,8 @@
 # proofmass-check specification
 
-Version 0.5 (draft). Version 0.5 holds the base of an asset with position drives that is not fixed
+Version 0.6 (draft). Version 0.6 does not push a joint that its damper holds, as a lock does
+(PASSIVE, section 4.1).
+Version 0.5 holds the base of an asset with position drives that is not fixed
 to the world (section 3), leaves out a D6 joint to the world with every axis free (section 2), and
 adds INERTIA (section 4.1).
 Version 0.4 puts no floor under an asset fixed to the world (section 1), and gives DRIVE one angle
@@ -82,7 +84,7 @@ Missing data is not a failure of a check. A check that needs it reports `N/A`.
 | HOLD | a joint has a position drive (stiffness > 0) | no joint has a position drive |
 | TRACK, LIMIT, STABLE | a joint with a position drive has both limits | no driven joint has limits |
 | SPEED | a driven joint with limits also has a speed limit | no driven joint has a speed limit |
-| PASSIVE | a joint without a position drive has both limits, and follows no other joint | no such joint |
+| PASSIVE | a joint without a position drive has both limits, and follows no other joint | no such joint, or its damper holds each one (section 4.1) |
 | GRIP, SHAKE | a gripper site has `gripper_maxPayload`, sits on a body, and the gripper is fixed to the world or held | the reason for each site |
 | STAND, DRIVE | the asset is a wheeled robot and the run has a floor | not a wheeled robot |
 | TURN | a wheeled robot with differential or skid-steer drive | an Ackermann robot steers instead |
@@ -105,8 +107,8 @@ stands. A note says so. Isaac Sim's Franka Panda is such an asset once its root 
 (section 2): held, it gives in PhysX the same results as with that joint.
 
 **Wheeled robots.** LOAD, the drive checks and PASSIVE run with the robot's root body held
-`BASE_LIFT` = 0.05 m above its file pose, so the wheels do not touch the floor. A joint with a
-damping-only drive is a wheel there, so PASSIVE does not push it.
+`BASE_LIFT` = 0.05 m above its file pose, so the wheels do not touch the floor. A wheel has no
+limits, so PASSIVE does not push it.
 
 ## 4. The checks
 
@@ -205,8 +207,13 @@ damping-only drive is a wheel there, so PASSIVE does not push it.
   - A push that does not reach the limit is tried again `PUSH_STEP` = 4.0 times stronger, up to
     the base push plus `HAND_FORCE` = 50.0 N at the handle. On a revolute joint the handle is twice
     as far from the axis as the centre of mass.
+  - A joint whose damping-only drive needs more than `DAMPER_LOCK` = 10.0 times `HAND_FORCE` at
+    the handle to cross its range in half the push is held by its damper, as by a lock, and is not
+    pushed. Isaac Sim's iRobot Create 3 holds its wheel drops so: 1e7 N s/m, which would take
+    2e5 N. When every joint is held so, PASSIVE is `N/A`.
 - **Rule:** at each limit, the joint ends within `LIMIT_TOL` tolerances of it.
-- **Report:** the distance from each limit, and the push it needed.
+- **Report:** the distance from each limit, and the push it needed; each joint its damper holds,
+  with the push it would take.
 
 ### GRIP: the gripper holds its rated payload
 
