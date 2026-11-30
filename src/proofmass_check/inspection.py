@@ -20,13 +20,13 @@ import numpy as np
 from proofmass_check import __version__, usd_reader
 from proofmass_check.checks import TITLES
 from proofmass_check.checks.grip import grip_box
-from proofmass_check.checks.passive import lever, passive_joints
+from proofmass_check.checks.passive import held_by_damper, lever, passive_joints
 from proofmass_check.engines.capabilities import CAPABILITIES, supported
 from proofmass_check.geometry import apply, run_floor
 from proofmass_check.model import Asset, Body, Joint
 from proofmass_check.plan import make_plan
 from proofmass_check.report import sha256
-from proofmass_check.rules import GRAVITY, SPEC_VERSION, Settings
+from proofmass_check.rules import GRAVITY, PUSH_SETTLE, SPEC_VERSION, Settings
 from proofmass_check.wheels import derive
 
 CYLINDER_SIDES = 16  # a 3D view draws a cylinder collider as a prism with this many sides
@@ -41,7 +41,7 @@ def inspect_asset(file: Path, engine: str, requested: list[str], settings: Setti
         asset = asset.with_mjc_drives()
     plan = make_plan(asset, engine, supported(engine, asset), settings)
     prims = usd_reader.authored(file, variants, [j.prim for j in asset.joints])
-    pushed = {j.name for j in passive_joints(asset)}
+    pushed = {j.name for j in passive_joints(asset) if not _held(asset, j, PUSH_SETTLE * settings.settle_s)}
     return {
         "tool": {"name": "proofmass-check", "version": __version__},
         "spec_version": SPEC_VERSION,
@@ -102,6 +102,14 @@ def _body(body: Body, geometry: bool) -> dict:
         ]  # fmt: skip
         data["spheres"] = [{"name": s.name, "centre": _vector(s.centre), "radius": s.radius} for s in body.spheres]
     return data
+
+
+def _held(asset: Asset, joint: Joint, seconds: float) -> bool:
+    """held_by_damper, or False when it needs a mass that only the engine computes: the run decides then."""
+    try:
+        return held_by_damper(asset, joint, seconds)
+    except ValueError:
+        return False
 
 
 def _joint(asset: Asset, joint: Joint, prim: dict, pushed: set[str]) -> dict:

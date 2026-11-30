@@ -79,3 +79,29 @@ def test_the_push_rises_up_to_the_hand_budget(cabinet):
     assert passive(engine, cabinet, [drawer], SETTINGS).detail == (
         "drawer_joint@upper needs 62 N (base push 12, hand 62); drawer_joint@lower needs 62 N (base push 12, hand 62)"
     )
+
+
+def test_a_joint_its_damper_holds_is_not_pushed(cabinet):
+    """The drawer's 0.4 m in 1 s takes 500 N with 1250 N s/m: ten hands, the most that is still pushed.
+    More holds it, as Isaac Sim's Create 3 holds its wheel drops with 1e7 N s/m."""
+    for damping, held in ((1200.0, False), (1300.0, True)):
+        asset, _ = without_drive(cabinet, "drawer_joint", damping=damping)
+        engine = IdealEngine()
+        engine.open(asset, floor=0.0)
+        result = passive(engine, asset, passive_joints(asset), SETTINGS)
+        assert result.verdict == "PASS"
+        assert any(call[1] == "drawer_joint" for call in engine.calls if call[0] == "push") is not held
+        assert (
+            result.detail.endswith(
+                "drawer_joint is held by its damper (1.3e+03 N s/m; 520 N would move it through its range in 1 s), "
+                "not pushed"
+            )
+            is held
+        )
+    # every joint held: nothing to push, so N/A, with the reason
+    asset, _ = without_drive(asset, "door_joint", damping=1e7)
+    engine = IdealEngine()
+    engine.open(asset, floor=0.0)
+    result = passive(engine, asset, passive_joints(asset), SETTINGS)
+    assert result.verdict == "N/A" and not [call for call in engine.calls if call[0] == "push"]
+    assert result.detail.startswith("drawer_joint is held by its damper") and "door_joint is held" in result.detail

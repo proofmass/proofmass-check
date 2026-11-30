@@ -11,7 +11,7 @@ Values are in SI units (m, kg, s, N) unless the name says otherwise.
 import math
 from dataclasses import dataclass
 
-SPEC_VERSION = "0.5"
+SPEC_VERSION = "0.6"
 SEED = 0  # every random choice uses numpy.random.default_rng(SEED)
 GRAVITY = 9.81  # m/s2, along -Z
 
@@ -58,6 +58,7 @@ PUSH_ACCEL_ANGULAR = 4.0  # rad/s2 added to the base push of a revolute joint
 PUSH_MIN_LEVER = 0.05  # m: the shortest lever used for a revolute joint
 PUSH_STEP = 4.0  # a push that does not reach the limit is tried again this many times stronger
 HAND_FORCE = 50.0  # N: the most a hand adds at a handle
+DAMPER_LOCK = 10.0  # a damper that needs this many hands to cross its range in half the push holds the joint
 
 # GRIP, SHAKE
 GRIP_WIDTH = 0.7  # the box is this fraction of gripper_maxOpening across the pads
