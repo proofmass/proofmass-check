@@ -284,7 +284,7 @@ With several assets, each asset's folder gets its own `replay.bin`, as it gets i
 - The first frame is the state at the start of the operation: after the reset, and after the
   lift of DROP or of a wheeled check. Then a frame comes each 1/30 s of simulated time, to the
   nearest step: every 8th step of PhysX's 1/240 s, and every 2nd step of SPEED's 1/60 s. Newton
-  records at the end of each CUDA graph. When it records, a graph has 16 steps of 0.002 s, so
+  records at the end of each CUDA graph. When it records, a graph has 64 steps of 0.0005 s, so
   Newton gives 31 frames per second. The last frame is always the state at the end of the
   operation, which the check measured.
 - The file holds body poses, not joint positions. A joint that comes apart, or a body that flies

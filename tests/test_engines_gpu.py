@@ -132,7 +132,7 @@ def test_a_run_that_ends_in_nan_does_not_spoil_the_next_run(engine, arm):
 @pytest.mark.parametrize(
     ("authored", "solreflimit"),
     [
-        ({}, (0.004, 1.0)),  # the engine's hard limit (LIMIT_SOLREF)
+        ({}, None),  # the engine's hard limit (LIMIT_SOLREF, two steps)
         ({"mjc:solreflimit": [0.05, 0.5]}, (0.05, 0.5)),  # the asset's own MuJoCo limit
         ({"newton:limitStiffness": 1e5}, (0.0, 0.0)),  # the asset's own Newton limit: no MuJoCo solreflimit
         ({"physxLimit:angular:stiffness": 100.0}, (0.0, 0.0)),  # the asset's soft PhysX limit: Newton's own limit
@@ -154,6 +154,10 @@ def test_newton_makes_a_limit_hard_unless_the_asset_authors_one(engine, tmp_path
         value_type = Sdf.ValueTypeNames.DoubleArray if isinstance(value, list) else Sdf.ValueTypeNames.Float
         joint.CreateAttribute(name, value_type).Set(value)
     stage.Save()
+    if solreflimit is None:
+        from proofmass_check.engines import newton
+
+        solreflimit = newton.LIMIT_SOLREF
     engine.open(read_asset(path), floor=None)
     dof = engine.sim.qd_at["arm_joint"]
     assert tuple(engine.sim.model.mujoco.solreflimit.numpy()[dof]) == pytest.approx(solreflimit)
