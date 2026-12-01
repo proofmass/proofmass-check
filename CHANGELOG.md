@@ -18,6 +18,15 @@ and the spec version.
   `PROOFMASS_NEWTON_PYTHON` (Newton) when its settings file gives none, as ProofmassEngine does.
   The settings page names the variable and does not copy its value into the file (docs/gui.md,
   section 4.1).
+- A Docker image with Newton 1.7.0, usd-core and the GUI, `ghcr.io/proofmass/proofmass-check`, which
+  each release publishes (docs/docker.md). Its packages come from `docker/requirements.txt`, with
+  versions and hashes. CI builds it and runs it without a GPU (`docker/smoke_test.py`). PhysX is not
+  in it: Isaac Sim's licence does not let others distribute it.
+
+### Fixed
+
+- `run --engine newton` with no GPU stops with a one-line error and status 2. Before, it stopped
+  with Warp's traceback and status 1, which means that a check failed.
 
 ### Changed
 

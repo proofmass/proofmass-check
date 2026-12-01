@@ -120,7 +120,8 @@ The server starts processes, so a web page open in the same browser must not rea
   this session.
 
 In a container, the GUI listens on every address of the container and on a fixed port, and the
-host publishes that port as the same port on its own 127.0.0.1:
+host publishes that port as the same port on its own 127.0.0.1. The image of docs/docker.md starts
+it this way:
 
 ```bash
 proofmass-check gui --host 0.0.0.0 --port 8765 --no-browser --workspace /work

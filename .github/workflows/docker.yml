@@ -1,0 +1,63 @@
+# Builds the Docker image with Newton and the GUI (docs/docker.md) and runs it without a GPU:
+# docker/smoke_test.py. A version tag (v0.8.0) also publishes it to the GitHub Container Registry,
+# after the same checks and a check that the image has the tag's version. Newton's checks need a GPU,
+# so they do not run here.
+name: Docker
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]  # GitHub does not apply the path filter to tags: every release tag builds the image
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - docker/**
+      - pyproject.toml
+      - src/**
+      - .github/workflows/docker.yml
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - docker/**
+      - pyproject.toml
+      - src/**
+      - .github/workflows/docker.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.ref_type != 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --tag proofmass-check:test .
+      - run: python3 docker/smoke_test.py proofmass-check:test
+
+  publish:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: >
+          docker build --tag proofmass-check:test
+          --label "org.opencontainers.image.version=${GITHUB_REF_NAME#v}"
+          --label "org.opencontainers.image.revision=${GITHUB_SHA}" .
+      # The version comes from src/proofmass_check/__init__.py, not from the tag: they must agree.
+      - run: python3 docker/smoke_test.py proofmass-check:test --version "${GITHUB_REF_NAME#v}"
+      - name: Publish to ghcr.io
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+          for tag in "${GITHUB_REF_NAME#v}" latest; do
+            docker tag proofmass-check:test "$image:$tag"
+            docker push "$image:$tag"
+          done

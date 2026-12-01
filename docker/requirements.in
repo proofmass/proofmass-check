@@ -1,0 +1,11 @@
+# The packages of the Docker image besides proofmass-check's own (docs/docker.md, section 5).
+# The pins are the versions of the environment that the Newton GPU tests passed in. The other packages
+# are what these resolve to. docker/requirements.txt is made from this file; its header gives the command.
+newton[sim,importers]==1.7.0
+newton-usd-schemas==0.7.0
+warp-lang==1.19.0
+mujoco==3.15.0
+mujoco-warp==3.15.0
+usd-core==26.8
+coacd==1.0.14
+trimesh==5.2.0

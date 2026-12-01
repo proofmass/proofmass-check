@@ -67,6 +67,16 @@ The development version, from GitHub:
 pip install "proofmass-check @ git+https://github.com/proofmass/proofmass-check"
 ```
 
+Or the Docker image, with Newton, usd-core and the GUI, for Linux with an NVIDIA GPU
+([docs/docker.md](docs/docker.md)). Open the address it prints:
+
+```bash
+docker run --rm --gpus all -p 127.0.0.1:8765:8765 -v "$PWD/work:/work" -v /path/to/assets:/assets:ro \
+  ghcr.io/proofmass/proofmass-check
+```
+
+PhysX is not in the image: Isaac Sim's licence does not let others distribute it.
+
 ## Run
 
 ```bash

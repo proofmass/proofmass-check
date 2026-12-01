@@ -1,0 +1,4 @@
+# Newton's "importers" extra asks for open3d on Python 3.12. Only Newton's Poisson remeshing and its
+# Gaussian splat reader import it, never its USD importer, so the image leaves it out, and with it dash,
+# flask and plotly: a few hundred MB.
+open3d; sys_platform == "never"
