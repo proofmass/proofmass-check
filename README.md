@@ -1,4 +1,9 @@
-# proofmass-check
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/proofmass/proofmass-check/main/docs/images/logo-check-dark.svg">
+    <img alt="proofmass-check" src="https://raw.githubusercontent.com/proofmass/proofmass-check/main/docs/images/logo-check-light.svg" width="340">
+  </picture>
+</h1>
 
 **Does this asset behave in a simulator?**
 
