@@ -12,6 +12,16 @@ ENGINE = pytest.StashKey[object]()
 EXIT_STATUS = pytest.StashKey[int]()
 
 
+@pytest.fixture(autouse=True)
+def _no_engine_pythons_from_the_environment(monkeypatch):
+    """The GUI takes an engine's Python from PROOFMASS_ISAAC_PYTHON or PROOFMASS_NEWTON_PYTHON when its settings
+    set none. A machine that sets them for ProofmassEngine must not change a test."""
+    from proofmass_check.gui.settings import PYTHON_ENV
+
+    for name in PYTHON_ENV.values():
+        monkeypatch.delenv(name, raising=False)
+
+
 def pytest_addoption(parser):
     parser.addoption("--engine", default="physx", help="the engine for tests marked gpu: physx or newton")
 

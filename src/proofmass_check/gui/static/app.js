@@ -701,14 +701,18 @@ async function settingsView() {
         : `✕ ${found.text}`;
       answer.className = `status${found.ok ? '' : ' err'}`;
     };
-    return {name: engine.name, input, element: h('div', {class: 'field'},
+    // A Python from an environment variable stays there: saving the page does not copy it into the settings file.
+    const fromEnv = engine.env ? engine.python : null;
+    return {name: engine.name, input, fromEnv, element: h('div', {class: 'field'},
       h('label', {class: 'name'}, engine.name),
       h('p', {class: 'sub'}, `Its Python needs ${engine.needs}. The page runs `, h('code', {}, 'python -m proofmass_check'), ' in it.'),
       h('div', {class: 'toolbar'}, input, h('button', {onclick: () => test().catch(e => say.say(e.message, true))}, 'Save and test')),
+      engine.env ? h('p', {class: 'sub'}, 'From the environment variable ', h('code', {}, engine.env),
+        '. A Python saved here takes its place.') : null,
       answer)};
   });
   async function save() {
-    const pythons = Object.fromEntries(fields.map(f => [f.name, f.input.value]));
+    const pythons = Object.fromEntries(fields.filter(f => f.input.value.trim() !== f.fromEnv).map(f => [f.name, f.input.value]));
     await apiJson('/api/settings', {pythons, workspace: workspace.value});
     say.say(`Saved in ${s.file}.`);
   }

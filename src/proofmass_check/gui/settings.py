@@ -4,7 +4,8 @@
 
 Each engine runs in its own Python: PhysX in Isaac Sim's, Newton in one that has Newton. The GUI
 never looks for them. The user gives their paths once, and the GUI keeps them in a file of the
-user's own settings, not in the repository or the workspace.
+user's own settings, not in the repository or the workspace. An engine the file sets no Python for
+takes the one its environment variable gives (PYTHON_ENV), as a container image sets it.
 """
 
 import json
@@ -17,6 +18,9 @@ from pathlib import Path
 from proofmass_check import engines
 
 CHECK_SECONDS = 120  # the most a Python may take to print its version: a first start can be slow
+# engine: the environment variable that gives its Python when the settings file sets none. ProofmassEngine
+# reads the same names, so one environment serves both.
+PYTHON_ENV = {"physx": "PROOFMASS_ISAAC_PYTHON", "newton": "PROOFMASS_NEWTON_PYTHON"}
 
 
 def settings_file() -> Path:
@@ -34,7 +38,13 @@ class GuiSettings:
     workspace: str = str(Path.home() / "proofmass-check")  # where new batches go
 
     def python(self, engine: str) -> str:
-        return self.pythons.get(engine, "")
+        """The engine's Python: the one in the settings file, else the one its environment variable gives."""
+        return self.pythons.get(engine) or env_python(engine)
+
+
+def env_python(engine: str) -> str:
+    """The Python an engine's environment variable gives (PYTHON_ENV), or ""."""
+    return os.environ.get(PYTHON_ENV.get(engine, ""), "").strip().strip('"')
 
 
 def load(path: Path) -> GuiSettings:

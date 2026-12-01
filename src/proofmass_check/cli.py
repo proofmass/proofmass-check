@@ -97,7 +97,13 @@ def _parser() -> argparse.ArgumentParser:
 
     gui = sub.add_parser("gui", help="show results files in a page in the browser (docs/gui.md)")
     gui.add_argument("folders", nargs="*", type=Path, help="folders with results files to open")
-    gui.add_argument("--port", type=int, default=0, help="the port on 127.0.0.1 (default: a free port)")
+    gui.add_argument("--port", type=int, default=0, help="the port to listen on (default: a free port)")
+    gui.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="the address to listen on (default 127.0.0.1). For a container only: 0.0.0.0, with --port, and the "
+        "container's port published as the same port on the host's 127.0.0.1 (docs/gui.md, section 4.2)",
+    )
     gui.add_argument("--no-browser", action="store_true", help="print the page's address, but do not open it")
     gui.add_argument(
         "--workspace", type=Path, help="the folder of the batches, for this session only (default: the GUI's settings)"
@@ -176,8 +182,14 @@ def _describe_wheels(args) -> int:
 def _gui(args) -> int:
     from proofmass_check.gui import server
 
+    if not server.is_loopback(args.host) and not args.port:
+        # the page answers only its own port: a container must publish the port it listens on, so it must be known
+        print("proofmass-check: --host needs --port, the port the container publishes", file=sys.stderr)
+        return ERROR
     try:
-        return server.serve(args.folders, args.port, open_browser=not args.no_browser, workspace=args.workspace)
+        return server.serve(
+            args.folders, args.port, open_browser=not args.no_browser, workspace=args.workspace, host=args.host
+        )
     except OSError as e:  # a folder that does not exist, or a port that is taken
         print(f"proofmass-check: {e}", file=sys.stderr)
         return ERROR
