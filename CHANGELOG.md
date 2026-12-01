@@ -17,6 +17,17 @@ and the spec version.
   TRACK (33 deg), as in PhysX. Universal Robots UR5e still fails HOLD and TRACK in Newton alone. A
   Newton run of an arm takes about 3.5 times longer; a replay still has 31 frames per second.
   Results of spec 0.7 and 0.8 from Newton are not compared. PhysX does not change.
+  
+### Added
+
+- `gui --host`: the address the GUI listens on, for a container (`--host 0.0.0.0 --port 8765`, with
+  the port published as `127.0.0.1:8765:8765`). It needs `--port`. The default stays 127.0.0.1,
+  and the Host check still answers only `127.0.0.1` and `localhost` with the server's own port
+  (docs/gui.md, section 4.2).
+- The GUI takes an engine's Python from `PROOFMASS_ISAAC_PYTHON` (PhysX) or
+  `PROOFMASS_NEWTON_PYTHON` (Newton) when its settings file gives none, as ProofmassEngine does.
+  The settings page names the variable and does not copy its value into the file (docs/gui.md,
+  section 4.1).
 
 ## [0.7.0] - 2026-12-01
 
