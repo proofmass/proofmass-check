@@ -8,16 +8,6 @@ and the spec version.
 
 ## [Unreleased]
 
-### Changed
-
-- Spec 0.8: Newton steps at 0.0005 s, not 0.002 s. MuJoCo, Newton's solver, treats a drive's
-  stiffness explicitly, so a stiff drive on a light link missed its target at the longer step in
-  Newton alone. Of Isaac Sim's arms, Fanuc CRX-10iA/L now passes TRACK (J4 missed by 17.5 deg),
-  Kinova Gen3 passes LIMIT (joint_6 went 4.1 deg past) and Franka Panda's joints 5 and 6 pass
-  TRACK (33 deg), as in PhysX. Universal Robots UR5e still fails HOLD and TRACK in Newton alone. A
-  Newton run of an arm takes about 3.5 times longer; a replay still has 31 frames per second.
-  Results of spec 0.7 and 0.8 from Newton are not compared. PhysX does not change.
-  
 ### Added
 
 - `gui --host`: the address the GUI listens on, for a container (`--host 0.0.0.0 --port 8765`, with
@@ -28,6 +18,16 @@ and the spec version.
   `PROOFMASS_NEWTON_PYTHON` (Newton) when its settings file gives none, as ProofmassEngine does.
   The settings page names the variable and does not copy its value into the file (docs/gui.md,
   section 4.1).
+
+### Changed
+
+- Spec 0.8: Newton steps at 0.0005 s, not 0.002 s. MuJoCo, Newton's solver, treats a drive's
+  stiffness explicitly, so a stiff drive on a light link missed its target at the longer step in
+  Newton alone. Of Isaac Sim's arms, Fanuc CRX-10iA/L now passes TRACK (J4 missed by 17.5 deg),
+  Kinova Gen3 passes LIMIT (joint_6 went 4.1 deg past) and Franka Panda's joints 5 and 6 pass
+  TRACK (33 deg), as in PhysX. Universal Robots UR5e still fails HOLD and TRACK in Newton alone. A
+  Newton run of an arm takes about 3.5 times longer; a replay still has 31 frames per second.
+  Results of spec 0.7 and 0.8 from Newton are not compared. PhysX does not change.
 
 ## [0.7.0] - 2026-12-01
 
