@@ -8,6 +8,12 @@ and the spec version.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-01
+
+The checks follow docs/spec.md, version 0.8. Newton steps at 0.0005 s, so Newton results of spec
+0.7 and 0.8 are not compared; PhysX does not change. A Docker image with Newton and the GUI is
+published for the first time.
+
 ### Added
 
 - `gui --host`: the address the GUI listens on, for a container (`--host 0.0.0.0 --port 8765`, with
@@ -23,11 +29,6 @@ and the spec version.
   versions and hashes. CI builds it and runs it without a GPU (`docker/smoke_test.py`). PhysX is not
   in it: Isaac Sim's licence does not let others distribute it.
 
-### Fixed
-
-- `run --engine newton` with no GPU stops with a one-line error and status 2. Before, it stopped
-  with Warp's traceback and status 1, which means that a check failed.
-
 ### Changed
 
 - Spec 0.8: Newton steps at 0.0005 s, not 0.002 s. MuJoCo, Newton's solver, treats a drive's
@@ -37,6 +38,11 @@ and the spec version.
   TRACK (33 deg), as in PhysX. Universal Robots UR5e still fails HOLD and TRACK in Newton alone. A
   Newton run of an arm takes about 3.5 times longer; a replay still has 31 frames per second.
   Results of spec 0.7 and 0.8 from Newton are not compared. PhysX does not change.
+
+### Fixed
+
+- `run --engine newton` with no GPU stops with a one-line error and status 2. Before, it stopped
+  with Warp's traceback and status 1, which means that a check failed.
 
 ## [0.7.0] - 2026-12-01
 
@@ -430,7 +436,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/proofmass/proofmass-check/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/proofmass/proofmass-check/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/proofmass/proofmass-check/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/proofmass/proofmass-check/compare/v0.5.1...v0.6.0
