@@ -1,6 +1,8 @@
 # proofmass-check specification
 
-Version 0.6 (draft). Version 0.6 does not push a joint that its damper holds, as a lock does
+Version 0.7 (draft). Version 0.7 reads a mesh collider as its `physics:approximation` builds it
+(section 2).
+Version 0.6 does not push a joint that its damper holds, as a lock does
 (PASSIVE, section 4.1), and finds the root body of an asset whose joints are written from the outer
 links in (section 3).
 Version 0.5 holds the base of an asset with position drives that is not fixed
@@ -56,6 +58,13 @@ The reader never repairs the asset. It reads the USD as an engine would:
 - A rigid body is a prim with PhysicsRigidBodyAPI. Its colliders are the prims with
   PhysicsCollisionAPI below it, down to the next rigid body: meshes, cubes, cylinders and spheres. A
   scaled sphere takes its largest scale.
+- A mesh collider is read as its `physics:approximation` builds it, as Newton builds it:
+  `convexHull` gives the convex hull of its points, `boundingSphere` a sphere about the mean of its
+  points through the farthest one, and `boundingCube` a box along the principal axes of its points.
+  PhysX limits a hull to 64 vertices (`physxConvexHullCollision:hullVertexLimit`) and may fit its
+  sphere and box in another way: the reader does not copy that. A mesh with `none`,
+  `convexDecomposition` or `meshSimplification` keeps all its points: the pieces of a decomposition
+  are the engine's.
 - A mass of 0, or no PhysicsMassAPI, means the engine computes the mass. LOAD then reads it from
   the engine.
 - A joint that targets a prim inside a body means that body.

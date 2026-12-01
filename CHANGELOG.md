@@ -8,6 +8,17 @@ and the spec version.
 
 ## [Unreleased]
 
+### Changed
+
+- Spec 0.7: the reader builds a mesh collider from its `physics:approximation`, as Newton does:
+  `convexHull` gives the hull of its points, `boundingSphere` a sphere and `boundingCube` a box.
+  Before, every mesh collider kept all its points. Isaac Sim's Jetbot had 1,168,820 collider points
+  and now has 8,715, and its two caster balls are spheres, not meshes. INERTIA compares a body's
+  inertia with its collider points, and a hull keeps only the outer ones, so its ratios change: by
+  up to 7 % on the Fanuc CRX-10iA/L, 44 % on the Robotiq 2F-85 and 43 % on the Franka Panda. No
+  verdict of Isaac Sim's 16 robot files changed. Results of spec 0.6 and 0.7 are not compared.
+- proofmass-check needs scipy (`scipy>=1.11`) for the convex hull. Isaac Sim's Python has it.
+
 ## [0.6.1] - 2026-11-30
 
 The checks follow docs/spec.md, version 0.6, as in 0.6.0. No verdict changes. A wheeled robot whose

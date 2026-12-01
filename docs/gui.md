@@ -73,8 +73,8 @@ browser --HTTP, 127.0.0.1--> proofmass-check gui            any Python 3.11+ wit
 - `proofmass-check gui [FOLDER ...] [--workspace DIR]` starts a local HTTP server and opens the
   browser. The folders open as results folders. `--workspace` gives the workspace for this session
   only, in place of the one in the settings.
-- The server uses the standard library only: `http.server`, `subprocess`, `json`. The package keeps
-  numpy as its only dependency.
+- The server uses the standard library only: `http.server`, `subprocess`, `json`. The package needs
+  only numpy and scipy (for the convex hull of a mesh collider).
 - The front end is static HTML, CSS and JavaScript in `src/proofmass_check/gui/static/`, with no
   build step and no library of others. The 3D view (`viewer3d.js`) draws the colliders' triangles
   from far to near on a 2D canvas, which is enough for convex hulls of a few dozen faces.
