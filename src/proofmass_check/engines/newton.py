@@ -18,12 +18,15 @@ Not done yet:
 Differences from PhysX that remain (docs/spec.md, section 5). PhysX solves a drive implicitly, with
 its force limit. MuJoCo solves the drive's damping implicitly, its stiffness explicitly, and Newton
 puts the drive's force limit on the joint (jnt_actfrcrange), not on the actuator:
-- A drive too stiff for its link's inertia at STEP swings: stable only while
-  (w dt)^2 < 4 + 2 dt kd / I, with w = sqrt(ke / I). UR5e's wrist_3 is 150 times over.
+- A drive too stiff for its link's inertia swings: stable only while
+  (w dt)^2 < 4 + 2 dt kd / I, with w = sqrt(ke / I). At 0.002 s, UR5e's wrist_3 was 150 times over.
 - MuJoCo Warp drops the implicit damping only for a force that the actuator's own range clamps.
   At the joint's limit it keeps it, so a saturated drive moves as if the link had dt x kd more
-  inertia (Franka's joint5: 9.2 kg m2 on 0.005). With the limit on the actuator, the damping turns
-  explicit, and such drives jump between their speed limits every step; so it stays on the joint.
+  inertia (Franka's joint5 at 0.002 s: 9.2 kg m2 on 0.005). With the limit on the actuator, the
+  damping turns explicit, and such drives jump between their speed limits every step; so it stays
+  on the joint.
+Both shrink with dt, so STEP is 0.0005 s: the misses they gave at 0.002 s on CRX, Gen3 and Franka are
+gone, and a run of an arm takes about 3.5 times longer. UR5e still misses HOLD and TRACK in Newton alone.
 """
 
 import functools
@@ -50,9 +53,9 @@ from proofmass_check.model import Asset
 from proofmass_check.replay import Recorder
 from proofmass_check.rules import GRAVITY
 
-STEP = 0.002  # s: 500 Hz, the MuJoCo Warp solver's step here
+STEP = 0.0005  # s: 2000 Hz. At 0.002 s, stiff drives on light links missed their targets (docs/spec.md, section 5)
 CHUNK = 50  # steps in one CUDA graph. An even number, so the two states end in their first order.
-RECORD_CHUNK = 16  # steps in one CUDA graph when the run records a replay: a frame after each, 31 per second
+RECORD_CHUNK = 64  # steps in one CUDA graph when the run records a replay: a frame after each, 31 per second
 DEVICE = "cuda:0"
 
 # MuJoCo Warp's buffers, by the solver option that sizes them, with the overflow bits that say they ran out.

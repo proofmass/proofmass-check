@@ -1,6 +1,7 @@
 # proofmass-check specification
 
-Version 0.7 (draft). Version 0.7 reads a mesh collider as its `physics:approximation` builds it
+Version 0.8 (draft). Version 0.8 runs Newton at a step of 0.0005 s, not 0.002 s (section 5).
+Version 0.7 reads a mesh collider as its `physics:approximation` builds it
 (section 2).
 Version 0.6 does not push a joint that its damper holds, as a lock does
 (PASSIVE, section 4.1), and finds the root body of an asset whose joints are written from the outer
@@ -310,7 +311,7 @@ note: a PASS does not cover it, and a report must say so next to the verdict, no
 | Engine | Status | Physics step | Not run yet |
 |---|---|---|---|
 | PhysX (Isaac Sim 6.1) | reference | 1/240 s; SPEED uses its own step | HOLD, TRACK, LIMIT, STABLE, SPEED, GRIP and SHAKE on an asset without PhysicsArticulationRootAPI |
-| Newton | experimental | 0.002 s, MuJoCo Warp solver | SPEED; STAND, DRIVE, TURN, STEER; the axes of a D6 joint, which the run's notes list |
+| Newton | experimental | 0.0005 s, MuJoCo Warp solver | SPEED; STAND, DRIVE, TURN, STEER; the axes of a D6 joint, which the run's notes list |
 
 What a reader of Newton's results must know:
 
@@ -326,20 +327,22 @@ What a reader of Newton's results must know:
   Newton. A note names each joint that has it, with its value, in every engine but PhysX.
 - **A stiff drive on a light link can fail in Newton alone.** PhysX solves a drive implicitly,
   with its force limit. MuJoCo solves only the drive's damping implicitly, and its stiffness
-  explicitly. Three results follow, and no setting of the engine removes them at this step:
-  - A drive whose stiffness is too high for the link's inertia at this step swings and does not
-    settle, so HOLD or TRACK fails (in Newton: Universal Robots UR5e's wrist_3).
+  explicitly. Three results follow, and each one grows with the step:
+  - A drive whose stiffness is too high for the link's inertia swings and does not settle, so
+    HOLD or TRACK fails.
   - A drive at its force limit, with damping that is large against the link's inertia, moves as if
     the link were far heavier, so TRACK fails: the joint does not reach its target in time and
-    then goes past it (in Newton: Franka Panda's joints 5 to 7, Fanuc CRX-10iA/L's J4 to J6). A
-    force limit on the actuator instead of the joint makes these drives jump between their speed
-    limits.
-  - A stiff drive sent past a limit can push its joint several degrees past it, so LIMIT fails
-    (in Newton: Kinova Gen3's joint_6, 4 deg; it passes LIMIT in PhysX).
+    then goes past it. A force limit on the actuator instead of the joint makes these drives jump
+    between their speed limits.
+  - A stiff drive sent past a limit can push its joint several degrees past it, so LIMIT fails.
 
-  A shorter step makes these misses smaller (at 0.0005 s, Gen3's joint_6 goes 1.1 deg past its
-  limit and CRX passes TRACK) and makes a run about four times slower. A HOLD, TRACK or LIMIT FAIL
-  in Newton on such a joint is checked in PhysX before it is taken as a fault of the asset.
+  This is why Newton's step is 0.0005 s. At 0.002 s (spec 0.7 and older), Newton alone failed
+  Fanuc CRX-10iA/L's TRACK (J4, 17.5 deg), Kinova Gen3's LIMIT (joint_6, 4.1 deg) and Franka
+  Panda's TRACK (joints 5 and 6, 33 deg); at 0.0005 s, all three pass these checks, as in PhysX.
+  At 0.001 s, CRX failed LIMIT on J6 by 3.3 deg. A run of an arm takes about 3.5 times longer than
+  at 0.002 s. Universal Robots UR5e still fails in Newton alone: HOLD on wrist_3 by 1.0 deg (8.9 deg
+  at 0.002 s), and TRACK on shoulder_pan by 5.5 deg at each of these steps. A HOLD, TRACK or LIMIT FAIL
+  in Newton is checked in PhysX before it is taken as a fault of the asset.
 
 ## 6. Results
 
