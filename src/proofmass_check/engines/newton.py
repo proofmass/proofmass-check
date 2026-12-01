@@ -35,6 +35,7 @@ import warp as wp
 from mujoco_warp import OverflowType
 from pxr import Sdf, Usd, UsdPhysics
 
+from proofmass_check.engines import EngineUnavailableError
 from proofmass_check.engines.base import (
     DropOutcome,
     EngineBuildError,
@@ -79,6 +80,12 @@ def _clamp_speeds(qd: wp.array(dtype=wp.float32), limit: wp.array(dtype=wp.float
 
 
 def create() -> "NewtonEngine":
+    """The engine, when Warp finds a GPU: the steps run as CUDA graphs on it, with no CPU fallback."""
+    if not wp.is_cuda_available():
+        raise EngineUnavailableError(
+            "the newton engine needs an NVIDIA GPU with CUDA, and Warp finds none "
+            "(in a container: docker run --gpus all)"
+        )
     return NewtonEngine()
 
 

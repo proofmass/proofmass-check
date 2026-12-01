@@ -79,6 +79,12 @@ pxr exists only after Isaac Sim has started. Isaac Sim ends the process when it 
 Run them for every change to an engine adapter or to a check, and say in the pull request which
 engine versions you used.
 
+## The Docker image
+
+The image has Newton at the versions of `docker/requirements.in`. CI builds it and runs
+`docker/smoke_test.py` on it, without a GPU. To change a version, and for what CI cannot test, see
+[docs/docker.md, section 5](docs/docker.md#5-how-the-image-is-built-and-tested).
+
 ## How we write comments
 
 Write for a person who knows Python and physics, but not this code.

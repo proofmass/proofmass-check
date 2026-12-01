@@ -1,0 +1,9 @@
+# The image needs only the package's source and the lock (Dockerfile). Everything else stays out.
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!NOTICE
+!src/
+!docker/requirements.txt
+**/__pycache__
