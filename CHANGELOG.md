@@ -8,6 +8,11 @@ and the spec version.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-01
+
+The checks follow docs/spec.md, version 0.7. A mesh collider is read as its `physics:approximation`
+builds it, so INERTIA ratios change; no verdict of Isaac Sim's robot files changed.
+
 ### Changed
 
 - Spec 0.7: the reader builds a mesh collider from its `physics:approximation`, as Newton does:
@@ -395,7 +400,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/proofmass/proofmass-check/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/proofmass/proofmass-check/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/proofmass/proofmass-check/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/proofmass/proofmass-check/compare/v0.5.0...v0.5.1
