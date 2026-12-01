@@ -8,7 +8,7 @@ import pytest
 import usd_assets
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
 
-from proofmass_check.usd_reader import AssetError, choose_variants, read_asset
+from proofmass_check.usd_reader import CUBE_CORNERS, AssetError, choose_variants, read_asset
 
 
 def test_the_arm_in_si_units(arm):
@@ -144,6 +144,47 @@ def test_a_sphere_collider_with_scale(tmp_path):
     (sphere,) = body.spheres
     assert sphere.name == "ball" and sphere.radius == pytest.approx(0.03)
     assert sphere.centre == pytest.approx([0.01, 0, 0]) and body.colliders == 1
+
+
+def _mesh_collider(stage, path, points, triangles, approximation=None):
+    mesh = UsdGeom.Mesh.Define(stage, path)
+    mesh.CreatePointsAttr([Gf.Vec3f(*map(float, p)) for p in points])
+    mesh.CreateFaceVertexCountsAttr([3] * len(triangles))
+    mesh.CreateFaceVertexIndicesAttr([int(i) for t in triangles for i in t])
+    UsdPhysics.CollisionAPI.Apply(mesh.GetPrim())
+    if approximation:
+        UsdPhysics.MeshCollisionAPI.Apply(mesh.GetPrim()).CreateApproximationAttr(approximation)
+
+
+def test_a_mesh_collider_follows_its_approximation(tmp_path):
+    """convexHull keeps the hull of the points, boundingSphere and boundingCube give a sphere and a box, as Newton
+    builds them, and a mesh with no approximation, or one the reader does not build, keeps every point."""
+    grid = [-0.03, 0.0, 0.03]
+    inside = np.array([(x, y, z) for x in grid for y in grid for z in grid])  # points a hull leaves out
+    box = 0.1 * CUBE_CORNERS * [2, 1, 0.5]  # 0.4 x 0.2 x 0.1 m
+    points = np.vstack([box, inside])
+    triangles = np.array([[0, i, i + 1] for i in range(1, len(points) - 1)])  # any faces: the reader keeps them
+    stage = usd_assets.new_stage(tmp_path / "meshes.usda", "root")
+    usd_assets.body(stage, "/root/part", (0, 0, 1), 1.0)
+    for name, approximation in [("hull", "convexHull"), ("ball", "boundingSphere"), ("box", "boundingCube"),
+                                ("plain", None), ("pieces", "convexDecomposition")]:  # fmt: skip
+        _mesh_collider(stage, f"/root/part/{name}", points, triangles, approximation)
+    flat = np.array([[0, 0, 0], [0.1, 0, 0], [0, 0.1, 0], [0.1, 0.1, 0]])
+    _mesh_collider(stage, "/root/part/flat", flat, [[0, 1, 2], [1, 3, 2]], "convexHull")
+    stage.Save()
+    part = read_asset(tmp_path / "meshes.usda").bodies["/root/part"]
+    hulls = {h.name: h for h in part.hulls}
+    assert sorted(hulls) == ["box", "flat", "hull", "pieces", "plain"] and part.colliders == 6
+    hull = hulls["hull"]
+    assert len(hull.points) == 8 and len(hull.triangles) == 12 and hull.triangles.max() == 7
+    assert sorted(map(tuple, hull.points.round(6))) == sorted(map(tuple, box.round(6)))
+    assert len(hulls["plain"].points) == len(hulls["pieces"].points) == len(points)
+    assert len(hulls["flat"].points) == 4  # a flat mesh has no hull: kept as it is
+    (ball,) = part.spheres
+    assert ball.name == "ball" and ball.centre == pytest.approx(points.mean(axis=0))
+    assert ball.radius == pytest.approx(np.linalg.norm(points - points.mean(axis=0), axis=1).max())
+    corners = hulls["box"].points
+    assert len(corners) == 8 and np.ptp(corners, axis=0) == pytest.approx([0.4, 0.2, 0.1], abs=1e-6)
 
 
 def test_a_scaled_body_keeps_its_scale_in_the_colliders(tmp_path):

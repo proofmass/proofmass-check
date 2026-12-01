@@ -24,6 +24,7 @@ from pathlib import Path
 
 import numpy as np
 from pxr import Gf, Usd, UsdGeom, UsdPhysics
+from scipy.spatial import ConvexHull, QhullError
 
 from proofmass_check import usd_names
 from proofmass_check.geometry import quat_to_matrix
@@ -250,9 +251,41 @@ def _read_colliders(body: Usd.Prim, cache: UsdGeom.XformCache, to_body: Gf.Matri
             half = UsdGeom.Cube(prim).GetSizeAttr().Get() / 2
             hulls.append(Hull(prim.GetName(), _points(rel, half * CUBE_CORNERS), CUBE_TRIANGLES))
         elif prim.IsA(UsdGeom.Mesh):
-            mesh = UsdGeom.Mesh(prim)
-            hulls.append(Hull(prim.GetName(), _points(rel, mesh.GetPointsAttr().Get()), _triangles(mesh)))
+            shape = _mesh_collider(prim, rel)
+            (spheres if isinstance(shape, Sphere) else hulls).append(shape)
     return hulls, cylinders, spheres
+
+
+def _mesh_collider(prim: Usd.Prim, rel: Gf.Matrix4d) -> Hull | Sphere:
+    """A mesh collider as the engine builds it from its physics:approximation, in the body's frame.
+
+    convexHull gives the hull of its points, boundingSphere a sphere about their mean through the
+    farthest point, and boundingCube a box along their principal axes, as Newton builds them. Any
+    other approximation (none, convexDecomposition, meshSimplification) keeps the mesh as it is.
+    """
+    mesh = UsdGeom.Mesh(prim)
+    points = _points(rel, mesh.GetPointsAttr().Get())
+    approximation = UsdPhysics.MeshCollisionAPI(prim).GetApproximationAttr().Get()
+    if approximation == UsdPhysics.Tokens.boundingSphere:
+        centre = points.mean(axis=0)
+        return Sphere(prim.GetName(), centre, float(np.linalg.norm(points - centre, axis=1).max()))
+    if approximation == UsdPhysics.Tokens.boundingCube:
+        centre = points.mean(axis=0)
+        axes = np.linalg.eigh(np.cov((points - centre).T))[1]  # columns: the principal axes
+        local = (points - centre) @ axes
+        low, high = local.min(axis=0), local.max(axis=0)
+        corners = (low + (high - low) * (CUBE_CORNERS + 1) / 2) @ axes.T + centre
+        return Hull(prim.GetName(), corners, CUBE_TRIANGLES)
+    if approximation == UsdPhysics.Tokens.convexHull:
+        try:
+            hull = ConvexHull(points)
+        except QhullError:  # a flat mesh has no volume: keep it
+            return Hull(prim.GetName(), points, _triangles(mesh))
+        kept = np.unique(hull.simplices)
+        index = np.full(len(points), -1)
+        index[kept] = np.arange(len(kept))
+        return Hull(prim.GetName(), points[kept], index[hull.simplices])
+    return Hull(prim.GetName(), points, _triangles(mesh))
 
 
 def _triangles(mesh: UsdGeom.Mesh) -> np.ndarray:
