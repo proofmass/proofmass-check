@@ -8,6 +8,12 @@ and the spec version.
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-11-30
+
+The checks follow docs/spec.md, version 0.6, as in 0.6.0. No verdict changes. A wheeled robot whose
+wheels have no force limit carries "torque not checked", and Newton gives a one-line error for an
+asset its importer refuses.
+
 ### Added
 
 - "torque not checked": a note, `wheels_without_force_limit` in `results.json` (a new optional
@@ -378,7 +384,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/proofmass/proofmass-check/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/proofmass/proofmass-check/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/proofmass/proofmass-check/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/proofmass/proofmass-check/compare/v0.4.1...v0.5.0
