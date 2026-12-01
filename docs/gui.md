@@ -90,6 +90,11 @@ browser --HTTP, 127.0.0.1--> proofmass-check gui            any Python 3.11+ wit
 The settings file holds one Python per engine: `%APPDATA%\proofmass-check\gui.json` on Windows,
 `~/.config/proofmass-check/gui.json` on Linux.
 
+- An engine that the file gives no Python takes the one its environment variable gives:
+  `PROOFMASS_ISAAC_PYTHON` for PhysX, `PROOFMASS_NEWTON_PYTHON` for Newton. ProofmassEngine
+  reads the same names. A container image sets them. The settings page shows which variable a
+  Python comes from, and saving the page does not copy it into the file. A Python saved in the
+  file takes its place.
 - The GUI tests each Python with `<python> -m proofmass_check --version` and shows the tool and
   spec versions it prints, or the error.
 - When a worker's version differs from the GUI's, the GUI says so before a batch starts.
@@ -102,14 +107,38 @@ The settings file holds one Python per engine: `%APPDATA%\proofmass-check\gui.js
 
 The server starts processes, so a web page open in the same browser must not reach it.
 
-- It listens on 127.0.0.1 only.
+- It listens on 127.0.0.1. In a container only, `--host 0.0.0.0` makes it listen on every address
+  of the container, so that Docker can pass the port on (see below).
 - The command opens the browser with a random token in the URL. Every API request must carry it.
-- It checks the Host header, which stops DNS rebinding. It checks the Origin header and sends no
-  CORS headers, so another page cannot send it requests.
-- A worker runs only a Python from the settings file, with an argument list and never through a
-  shell. A path in a request is a file to read, never a command.
+- It checks the Host header, which stops DNS rebinding: it answers only `127.0.0.1:<port>` and
+  `localhost:<port>`, with its own port, whatever address it listens on. It checks the Origin header
+  and sends no CORS headers, so another page cannot send it requests.
+- A worker runs only a Python from the settings file or its environment variable (section 4.1),
+  with an argument list and never through a shell. A path in a request is a file to read, never a
+  command.
 - It serves files only from the static folder, the workspace, and the folders the user opened in
   this session.
+
+In a container, the GUI listens on every address of the container and on a fixed port, and the
+host publishes that port as the same port on its own 127.0.0.1:
+
+```bash
+proofmass-check gui --host 0.0.0.0 --port 8765 --no-browser --workspace /work
+```
+
+```bash
+docker run -p 127.0.0.1:8765:8765 ...
+```
+
+The page's address is then the one the command prints, `http://127.0.0.1:8765/?token=...`, on the
+host. Two rules keep this safe:
+
+- The same port inside and outside. The Host check accepts only the server's own port, so a page
+  reached through another port gets 403. That is why `--host` needs `--port`.
+- `127.0.0.1:` before the published port. Without it, Docker publishes the port on every address of
+  the host, and other machines on its network can reach the page. The token still guards the API,
+  but that is a use this design leaves out (section 10). Outside a container, `--host` other than a
+  loopback address does the same, and the command prints a warning.
 
 ### 4.3 The workspace
 
@@ -555,7 +584,7 @@ Two or more runs side by side: verdicts, and with measurements, the values and t
 ### 6.9 Settings (phase 2, built)
 
 The Python of each engine, with a button that saves and tests it (section 4.1), and the workspace.
-A note says that Isaac Sim asks for its licence the first time it starts, and that the GUI never
+A Python that comes from an environment variable carries the variable's name. A note says that Isaac Sim asks for its licence the first time it starts, and that the GUI never
 accepts it: the user starts Isaac Sim once in a terminal. The "close" level for margins is fixed
 at 0.8 for now.
 

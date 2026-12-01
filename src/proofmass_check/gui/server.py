@@ -2,13 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """The local HTTP server of the GUI (docs/gui.md, section 4).
 
-It listens on 127.0.0.1 only. The page and its files need no token. Every API request must carry
-the token from the page's URL, so that another web page in the same browser cannot use the API.
-The server also checks the Host header, which stops DNS rebinding, and the Origin header, and it
-sends no CORS headers (docs/gui.md, section 4.2).
+It listens on 127.0.0.1, or in a container on the address `--host` gives. The page and its files need
+no token. Every API request must carry the token from the page's URL, so that another web page in the
+same browser cannot use the API. The server also checks the Host header, which stops DNS rebinding,
+and the Origin header, and it sends no CORS headers (docs/gui.md, section 4.2).
 """
 
 import hmac
+import ipaddress
 import json
 import re
 import secrets
@@ -37,6 +38,7 @@ TYPES = {
 }
 FONT = re.compile(r"fonts/[a-z0-9-]+\.woff2")  # the fonts of proofmass.com, in static/fonts (SIL OFL 1.1)
 MAX_BODY = 1_000_000  # bytes: a request body is a short JSON object
+LOOPBACK = "127.0.0.1"  # the address the server listens on, unless --host gives another
 # The page runs only its own files. The token is in the page's URL, so no page it links to may
 # receive that URL as a referrer.
 HEADERS = {
@@ -313,7 +315,17 @@ class Handler(BaseHTTPRequestHandler):
             "file": str(self.app.settings_path),
             "version": __version__,
             "engines": [
-                {"name": name, "needs": needs, "python": found.python(name)}
+                {
+                    "name": name,
+                    "needs": needs,
+                    "python": found.python(name),
+                    # the variable the Python comes from, when the settings file sets none
+                    "env": (
+                        gui_settings.PYTHON_ENV[name]
+                        if not found.pythons.get(name) and gui_settings.env_python(name)
+                        else None
+                    ),
+                }
                 for name, (_, needs) in engines.ENGINES.items()
             ],
         }
@@ -390,15 +402,31 @@ def _one(query: dict, name: str) -> str:
     return query.get(name, [""])[0]
 
 
-def make_server(app: App, port: int = 0) -> ThreadingHTTPServer:
-    """A server on 127.0.0.1. Port 0 takes a free port."""
+def is_loopback(host: str) -> bool:
+    """Whether only this machine can reach an address."""
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:  # a host name
+        return False
+
+
+def make_server(app: App, port: int = 0, host: str = LOOPBACK) -> ThreadingHTTPServer:
+    """A server on host (127.0.0.1 unless a container needs another address). Port 0 takes a free port.
+
+    Whatever the address, the server answers only requests whose Host is 127.0.0.1 or localhost with its
+    own port: a container must publish the same port it listens on.
+    """
     handler = type("AppHandler", (Handler,), {"app": app})
-    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    server = ThreadingHTTPServer((host, port), handler)
     server.daemon_threads = True
     return server
 
 
-def serve(folders: list[Path], port: int = 0, open_browser: bool = True, workspace: Path | None = None) -> int:
+def serve(
+    folders: list[Path], port: int = 0, open_browser: bool = True, workspace: Path | None = None, host: str = LOOPBACK
+) -> int:
     """Open the folders, serve the page until Ctrl+C, and give the exit status.
 
     When the server stops, it stops the worker that runs, so no engine runs on without the GUI.
@@ -406,9 +434,17 @@ def serve(folders: list[Path], port: int = 0, open_browser: bool = True, workspa
     app = App(secrets.token_urlsafe(24), workspace=workspace.resolve() if workspace else None)
     for folder in folders:
         app.open(folder)
-    server = make_server(app, port)
-    url = f"http://127.0.0.1:{server.server_address[1]}/?token={app.token}"
+    server = make_server(app, port, host)
+    port = server.server_address[1]
+    url = f"http://127.0.0.1:{port}/?token={app.token}"
     print(f"proofmass-check GUI: {url}\nWorkspace: {app.settings().workspace}\nPress Ctrl+C to stop.", flush=True)
+    if not is_loopback(host):
+        print(
+            f"It listens on {host}: in a container, publish port {port} as the same port on the host's 127.0.0.1 "
+            f"(docker run -p 127.0.0.1:{port}:{port}). Outside a container, other machines can reach it "
+            "(docs/gui.md, section 4.2).",
+            flush=True,
+        )
     if open_browser:
         webbrowser.open(url)
     try:

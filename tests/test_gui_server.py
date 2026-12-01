@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import http.client
 import json
+import os
 import sys
 import threading
 import time
@@ -154,6 +155,77 @@ def test_settings_are_saved_in_their_file(gui, tmp_path):
     on_disk = json.loads((tmp_path / "settings" / "gui.json").read_text(encoding="utf-8"))
     assert on_disk == {"pythons": {"newton": sys.executable}, "workspace": "elsewhere"}
     assert request(port, "POST", "/api/settings", {"pythons": {"bullet": "python"}})[0] == 400
+
+
+def test_settings_name_the_variable_a_python_comes_from(gui, monkeypatch):
+    port, _ = gui
+    monkeypatch.setenv("PROOFMASS_NEWTON_PYTHON", sys.executable)
+    by_name = {e["name"]: e for e in api(port, "GET", "/api/settings")["engines"]}
+    assert by_name["newton"]["python"] == sys.executable and by_name["newton"]["env"] == "PROOFMASS_NEWTON_PYTHON"
+    assert by_name["physx"]["python"] == "" and by_name["physx"]["env"] is None
+    assert api(port, "POST", "/api/check-python", {"engine": "newton"})["ok"]  # a batch uses it too
+    api(port, "POST", "/api/settings", {"pythons": {"newton": "/elsewhere/python"}})
+    by_name = {e["name"]: e for e in api(port, "GET", "/api/settings")["engines"]}
+    assert by_name["newton"]["python"] == "/elsewhere/python" and by_name["newton"]["env"] is None
+
+
+@pytest.mark.parametrize(
+    ("host", "loopback"),
+    [("127.0.0.1", True), ("127.0.0.2", True), ("localhost", True), ("::1", True), ("0.0.0.0", False),
+     ("192.168.1.5", False), ("example.com", False)],
+)  # fmt: skip
+def test_is_loopback(host, loopback):
+    assert server.is_loopback(host) is loopback
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "localhost",
+        pytest.param(
+            "0.0.0.0",
+            marks=pytest.mark.skipif(
+                sys.platform == "win32" and not os.environ.get("CI"),
+                reason="on a desktop, Windows Firewall asks about a server on every address; CI runs it",
+            ),
+        ),
+    ],
+)
+def test_a_server_on_another_address_still_answers_only_its_own_host(tmp_path, host):
+    """--host 0.0.0.0 in a container: the page is reached as 127.0.0.1 or localhost with the same port, and a
+    request with another Host is refused, so DNS rebinding stays stopped."""
+    app = server.App(TOKEN, settings_path=tmp_path / "gui.json", workspace=tmp_path / "ws")
+    httpd = server.make_server(app, host=host)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        assert httpd.server_address[0] == ("127.0.0.1" if host == "localhost" else host)
+        port = httpd.server_address[1]
+        assert request(port, "GET", "/api/state")[0] == 200
+        assert request(port, "GET", "/api/state", headers={"Host": f"localhost:{port}"})[0] == 200
+        for host in (f"0.0.0.0:{port}", f"192.168.1.5:{port}", f"127.0.0.1:{port + 1}"):
+            assert request(port, "GET", "/api/state", headers={"Host": host})[0] == 403, host
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_serve_warns_when_others_can_reach_it(tmp_path, monkeypatch, capsys):
+    def stop_at_once(_self):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(server.ThreadingHTTPServer, "serve_forever", stop_at_once)
+    assert server.serve([], open_browser=False, workspace=tmp_path / "ws") == 0
+    assert "docker run" not in capsys.readouterr().out
+    monkeypatch.setattr(server, "is_loopback", lambda _host: False)  # as 0.0.0.0, without listening on it
+    assert server.serve([], port=0, open_browser=False, workspace=tmp_path / "ws") == 0
+    out = capsys.readouterr().out
+    port = out.split("http://127.0.0.1:")[1].split("/")[0]  # the page's address stays 127.0.0.1
+    assert f"docker run -p 127.0.0.1:{port}:{port}" in out and "other machines can reach it" in out
+
+
+def test_gui_with_another_host_needs_a_port(capsys):
+    assert cli.main(["gui", "--host", "0.0.0.0", "--no-browser"]) == cli.ERROR
+    assert "--host needs --port" in capsys.readouterr().err
 
 
 def test_check_the_python_of_an_engine(gui):

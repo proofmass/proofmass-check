@@ -128,7 +128,8 @@ failed ones first.
 
 ![The page of a run: each measurement of each joint, with its limit and a margin bar](https://raw.githubusercontent.com/proofmass/proofmass-check/v0.3.0/docs/images/gui-run.png)
 
-The page also runs checks. In its settings, give the Python of each engine once. A new batch then
+The page also runs checks. In its settings, give the Python of each engine once (or set
+`PROOFMASS_ISAAC_PYTHON` and `PROOFMASS_NEWTON_PYTHON`). A new batch then
 runs the assets you tick in the engines you choose, one run at a time, and shows each check as it
 runs. Its inspector shows an asset before a run: the plan, the joints, and a 3D view of the
 colliders with the joints that failed marked. For a run with `--replay` (or Replay ticked in a new

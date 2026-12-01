@@ -8,6 +8,17 @@ and the spec version.
 
 ## [Unreleased]
 
+### Added
+
+- `gui --host`: the address the GUI listens on, for a container (`--host 0.0.0.0 --port 8765`, with
+  the port published as `127.0.0.1:8765:8765`). It needs `--port`. The default stays 127.0.0.1,
+  and the Host check still answers only `127.0.0.1` and `localhost` with the server's own port
+  (docs/gui.md, section 4.2).
+- The GUI takes an engine's Python from `PROOFMASS_ISAAC_PYTHON` (PhysX) or
+  `PROOFMASS_NEWTON_PYTHON` (Newton) when its settings file gives none, as ProofmassEngine does.
+  The settings page names the variable and does not copy its value into the file (docs/gui.md,
+  section 4.1).
+
 ## [0.7.0] - 2026-12-01
 
 The checks follow docs/spec.md, version 0.7. A mesh collider is read as its `physics:approximation`
