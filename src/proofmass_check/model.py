@@ -130,6 +130,9 @@ class Joint:
     rest: float = 0.0  # PhysicsJointStateAPI position, else 0
     max_speed: float = math.inf  # rad/s or m/s
     physx_friction: float = 0.0  # physxJoint:jointFriction, a coefficient that only PhysX reads
+    # PhysxJointAxisAPI's friction efforts, which only PhysX reads: N m for a revolute joint, N for a prismatic one
+    physx_static_friction_effort: float = 0.0
+    physx_dynamic_friction_effort: float = 0.0
     drive: Drive | None = None  # its PhysicsDriveAPI
     mjc_drive: Drive | None = None  # the drive its MjcActuator gives, for an engine that reads one
     mimic: Mimic | None = None

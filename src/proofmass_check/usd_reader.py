@@ -506,6 +506,10 @@ def _dof_joint(prim: Usd.Prim, dof: _Dof, frame: _Side, common: dict, actuator: 
     if max_speed is None:
         max_speed = _value(prim, usd_names.PHYSX_MAX_JOINT_VELOCITY, math.inf)
     rest = _value(prim, usd_names.JOINT_STATE_POSITION.format(dof=dof.attribute_axis), 0.0)
+
+    def effort(name: str) -> float:  # N m or N: an effort has no degrees in it
+        return float(_value(prim, name.format(axis=dof.attribute_axis), 0.0) or 0.0)
+
     return Joint(
         name=dof.name,
         kind=dof.kind,
@@ -516,6 +520,8 @@ def _dof_joint(prim: Usd.Prim, dof: _Dof, frame: _Side, common: dict, actuator: 
         upper=math.inf if dof.upper is None else dof.upper * to_si,
         rest=float(rest) * to_si,
         max_speed=float(max_speed) * to_si,
+        physx_static_friction_effort=effort(usd_names.PHYSX_STATIC_FRICTION_EFFORT),
+        physx_dynamic_friction_effort=effort(usd_names.PHYSX_DYNAMIC_FRICTION_EFFORT),
         drive=drive,
         mjc_drive=actuator,
         d6=dof.d6,

@@ -74,12 +74,8 @@ def make_plan(
         notes.append(
             f"the {engine} engine cannot run {', '.join(cannot)} on this asset yet, so this result does not cover them"
         )
-    rubbing = [f"{j.name} {j.physx_friction:g}" for j in asset.joints if j.moves and j.physx_friction > 0]
-    if rubbing and engine != "physx":
-        notes.append(
-            f"only PhysX reads joint friction (physxJoint:jointFriction), so in the {engine} engine these "
-            f"joints move without it: {', '.join(rubbing)}"
-        )
+    if engine != "physx":
+        notes += _friction_notes(asset, engine)
     wheels = [j.name for j in asset.joints if _looks_like_a_wheel(j)] if asset.wheeled is None else []
     if wheels:  # a robot on wheels without its description would pass on LOAD and DROP alone
         notes.append(
@@ -115,6 +111,34 @@ def make_plan(
 
 
 NO_FORCE_LIMIT = 1e30  # a maxForce this large is no limit: files write inf or the largest float32, 3.4e38
+
+
+def _friction_notes(asset: Asset, engine: str) -> list[str]:
+    """Notes for an engine that is not PhysX: the joints with friction that only PhysX reads, in either of its two
+    forms. The other engines move the joint without it, so a joint that friction holds still in PhysX can pass
+    PASSIVE there (docs/spec.md, section 5). It decides nothing but a note."""
+    notes = []
+    rubbing = [f"{j.name} {j.physx_friction:g}" for j in asset.joints if j.moves and j.physx_friction > 0]
+    if rubbing:
+        notes.append(
+            f"only PhysX reads joint friction (physxJoint:jointFriction), so in the {engine} engine these "
+            f"joints move without it: {', '.join(rubbing)}"
+        )
+    resisting = []  # as efforts: NVIDIA says Isaac Sim's importers write a joint's friction so after 6.1
+    for j in asset.joints:
+        if j.moves and (j.physx_static_friction_effort > 0 or j.physx_dynamic_friction_effort > 0):
+            unit = "N m" if j.revolute else "N"
+            resisting.append(
+                f"{j.name} static {j.physx_static_friction_effort:g} {unit}, "
+                f"dynamic {j.physx_dynamic_friction_effort:g} {unit}"
+            )
+    if resisting:
+        notes.append(
+            "only PhysX reads the friction efforts of PhysxJointAxisAPI (physxJointAxis:<axis>:staticFrictionEffort "
+            f"and dynamicFrictionEffort), so in the {engine} engine these joints move without them: "
+            f"{'; '.join(resisting)}"
+        )
+    return notes
 
 
 def _unlimited_wheels(asset: Asset) -> list[str]:

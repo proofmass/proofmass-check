@@ -19,6 +19,12 @@ PHYSX_AXIS_MAX_JOINT_VELOCITY = "physxJointAxis:{axis}:maxJointVelocity"
 PHYSX_MAX_JOINT_VELOCITY = "physxJoint:maxJointVelocity"
 PHYSX_JOINT_FRICTION = "physxJoint:jointFriction"  # only PhysX reads it: a note says so in the other engines
 
+# PhysxJointAxisAPI (above) also gives, per axis, the friction that resists the axis's motion, as an effort, not
+# a coefficient: N m for an angular axis, N for a linear one. Static friction holds a still joint, dynamic friction
+# slows a moving one. Only PhysX reads them: a note says so in the other engines.
+PHYSX_STATIC_FRICTION_EFFORT = "physxJointAxis:{axis}:staticFrictionEffort"
+PHYSX_DYNAMIC_FRICTION_EFFORT = "physxJointAxis:{axis}:dynamicFrictionEffort"
+
 # PhysX mimic joint, one per axis: physxMimicJoint:<axis>:referenceJoint (a relationship to the
 # leader) and physxMimicJoint:<axis>:gearing. PhysX keeps follower + gearing x leader = 0.
 PHYSX_MIMIC_PREFIX = "physxMimicJoint:"
