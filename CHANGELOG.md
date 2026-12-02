@@ -23,8 +23,14 @@ and the spec version.
 - `replay.bin` is format 2: the header lists the joints (`joints`), and each frame ends with the
   force at each of them. The first frame of a clip has none, because it comes before any step. The
   GUI and `replay.read` still read format 1, without forces. Recording reads the forces only, so
-  `results.json` stays the same with and without `--replay`. In Newton, the forces add 1 to 3 % to
-  a run with `--replay`, which takes 20 to 24 % longer than one without (docs/gui.md, section 5.5).
+  `results.json` stays the same with and without `--replay`. In Newton, the forces add under
+  0.5 % to a run with `--replay` (docs/gui.md, section 5.5).
+- Newton runs each step in a CUDA graph. The steps of an operation that did not fill a graph of 50
+  steps (64 with `--replay`) ran one at a time, and so did those of SHAKE. They now run in graphs
+  of 32, 16, 8, 4 and 2 steps. A step takes about 0.2 ms in a graph, and 5 to 10 ms outside one.
+  So `--replay` adds under 1 % to a run of the test assets, not 14 to 46 %, and a run of the test
+  gripper takes 69 s without it, not 101 s (docs/gui.md, section 5.5). The kernels run in the same
+  order as before, and a replay's frames come at the same steps.
 
 ## [0.8.0] - 2026-12-01
 

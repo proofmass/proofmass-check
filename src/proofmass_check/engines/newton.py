@@ -57,6 +57,9 @@ from proofmass_check.rules import GRAVITY
 STEP = 0.0005  # s: 2000 Hz. At 0.002 s, stiff drives on light links missed their targets (docs/spec.md, section 5)
 CHUNK = 50  # steps in one CUDA graph. An even number, so the two states end in their first order.
 RECORD_CHUNK = 64  # steps in one CUDA graph when the run records a replay: a frame after each, 31 per second
+# The graphs for the steps that do not fill a chunk: any even count below 64 in five launches at most. A step
+# outside a graph takes 25 to 50 times as long as one in a graph.
+SHORT_GRAPHS = (32, 16, 8, 4, 2)
 DEVICE = "cuda:0"
 
 # MuJoCo Warp's buffers, by the solver option that sizes them, with the overflow bits that say they ran out.
@@ -211,7 +214,8 @@ class NewtonEngine:
 
 
 class _Sim:
-    """The asset as one Newton model, with two states, a control and a CUDA graph of CHUNK steps.
+    """The asset as one Newton model, with two states, a control, and CUDA graphs of CHUNK steps and of
+    SHORT_GRAPHS steps.
 
     The initial state is kept for resets. With a grip box, MuJoCo gets settings for grasping:
     an elliptic friction cone, impratio 10, and several contacts per pair.
@@ -284,7 +288,7 @@ class _Sim:
             self.solver = newton.solvers.SolverMuJoCo(self.model, **self.options, **sizes)
         except ValueError as e:  # MuJoCo refuses the model it gets: a body with no joint, an empty force range
             raise EngineBuildError(f"Newton's MuJoCo solver cannot build this asset: {' '.join(str(e).split())}") from e
-        self.graph = None  # a graph runs the solver it was recorded with
+        self.graphs = {}  # by number of steps. A graph runs the solver it was recorded with.
         # The drives' forces, for a replay. Only a copy after each step: it changes nothing the solver computes.
         self.observables = None
         if self.recorder is not None:
@@ -331,28 +335,45 @@ class _Sim:
         self.s0.body_f.assign(zero)
         self.s1.body_f.assign(zero)
 
+    def _launch(self, count: int):
+        """count steps as one CUDA graph, recorded the first time. count is even, so the graph ends with the two
+        states in the order it started with, and every graph is recorded and launched with that order.
+        """
+        graph = self.graphs.get(count)
+        if graph is None:  # capturing records the steps but does not run them
+            with wp.ScopedCapture() as capture:
+                for _ in range(count):
+                    self._step()
+            graph = self.graphs[count] = capture.graph
+        wp.capture_launch(graph)
+        self._steps += count
+
     def run(self, seconds: float):
         n = 2 * round(seconds / STEP / 2)
-        if self.graph is None:  # capturing records the steps but does not run them
-            with wp.ScopedCapture() as capture:
-                for _ in range(self.chunk):
-                    self._step()
-            self.graph = capture.graph
         for _ in range(n // self.chunk):
-            wp.capture_launch(self.graph)
-            self._steps += self.chunk
+            self._launch(self.chunk)
             self._record()
-        for _ in range(n % self.chunk):
-            self.advance()
+        self.advance(n % self.chunk)
 
     # --- the frames of a replay
 
-    def advance(self):
-        """One step outside the CUDA graph. A frame of the replay every self.chunk steps."""
-        self._step()
-        self._steps += 1
-        if self._steps % self.chunk == 0:
-            self._record()
+    def advance(self, count: int):
+        """count steps (an even number) in CUDA graphs. A frame of the replay each time the operation's steps reach
+        a multiple of self.chunk.
+
+        Steps that do not fill a graph of self.chunk run in the graphs of SHORT_GRAPHS, the longest first.
+        """
+        if count % 2:
+            raise ValueError(f"the steps run in pairs, so the two states keep their order; got {count}")
+        while count:
+            part = min(count, self.chunk - self._steps % self.chunk)  # up to the next frame
+            count -= part
+            for size in (self.chunk, *SHORT_GRAPHS):
+                while part >= size:
+                    self._launch(size)
+                    part -= size
+            if self._steps % self.chunk == 0:
+                self._record()
 
     def begin(self):
         """An operation starts, after its reset: the first frame of its clip."""
@@ -520,13 +541,13 @@ class NewtonGrip:
             self._force(force)
             sim.run(setup.pull_seconds)
         else:
-            # The force changes every 4 steps. An even count keeps the CUDA graph's state order.
+            # The force changes every 4 steps. An even count keeps the CUDA graphs' state order. The graphs read
+            # the force from the arrays that _force fills.
             for k in range(0, round(setup.pull_seconds / STEP), 4):
                 shaken = force.copy()
                 shaken[sim.box, :3] += pull * (1 + math.sin(2 * math.pi * setup.shake_hz * k * STEP))
                 self._force(shaken)
-                for _ in range(4):
-                    sim.advance()
+                sim.advance(4)
         sim.end()
         position, rotation = self._in_hand()
         return GripOutcome(
