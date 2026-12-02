@@ -501,10 +501,14 @@ def _dof_joint(prim: Usd.Prim, dof: _Dof, frame: _Side, common: dict, actuator: 
             max_force=api.GetMaxForceAttr().Get(),
         )
     direction = frame.world_rotation @ np.array(AXES[dof.axis])
-    # PhysxJointAxisAPI's speed limit for this axis takes precedence over PhysxJointAPI's for the joint
-    max_speed = _value(prim, usd_names.PHYSX_AXIS_MAX_JOINT_VELOCITY.format(axis=dof.attribute_axis))
-    if max_speed is None:
-        max_speed = _value(prim, usd_names.PHYSX_MAX_JOINT_VELOCITY, math.inf)
+    # PhysxJointAxisAPI's speed limit for this axis takes precedence over PhysxJointAPI's for the joint.
+    # NewtonJointAPI's comes last: an asset that Isaac Sim 6.1 imports from URDF has only that one.
+    speed_limits = (
+        usd_names.PHYSX_AXIS_MAX_JOINT_VELOCITY.format(axis=dof.attribute_axis),
+        usd_names.PHYSX_MAX_JOINT_VELOCITY,
+        usd_names.NEWTON_VELOCITY_LIMIT,
+    )
+    max_speed = next((_value(prim, name) for name in speed_limits if _has_value(prim, name)), math.inf)
     rest = _value(prim, usd_names.JOINT_STATE_POSITION.format(dof=dof.attribute_axis), 0.0)
 
     def effort(name: str) -> float:  # N m or N: an effort has no degrees in it

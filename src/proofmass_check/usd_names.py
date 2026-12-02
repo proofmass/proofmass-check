@@ -48,6 +48,11 @@ MJC_ACTUATOR_BIAS = "mjc:biasPrm"
 MJC_ACTUATOR_FORCE_MIN = "mjc:forceRange:min"  # N, or N m
 MJC_ACTUATOR_FORCE_MAX = "mjc:forceRange:max"
 
+# Newton schema (NewtonJointAPI, newton-usd-schemas 0.4.1): the speed limit of every axis of a joint, in the
+# units of physxJoint:maxJointVelocity (deg/s for an angle, m/s for a distance); inf means none. Isaac Sim 6.1's
+# URDF importer writes only this one, and PhysX reads it from omni.physx 110.3.1 on.
+NEWTON_VELOCITY_LIMIT = "newton:velocityLimit"
+
 # Newton schema (NewtonMimicAPI): follower = coef1 x leader, unless mimicEnabled is false.
 NEWTON_MIMIC_JOINT = "newton:mimicJoint"
 NEWTON_MIMIC_COEF = "newton:mimicCoef1"

@@ -9,7 +9,8 @@ and the spec version.
 ## [Unreleased]
 
 The checks follow docs/spec.md, version 0.10. A joint's speed limit for its axis comes from
-`PhysxJointAxisAPI` first, so results of spec 0.9 and 0.10 are not compared.
+`PhysxJointAxisAPI` first and from `newton:velocityLimit` last, so results of spec 0.9 and 0.10 are
+not compared.
 
 ### Added
 
@@ -32,6 +33,14 @@ The checks follow docs/spec.md, version 0.10. A joint's speed limit for its axis
   in SPEED, in the time each move gets, and in the speed limits that the engine gives Newton
   (docs/spec.md, section 2). An asset that writes only `physxJoint:maxJointVelocity` gets the same
   results as before.
+- Spec 0.10: when a joint has no PhysX speed limit, the reader takes it from `newton:velocityLimit`
+  (`NewtonJointAPI`), in the same units, for every axis of the joint. Isaac Sim 6.1's URDF importer
+  writes a joint's speed limit only there: its upstream converter (urdf-usd-converter 0.3.2) turns
+  URDF's rad/s into deg/s, and Isaac Sim 6.1 no longer writes `physxJoint:maxJointVelocity` from
+  it. PhysX reads `newton:velocityLimit` from omni.physx 110.3.1 on. Before, such an asset had no
+  SPEED check, its moves got no extra time for their speed limit, and the engine gave Newton no
+  speed limit for it (Newton's MuJoCo solver applies none of its own). A PhysX value still comes
+  first.
 
 ## [0.10.0] - 2026-12-02
 
