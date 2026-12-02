@@ -314,9 +314,8 @@ With several assets, each asset's folder gets its own `replay.bin`, as it gets i
 - The first frame is the state at the start of the operation: after the reset, and after the
   lift of DROP or of a wheeled check. Then a frame comes each 1/30 s of simulated time, to the
   nearest step: every 8th step of PhysX's 1/240 s, and every 2nd step of SPEED's 1/60 s. Newton
-  records at the end of each CUDA graph. When it records, a graph has 64 steps of 0.0005 s, so
-  Newton gives 31 frames per second. The last frame is always the state at the end of the
-  operation, which the check measured.
+  records after each 64 steps of 0.0005 s (one CUDA graph), so it gives 31 frames per second.
+  The last frame is always the state at the end of the operation, which the check measured.
 - The file holds body poses, not joint positions. A joint that comes apart, or a body that flies
   off in STABLE, shows as it happened. Joint positions would hide both.
 - A value that is not finite stays NaN in the file.
@@ -406,15 +405,32 @@ simulated time. Estimates from the rule numbers in spec.md, not measured:
 | AgiBot's G2, 46 joints | about 50 | about 420 s | about 18 MB |
 
 **Cost.** Each frame reads the pose of every body from the engine. In Newton, it also waits for
-the GPU, and the CUDA graphs are shorter. In Newton on an RTX 4090 laptop GPU, recording made a
-run of the test arm 16 % longer (9.8 s to 11.4 s, 2615 frames) and of the test gripper 21 % longer
-(24.3 s to 29.3 s, 4179 frames). PhysX and the G2 are not measured yet (section 11). If the cost
-stays this high, Newton can copy the poses to a buffer on the GPU inside the CUDA graph, and read
-them once at the end of the operation.
+the GPU. Newton runs each step in a CUDA graph, where a step takes about 0.2 ms; one at a time, a
+step takes 5 to 10 ms:
+
+- A graph has 50 steps without a recorder, and 64 steps with one (a frame after each graph).
+- The steps of an operation that do not fill such a graph run in graphs of 32, 16, 8, 4 and 2
+  steps. So do the steps of SHAKE, 4 at a time between changes of the force.
+
+Measured in Newton on an RTX 4090 laptop GPU, the median of three runs, with `seconds` from
+`results.json`:
+
+| Asset | Without `--replay` | With `--replay` | Frames |
+|---|---|---|---|
+| the test arm | 37.1 s | 35.4 s (−5 %) | 2615 |
+| the test gripper | 69.1 s | 69.3 s (+0.3 %) | 4179 |
+
+The test arm is faster with `--replay`: graphs of 64 steps with a frame after each run faster than
+graphs of 50 steps without frames. In 0.8.0, the steps that did not fill a graph ran one at a time.
+Most operations of the checks have a multiple of 50 steps, so recording put many more steps
+outside a graph (the test arm: 2886, not 84). In the same session, 0.8.0 took 39.5 s and 45.1 s
+(+14 %) for the test arm, and 100.7 s and 146.6 s (+46 %) for the test gripper. PhysX and the G2
+are not measured yet (section 11).
 
 **The same results.** Recording reads the state and never writes it. So `results.json` must be
-the same with and without `--replay`, apart from `seconds` and `replay`. In Newton, graphs of 16
-steps run the same steps in the same order as graphs of 50. The tests in section 9 check this.
+the same with and without `--replay`, apart from `seconds` and `replay`. In Newton, graphs of 64
+steps and the short graphs run the same steps in the same order as graphs of 50. The tests in
+section 9 check this.
 
 **When a run stops:**
 
@@ -446,7 +462,8 @@ the matrix of a folder.
   the spec's gets a mark here and on every screen of its results, because `results.json` then
   says that the settings differ from the spec.
 - **Replay (phase 4, built):** record the motion of each check (`--replay`, section 5.5). It is not
-  ticked by default, because recording made runs in Newton 16 to 21 % longer (section 11).
+  ticked by default yet. In Newton, recording adds under 1 % to a run of the test assets, but the
+  G2 and PhysX are not measured yet (section 11).
   `batch.json` records the choice, and the batch's page says "replay".
 - **The command:** the command line each worker will run, to copy, so a run from the GUI can be
   repeated without it.
@@ -719,7 +736,7 @@ run of the G2, and PhysX.
 |---|---|---|
 | Which user comes first | the auditor, or the asset maker | the auditor. The batch view and compare serve both users, and the audits are the work done now. |
 | Experiments | in this package, in proofmass-lab, or not at all | decide before phase 5 |
-| Replay ticked by default in a new batch | ticked, or not | not ticked for now: recording made runs of the test assets in Newton 16 to 21 % longer (section 5.5). Ticked, if it adds less than 10 % to a run of the G2 in both engines. |
+| Replay ticked by default in a new batch | ticked, or not | not ticked for now: in Newton, recording adds under 1 % to a run of the test assets (section 5.5), but the G2 and PhysX are not measured yet. Ticked, if it adds less than 10 % to a run of the G2 in both engines. |
 | The command's name | `gui`, `view` or `serve` | `gui` |
 | Front-end tests | Playwright (adds Node to the tools for development), or by hand | by hand in phase 1, then decide |
 | Public reports | the report of section 6.8 is also the template for reports on proofmass.com, or not | decide in phase 1 |

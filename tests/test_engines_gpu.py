@@ -226,8 +226,8 @@ def test_newton_keeps_a_joint_within_its_speed_limit(engine, arm):
     sim.reset()
     sim.targets({"arm_joint": math.radians(30)})
     speeds = []
-    for _ in range(100):  # 0.2 s: the bar is still on its way
-        sim.advance()
+    for _ in range(50):  # 0.05 s: the bar is still on its way
+        sim.advance(2)  # the clamp acts in each step of a CUDA graph
         speeds.append(abs(float(sim.s0.joint_qd.numpy()[sim.qd_at["arm_joint"]])))
     assert max(speeds) == pytest.approx(math.radians(90), rel=1e-5)
 

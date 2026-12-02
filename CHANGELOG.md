@@ -8,6 +8,15 @@ and the spec version.
 
 ## [Unreleased]
 
+### Changed
+
+- Newton runs each step in a CUDA graph. The steps of an operation that did not fill a graph of 50
+  steps (64 with `--replay`) ran one at a time, and so did those of SHAKE. They now run in graphs
+  of 32, 16, 8, 4 and 2 steps. A step takes about 0.2 ms in a graph, and 5 to 10 ms outside one.
+  So `--replay` adds under 1 % to a run of the test assets, not 14 to 46 %, and a run of the test
+  gripper takes 69 s without it, not 101 s (docs/gui.md, section 5.5). The kernels run in the same
+  order as before, and a replay's frames come at the same steps.
+
 ## [0.8.0] - 2026-12-01
 
 The checks follow docs/spec.md, version 0.8. Newton steps at 0.0005 s, so Newton results of spec
