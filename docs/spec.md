@@ -335,9 +335,18 @@ What a reader of Newton's results must know:
   constant, a pad that squeezes a light box sinks into it by millimetres, and its finger can end
   within `LIMIT_TOL` of its closing limit. The box's contacts take the shortest time constant
   MuJoCo advises, two steps, so a pad stops at the box's face.
-- **PhysX joint friction is not read.** `physxJoint:jointFriction` is a PhysX attribute. Newton
-  moves the joint without it, so a joint that friction holds still in PhysX can pass PASSIVE in
-  Newton. A note names each joint that has it, with its value, in every engine but PhysX.
+- **PhysX joint friction is not read.** PhysX reads joint friction in two forms, and Newton reads
+  neither:
+  - `physxJoint:jointFriction`, a coefficient without a unit.
+  - The friction efforts of `PhysxJointAxisAPI`, for the joint's own axis as its speed limit is
+    (section 2): `physxJointAxis:<axis>:staticFrictionEffort` holds a still joint,
+    and `physxJointAxis:<axis>:dynamicFrictionEffort` slows a moving one. They are in N m about a
+    revolute joint and in N along a prismatic one. NVIDIA says that after Isaac Sim 6.1, Isaac
+    Sim's URDF and MJCF importers write a joint's friction in this form.
+
+  Newton moves the joint without friction, so a joint that friction holds still in PhysX can pass
+  PASSIVE in Newton. In every engine but PhysX, a note names each joint that has either form, with
+  its values: one note for `jointFriction`, one for the efforts.
 - **A stiff drive on a light link can fail in Newton alone.** PhysX solves a drive implicitly,
   with its force limit. MuJoCo solves only the drive's damping implicitly, and its stiffness
   explicitly. Three results follow, and each one grows with the step:

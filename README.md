@@ -49,7 +49,7 @@ A wheeled robot needs a short description of its wheels in the USD: see
 | Engine | Status | Runs in | Not yet |
 |---|---|---|---|
 | `physx` | reference engine | Isaac Sim 6.1's Python | joints between free rigid bodies get LOAD, INERTIA, DROP and PASSIVE only |
-| `newton` | experimental, needs an NVIDIA GPU; results can differ from run to run ([spec, section 5](docs/spec.md#5-engines)) | a Python with `newton[sim,importers]` | SPEED; STAND, DRIVE, TURN, STEER; the single axes of a D6 joint; PhysX joint friction (`physxJoint:jointFriction`), which a note names |
+| `newton` | experimental, needs an NVIDIA GPU; results can differ from run to run ([spec, section 5](docs/spec.md#5-engines)) | a Python with `newton[sim,importers]` | SPEED; STAND, DRIVE, TURN, STEER; the single axes of a D6 joint; PhysX joint friction (`physxJoint:jointFriction`, and the friction efforts `physxJointAxis:<axis>:staticFrictionEffort` and `dynamicFrictionEffort`), which a note names |
 
 proofmass-check runs in the Python environment that has the engine. It does not look for other
 Python installations.

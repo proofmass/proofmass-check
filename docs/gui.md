@@ -255,9 +255,13 @@ without starting an engine. `--out FILE` writes the JSON to a file.
   `model.Joint`, in SI units); gripper sites; the wheeled base; the floor height; the plan (each
   check runs, or is `N/A` with the reason); and the notes.
 - **Authored attributes:** for each joint prim, its applied schemas and authored attributes, as
-  text. This shows values the reader does not use, such as `physxJoint:jointFriction`, or a drive
-  instance that PhysX does not read (`PhysicsDriveAPI:X`). Both caused failures in the Lightwheel
-  set.
+  text. This shows values that an engine does not read, such as `physxJoint:jointFriction` in
+  Newton, or a drive instance that PhysX does not read (`PhysicsDriveAPI:X`). Both caused failures
+  in the Lightwheel set. Joint friction written as PhysX efforts shows here too:
+  `physxJointAxis:angular:staticFrictionEffort` and `dynamicFrictionEffort` (N m), or
+  `physxJointAxis:linear:...` (N). NVIDIA says Isaac Sim's importers write a joint's friction so
+  after Isaac Sim 6.1. Newton does not read it either, and a note names each joint that has it
+  (docs/spec.md, section 5).
 - **The plan without an engine:** the plan needs the engine's `supported` set, and
   `engines/physx.py` imports isaacsim at the top. So what depends only on the asset is in
   `engines/capabilities.py`, which imports no engine, and the engines take it from there: PhysX

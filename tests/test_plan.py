@@ -62,6 +62,27 @@ def test_physx_joint_friction_is_noted_in_the_engines_that_do_not_read_it(cabine
     assert not any("jointFriction" in n for n in make_plan(cabinet, "newton", ALL, Settings()).notes)
 
 
+def test_physx_friction_efforts_are_noted_in_the_engines_that_do_not_read_them(cabinet):
+    """PhysxJointAxisAPI's efforts: a torque about a revolute joint, a force along a prismatic one."""
+    changed = {
+        "door_joint": {"physx_static_friction_effort": 3.5, "physx_dynamic_friction_effort": 2.0},
+        "drawer_joint": {"physx_static_friction_effort": 20.0},
+    }
+    rubbing = dataclasses.replace(
+        cabinet, joints=tuple(dataclasses.replace(j, **changed.get(j.name, {})) for j in cabinet.joints)
+    )
+    note = (
+        "only PhysX reads the friction efforts of PhysxJointAxisAPI (physxJointAxis:<axis>:staticFrictionEffort and "
+        "dynamicFrictionEffort), so in the newton engine these joints move without them: drawer_joint static 20 N, "
+        "dynamic 0 N; door_joint static 3.5 N m, dynamic 2 N m"
+    )
+    notes = make_plan(rubbing, "newton", ALL, Settings()).notes
+    assert note in notes
+    assert not any("jointFriction" in n for n in notes)  # the coefficient's note is a different one
+    assert not any("FrictionEffort" in n for n in make_plan(rubbing, "physx", ALL, Settings()).notes)
+    assert not any("FrictionEffort" in n for n in make_plan(cabinet, "newton", ALL, Settings()).notes)
+
+
 def test_wheels_without_their_description_are_noted(rover, cabinet):
     bare = dataclasses.replace(rover, wheeled=None)  # a robot from another maker: wheels, but no mobile description
     note = (

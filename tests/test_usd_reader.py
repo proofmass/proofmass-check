@@ -267,6 +267,7 @@ def test_d6_joint_axes(tmp_path):
         limit.CreateHighAttr(high)
     prim.CreateAttribute("mjcf:rotX:name", Sdf.ValueTypeNames.String).Set("handle_temp_joint")
     UsdPhysics.DriveAPI.Apply(prim, "rotY").CreateStiffnessAttr(2.0)
+    prim.CreateAttribute("physxJointAxis:rotY:staticFrictionEffort", Sdf.ValueTypeNames.Float).Set(1.5)
     stage.Save()
     asset = read_asset(tmp_path / "d6.usda")
     assert [(j.name, j.kind, j.axis, j.d6) for j in asset.joints] == [
@@ -278,6 +279,8 @@ def test_d6_joint_axes(tmp_path):
         2.0 * 180 / math.pi
     )
     assert asset.joint("handle_temp_joint").drive is None
+    assert rot_y.physx_static_friction_effort == 1.5  # a friction effort belongs to its own axis
+    assert asset.joint("handle_temp_joint").physx_static_friction_effort == 0.0
 
 
 def test_a_d6_joint_to_the_world_with_every_axis_free_is_left_out(loose_arm, tmp_path):
@@ -327,6 +330,29 @@ def test_physx_joint_friction(tmp_path):
     asset = read_asset(path)
     assert asset.joint("door_joint").physx_friction == pytest.approx(5.0)
     assert asset.joint("drawer_joint").physx_friction == 0.0
+
+
+def test_physx_friction_efforts_per_axis(tmp_path):
+    """PhysxJointAxisAPI, as Isaac Sim's importers write a joint's friction after 6.1: an effort for each axis, in N m
+    or N, read as written (no degrees in it). The instance of another axis is not the joint's."""
+    path = usd_assets.cabinet(tmp_path / "cabinet.usda")
+    stage = Usd.Stage.Open(str(path))
+
+    def efforts(joint, axis, static, dynamic):
+        prim = stage.GetPrimAtPath(f"/unit_cabinet/{joint}")
+        prim.AddAppliedSchema(f"PhysxJointAxisAPI:{axis}")
+        prim.CreateAttribute(f"physxJointAxis:{axis}:staticFrictionEffort", Sdf.ValueTypeNames.Float).Set(static)
+        prim.CreateAttribute(f"physxJointAxis:{axis}:dynamicFrictionEffort", Sdf.ValueTypeNames.Float).Set(dynamic)
+
+    efforts("door_joint", "angular", 3.5, 2.0)
+    efforts("drawer_joint", "linear", 20.0, 15.0)
+    efforts("drawer_joint", "angular", 99.0, 99.0)  # not the axis of a prismatic joint
+    stage.Save()
+    asset = read_asset(path)
+    door, drawer = asset.joint("door_joint"), asset.joint("drawer_joint")
+    assert (door.physx_static_friction_effort, door.physx_dynamic_friction_effort) == (3.5, 2.0)
+    assert (drawer.physx_static_friction_effort, drawer.physx_dynamic_friction_effort) == (20.0, 15.0)
+    assert door.physx_friction == 0.0  # the coefficient of physxJoint:jointFriction stays apart
 
 
 def test_the_root_body_with_joints_written_from_the_outer_links_in(rover, arm, loose_arm):

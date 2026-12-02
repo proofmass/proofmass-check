@@ -11,6 +11,16 @@ and the spec version.
 The checks follow docs/spec.md, version 0.10. A joint's speed limit for its axis comes from
 `PhysxJointAxisAPI` first, so results of spec 0.9 and 0.10 are not compared.
 
+### Added
+
+- A note in every engine but PhysX for each joint with PhysX friction efforts:
+  `physxJointAxis:<axis>:staticFrictionEffort` and `dynamicFrictionEffort` (PhysxJointAxisAPI),
+  with their values, in N m about a revolute joint and in N along a prismatic one. NVIDIA says that
+  after Isaac Sim 6.1, Isaac Sim's URDF and MJCF importers write a joint's friction in this form,
+  not as `physxJoint:jointFriction`, which proofmass-check already noted. Newton reads neither
+  form, so a joint that friction holds still in PhysX can pass PASSIVE in Newton (docs/spec.md,
+  section 5). The note changes no verdict.
+
 ### Changed
 
 - Spec 0.10: the reader takes a joint's speed limit from `physxJointAxis:<axis>:maxJointVelocity`
