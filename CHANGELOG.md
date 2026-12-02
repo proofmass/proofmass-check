@@ -8,6 +8,21 @@ and the spec version.
 
 ## [Unreleased]
 
+### Fixed
+
+- Newton: GRIP said NOT GRIPPED for Brooks PreciseFlex 400 since 0.8.0, and SHAKE did in some runs,
+  while the box did not slip. MuJoCo's contacts are soft: with their default time constant (0.02 s),
+  the pads sank into the light box until the contact's spring carried the squeeze. They sank 1.8 mm
+  while the box touched each pad at 4 points, and 6 mm after the contacts on a pad dropped to one
+  point, which at 0.0005 s happened during the close. The finger then ended 2.5 mm from its
+  closing limit, within `LIMIT_TOL`, which GRIP reads as a gripper that closed past the box. The
+  box's contacts are now hard, as in PhysX: the shortest time constant MuJoCo advises (two steps),
+  with critical damping. The pads now sink under 0.05 mm, and the finger ends 8.1 mm from its limit
+  (docs/spec.md, section 5). The friction coefficient and condim do not change. MuJoCo's friction
+  takes the same time constant, so in Newton a held box now creeps less under a pull: on
+  ProofmassEngine's test gripper, it slides 0.0 to 0.2 mm, not 0.3 to 1.9 mm. Its overrated fault
+  still fails GRIP and SHAKE, with the box lost at 8.5 kg as before.
+
 ## [0.9.0] - 2026-12-02
 
 The checks follow docs/spec.md, version 0.8, as in 0.8.0, and decide the same. The replay also

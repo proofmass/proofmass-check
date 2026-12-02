@@ -322,6 +322,10 @@ What a reader of Newton's results must know:
   (Newton's own limit is a soft spring), an articulation's `physxArticulation:enabledSelfCollisions`
   applies, and each joint keeps its speed within `physxJoint:maxJointVelocity`. A joint limit that
   the USD makes soft for PhysX (`physxLimit` stiffness above 0) stays Newton's own soft limit.
+- **The grip box is hard, as in PhysX.** A MuJoCo contact is soft: with MuJoCo's default time
+  constant, a pad that squeezes a light box sinks into it by millimetres, and its finger can end
+  within `LIMIT_TOL` of its closing limit. The box's contacts take the shortest time constant
+  MuJoCo advises, two steps, so a pad stops at the box's face.
 - **PhysX joint friction is not read.** `physxJoint:jointFriction` is a PhysX attribute. Newton
   moves the joint without it, so a joint that friction holds still in PhysX can pass PASSIVE in
   Newton. A note names each joint that has it, with its value, in every engine but PhysX.

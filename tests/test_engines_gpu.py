@@ -93,6 +93,29 @@ def test_a_gripper_holds_its_payload(engine, gripper):
         expect(results, check_id)
 
 
+def test_newton_stops_the_pads_at_the_faces_of_the_grip_box(engine, gripper):
+    """MuJoCo's contacts are soft. With their default time constant, the pads of the test gripper sank 1.1 mm each
+    into the box, and those of Brooks PreciseFlex 400 6 mm, so its finger ended within LIMIT_TOL of its closing
+    limit: GRIP said NOT GRIPPED. The engine makes the box's contacts hard (BOX_SOLREF)."""
+    if engine.name != "newton":
+        pytest.skip("the soft contacts are MuJoCo's")
+    from proofmass_check.checks.grip import choose_site, closing_targets, grip_box
+    from proofmass_check.engines.base import GripSetup
+    from proofmass_check.rules import GRIP_HOLD_S, GRIP_LOADS, SHAKE_HZ, Settings
+
+    engine.open(gripper, floor=None)
+    site, _ = choose_site(gripper)
+    box = grip_box(site)
+    close = closing_targets(gripper, site)
+    setup = GripSetup(site, box, close, {}, Settings().settle_s, GRIP_HOLD_S, SHAKE_HZ)
+    outcome = engine.grip_scene(setup).trial(GRIP_LOADS[0] * site.payload, site.forward, shake=False)
+    # Each finger is 0.01 m thick, with its centre 0.03 m from the grasp centre: its pad meets the box after
+    # 0.025 m - half the box. The box can drift along the closing axis, so the test adds the two fingers' moves.
+    moved = outcome.closed["finger_l_joint"] - outcome.closed["finger_r_joint"]
+    touch = 2 * (0.025 - box.size[0] / 2)
+    assert moved - touch < 1e-4
+
+
 def test_a_reset_puts_a_mimic_follower_at_its_rest_position(engine, mimic_gripper):
     """Isaac Sim alone resets a PhysX mimic follower to 0: the finger would start inside the grip box."""
     if engine.name != "physx":
