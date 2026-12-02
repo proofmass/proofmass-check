@@ -8,6 +8,12 @@ and the spec version.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-02
+
+The checks follow docs/spec.md, version 0.8, as in 0.8.0, and decide the same. The replay also
+records the force at each joint, in format 2 of `replay.bin`, which the GUI of 0.8.0 and older does
+not open. Newton runs faster, with and without `--replay`.
+
 ### Added
 
 - The replay records the force at each revolute and prismatic joint, and the player draws it
@@ -460,7 +466,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/proofmass/proofmass-check/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/proofmass/proofmass-check/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/proofmass/proofmass-check/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/proofmass/proofmass-check/compare/v0.6.0...v0.6.1
