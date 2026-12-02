@@ -1,6 +1,8 @@
 # proofmass-check specification
 
-Version 0.8 (draft). Version 0.8 runs Newton at a step of 0.0005 s, not 0.002 s (section 5).
+Version 0.9 (draft). Version 0.9 makes the grip box's contacts in Newton hard, as in PhysX
+(section 5).
+Version 0.8 runs Newton at a step of 0.0005 s, not 0.002 s (section 5).
 Version 0.7 reads a mesh collider as its `physics:approximation` builds it
 (section 2).
 Version 0.6 does not push a joint that its damper holds, as a lock does
