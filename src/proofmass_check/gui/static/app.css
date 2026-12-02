@@ -198,5 +198,8 @@ table.joints tbody tr{cursor:pointer}
 .clips{max-height:340px;overflow-y:auto}
 .clips tbody tr{cursor:pointer}
 .clips tr.group td{background:var(--sunk);font-weight:600;cursor:default}
+.force{display:flex;flex-direction:column;gap:4px}
+.force .chart-title{font:12px var(--mono);margin:0}
+canvas.force-chart{display:block;width:100%;height:150px;background:var(--view);border:1px solid var(--line);cursor:crosshair}
 a.play{display:inline-block;padding:0 7px;border:1px solid var(--line);color:var(--fg);text-decoration:none;font-size:12px;line-height:20px}
 a.play:hover{border-color:var(--fg);color:var(--accent)}

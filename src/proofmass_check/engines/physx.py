@@ -289,6 +289,7 @@ class _Scene:
             self.world.scene.add(self.root)
         self.world.reset()
         self.names = list(self.art.dof_names) if self.art is not None else []
+        self._dof = {name: i for i, name in enumerate(self.names)}
         self.controller = self.art.get_articulation_controller() if self.art is not None else None
         if self.art is not None:
             self._reset_to_file_pose()
@@ -356,7 +357,14 @@ class _Scene:
         if self.box is not None:
             position, quat = (np.asarray(a, float)[0] for a in self.box[1].get_world_poses())
             poses = np.vstack([poses, np.concatenate([position, quat])])
-        self.recorder.frame(self._steps * self.step, poses)
+        # The force along each joint's axis in the last step: PhysX's projected joint force, which holds the
+        # drive and also the joint's limit and friction when they act. PhysX gives no drive force alone.
+        # None: the first frame comes before any step, and free bodies have no articulation to read it from.
+        forces = None
+        if self._steps and self.art is not None:
+            measured = np.asarray(self.art.get_measured_joint_efforts(), float)
+            forces = [measured[self._dof[n]] if n in self._dof else np.nan for n in self.recorder.joints]
+        self.recorder.frame(self._steps * self.step, poses, forces)
         self._recorded_at = self._steps
 
     def action(self, targets):

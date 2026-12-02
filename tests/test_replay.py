@@ -26,16 +26,16 @@ POSE = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]
 
 
 def recorded(asset, engine=None):
-    recorder = replay.Recorder(asset.bodies)
+    recorder = replay.Recorder.for_asset(asset)
     run = run_checks(engine or IdealEngine(), asset, Settings(), recorder=recorder)
     return run, recorder
 
 
 def test_a_replay_file_reads_back(tmp_path):
-    recorder = replay.Recorder(["/a/base", "/a/arm"])
+    recorder = replay.Recorder(["/a/base", "/a/arm"], ["j", "k"])
     recorder.start("TRACK", "settle", {"targets": {"j": np.float64(0.5), "k": math.nan}, "seconds": 1.5})
     recorder.frame(0.0, [POSE, POSE])
-    recorder.frame(0.5, [[1.0, 2.0, 3.0, 1.0, 0.0, 0.0, 0.0], [math.nan] * 7])
+    recorder.frame(0.5, [[1.0, 2.0, 3.0, 1.0, 0.0, 0.0, 0.0], [math.nan] * 7], [-2.5, math.nan])
     recorder.end()
     with replay.label("site", "out of the fingers", "1.7 kg") as clip:
         recorder.start("GRIP", "trial", {"mass": 1.7, "direction": np.array([0.0, 0.0, 1.0])}, box=(0.05, 0.02, 0.02))
@@ -46,24 +46,46 @@ def test_a_replay_file_reads_back(tmp_path):
     assert path == tmp_path / "replay.bin"
 
     data = path.read_bytes()
-    assert data[:8] == b"PMREPLAY" and struct.unpack("<II", data[8:16])[0] == 1
+    assert data[:8] == b"PMREPLAY" and struct.unpack("<II", data[8:16])[0] == 2
     assert (16 + struct.unpack("<II", data[8:16])[1]) % 4 == 0  # the frames start on a multiple of 4 bytes
 
     header, frames = replay.read(path)
     assert header["id"] == recorder.id and len(recorder.id) == 32
     assert header["engine"] == "physx" and header["sha256"] == "ab" * 32
-    assert header["bodies"] == ["/a/base", "/a/arm"]
+    assert header["bodies"] == ["/a/base", "/a/arm"] and header["joints"] == ["j", "k"]
     first, grip = header["clips"]
     assert first == {
         "check": "TRACK", "subject": "", "case": "", "attempt": "", "ok": None, "operation": "settle",
         "arguments": {"targets": {"j": 0.5, "k": None}, "seconds": 1.5}, "box": None, "offset": 0, "frames": 2,
     }  # fmt: skip
-    assert frames[0].shape == (2, 15)
-    assert frames[0][1, :4].tolist() == [0.5, 1.0, 2.0, 3.0] and np.isnan(frames[0][1, 8:]).all()
+    assert frames[0].shape == (2, 17)  # time, two poses, two forces
+    assert frames[0][1, :4].tolist() == [0.5, 1.0, 2.0, 3.0] and np.isnan(frames[0][1, 8:15]).all()
+    assert np.isnan(frames[0][0, 15:]).all()  # a frame without forces: before any step
+    assert frames[0][1, 15] == -2.5 and np.isnan(frames[0][1, 16])  # a joint the engine gives no force for
     assert grip["check"] == "GRIP" and grip["subject"] == "site" and grip["case"] == "out of the fingers"
     assert grip["attempt"] == "1.7 kg" and grip["ok"] is False and grip["arguments"]["direction"] == [0.0, 0.0, 1.0]
-    assert grip["box"] == pytest.approx([0.05, 0.02, 0.02]) and grip["offset"] == 2 * 15
-    assert frames[1].shape == (1, 22)  # the grip box is a third pose
+    assert grip["box"] == pytest.approx([0.05, 0.02, 0.02]) and grip["offset"] == 2 * 17
+    assert frames[1].shape == (1, 24)  # the grip box is a third pose, before the forces
+
+
+def test_a_replay_of_format_1_reads_without_forces(tmp_path):
+    """A replay written before the forces: format 1 has no "joints", and its frames end with the poses."""
+    text = json.dumps({"id": "0" * 32, "engine": "newton", "sha256": "", "bodies": ["/a/base"], "clips": [
+        {"check": "HOLD", "subject": "", "case": "", "attempt": "", "ok": True, "operation": "settle",
+         "arguments": {}, "box": None, "offset": 0, "frames": 2}]}).encode()  # fmt: skip
+    text += b" " * (-len(text) % 4)
+    frames = np.array([[0.0, *POSE], [0.5, *POSE]], "<f4")
+    path = tmp_path / "replay.bin"
+    path.write_bytes(b"PMREPLAY" + struct.pack("<II", 1, len(text)) + text + frames.tobytes())
+    header, found = replay.read(path)
+    assert header["joints"] == [] and found[0].shape == (2, 8) and found[0][1, 0] == 0.5
+
+
+def test_a_replay_of_a_later_format_is_refused(tmp_path):
+    path = tmp_path / "replay.bin"
+    path.write_bytes(b"PMREPLAY" + struct.pack("<II", 3, 4) + b"{}  ")
+    with pytest.raises(ValueError, match="replay format 3"):
+        replay.read(path)
 
 
 def test_a_frame_at_time_0_starts_the_clip_again():
@@ -76,10 +98,19 @@ def test_a_frame_at_time_0_starts_the_clip_again():
 
 
 def test_a_frame_of_the_wrong_size_is_refused():
-    recorder = replay.Recorder(["/a/base", "/a/arm"])
+    recorder = replay.Recorder(["/a/base", "/a/arm"], ["j"])
     recorder.start("HOLD", "settle", {})
     with pytest.raises(ValueError, match="2 poses of 7 values"):
         recorder.frame(0.0, [POSE])
+    with pytest.raises(ValueError, match="1 forces"):
+        recorder.frame(0.5, [POSE, POSE], [1.0, 2.0])
+
+
+def test_a_recorder_of_an_asset_has_its_moving_joints(cabinet, gripper):
+    assert replay.Recorder.for_asset(cabinet).joints == ("drawer_joint", "door_joint")
+    recorder = replay.Recorder.for_asset(gripper)
+    assert recorder.joints == tuple(j.name for j in gripper.joints if j.kind in ("revolute", "prismatic"))
+    assert recorder.bodies == tuple(gripper.bodies)
 
 
 def test_a_frame_without_an_open_clip_is_dropped():
@@ -98,8 +129,10 @@ def test_every_clip_has_a_label_and_each_measurement_finds_its_clips(name, reque
     run, recorder = recorded(asset)
     ran = {r.id for r in run.results if r.verdict != "N/A"} - NO_CLIP
     assert {c.check for c in recorder.clips} == ran
+    width = 1 + 7 * len(recorder.bodies) + len(recorder.joints)
     for clip in recorder.clips:
         assert clip.label.ok is not None, (clip.check, clip.operation)
+        assert {len(f) for f in clip.frames} == {width + 7 * (clip.box is not None)}
         times = [f[0] for f in clip.frames]
         assert times[0] == 0 and times == sorted(times)
         assert times[-1] == pytest.approx(clip.arguments.get("seconds", times[-1]))
