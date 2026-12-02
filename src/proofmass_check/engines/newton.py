@@ -88,8 +88,8 @@ BOX_SOLMIX = 1e6
 
 @wp.kernel
 def _clamp_speeds(qd: wp.array(dtype=wp.float32), limit: wp.array(dtype=wp.float32)):
-    """Each joint speed within its limit, as PhysX's maxJointVelocity keeps it. Newton's MuJoCo solver has no
-    joint speed limit of its own."""
+    """Each joint speed within its limit, as PhysX keeps it. Newton's MuJoCo solver does not apply a joint speed
+    limit, not even newton:velocityLimit."""
     i = wp.tid()
     qd[i] = wp.clamp(qd[i], -limit[i], limit[i])
 

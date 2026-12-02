@@ -170,6 +170,36 @@ def test_a_speed_limit_per_d6_axis(tmp_path):
     assert asset.joint("handle:rotY").max_speed == pytest.approx(math.radians(30))
 
 
+def _newton_speed_limit(prim, value):
+    """newton:velocityLimit on NewtonJointAPI, as Isaac Sim 6.1's URDF importer writes it: deg/s or m/s."""
+    prim.AddAppliedSchema("NewtonJointAPI")
+    prim.CreateAttribute("newton:velocityLimit", Sdf.ValueTypeNames.Float).Set(value)
+
+
+def test_a_speed_limit_from_the_newton_schema(tmp_path):
+    """newton:velocityLimit, in the units of physxJoint:maxJointVelocity, when the joint has no PhysX speed limit:
+    an asset that Isaac Sim 6.1 imports from URDF has only that one. A PhysX value comes first. inf is no limit."""
+    path = usd_assets.cabinet(tmp_path / "cabinet.usda")
+    stage = Usd.Stage.Open(str(path))
+    door, drawer = (stage.GetPrimAtPath(f"/unit_cabinet/{name}") for name in ("door_joint", "drawer_joint"))
+    _newton_speed_limit(door, math.degrees(2.0))  # <limit velocity="2.0"> in the URDF, in rad/s
+    _newton_speed_limit(drawer, 0.3)
+    stage.Save()
+    asset = read_asset(path)
+    assert asset.joint("door_joint").max_speed == pytest.approx(2.0)
+    assert asset.joint("drawer_joint").max_speed == pytest.approx(0.3)
+    _speed_limit(door, 90.0)
+    _speed_limit(drawer, 0.2, "linear")
+    stage.Save()
+    asset = read_asset(path)
+    assert asset.joint("door_joint").max_speed == pytest.approx(math.radians(90))
+    assert asset.joint("drawer_joint").max_speed == pytest.approx(0.2)
+    door.RemoveProperty("physxJoint:maxJointVelocity")
+    door.GetAttribute("newton:velocityLimit").Set(math.inf)
+    stage.Save()
+    assert read_asset(path).joint("door_joint").max_speed == math.inf
+
+
 def test_a_box_collider_with_scale(tmp_path):
     stage = usd_assets.new_stage(tmp_path / "box.usda", "root")
     usd_assets.body(stage, "/root/door", (0, 0, 1), 2.0)
