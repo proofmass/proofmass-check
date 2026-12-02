@@ -8,8 +8,23 @@ and the spec version.
 
 ## [Unreleased]
 
+### Added
+
+- The replay records the force at each revolute and prismatic joint, and the player draws it
+  (docs/gui.md, sections 5.5 and 6.11). At each joint, a ring or an arrow shows the force in the
+  direction it turns or moves the joint. A full ring is the drive's max force; it is amber from 80 %
+  of it, and red at it. A chart below the view gives the force at the chosen joint over the clip,
+  with the max force. Newton gives the drive's force (MuJoCo's `qfrc_actuator`). PhysX gives the
+  force along the joint's axis (`get_measured_joint_efforts`): the drive, and also the limit and
+  friction when they act. PhysX gives none for joints between free bodies.
+
 ### Changed
 
+- `replay.bin` is format 2: the header lists the joints (`joints`), and each frame ends with the
+  force at each of them. The first frame of a clip has none, because it comes before any step. The
+  GUI and `replay.read` still read format 1, without forces. Recording reads the forces only, so
+  `results.json` stays the same with and without `--replay`. In Newton, the forces add under
+  0.5 % to a run with `--replay` (docs/gui.md, section 5.5).
 - Newton runs each step in a CUDA graph. The steps of an operation that did not fill a graph of 50
   steps (64 with `--replay`) ran one at a time, and so did those of SHAKE. They now run in graphs
   of 32, 16, 8, 4 and 2 steps. A step takes about 0.2 ms in a graph, and 5 to 10 ms outside one.

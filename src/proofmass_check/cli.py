@@ -61,8 +61,8 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--replay",
         action="store_true",
-        help=f"also write {replay.FILE_NAME} next to results.json: the motion of every body in each check, "
-        "for the GUI (docs/gui.md, section 5.5)",
+        help=f"also write {replay.FILE_NAME} next to results.json: the motion of every body and the force at "
+        "each joint in each check, for the GUI (docs/gui.md, section 5.5)",
     )
     run.set_defaults(func=_run)
 
@@ -266,7 +266,7 @@ def _run_in(engine, file: Path, args, settings: Settings, out: Path, events) -> 
     try:
         variants = usd_reader.choose_variants(file, engine.variant_sets, args.variant)
         asset = usd_reader.read_asset(file, variants)
-        recorder = replay.Recorder(asset.bodies) if args.replay else None
+        recorder = replay.Recorder.for_asset(asset) if args.replay else None
         run = runner.run_checks(engine, asset, settings, events, recorder)
     except (usd_reader.AssetError, engines.EngineBuildError) as e:  # about the asset: its message, no traceback
         print(f"proofmass-check: {e}", file=sys.stderr)

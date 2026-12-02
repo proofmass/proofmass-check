@@ -11,7 +11,8 @@ All values are in SI units, and joint values are in radians or metres.
 For a run with a replay, the runner gives the engine a recorder before open(). Each operation, and
 each trial of a grip scene, then gives it frames (replay.Recorder.frame): one at its start, after
 the reset and any lift; one every replay.FPS-th of a simulated second, to the nearest step; and one
-at its end. Recording only reads the state, so it changes no result.
+at its end. Each frame after the first also has the force at each joint of the recorder, after the
+last step. Recording only reads the state, so it changes no result.
 """
 
 from collections.abc import Mapping

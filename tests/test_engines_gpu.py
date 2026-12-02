@@ -270,11 +270,11 @@ def test_a_replay_changes_no_result(engine, name, request):
     import numpy as np
 
     from proofmass_check import replay
-    from proofmass_check.rules import DROP_HEIGHT
+    from proofmass_check.rules import DROP_HEIGHT, GRAVITY
     from proofmass_check.runner import STATIC
 
     asset = request.getfixturevalue(name)
-    recorder = replay.Recorder(asset.bodies)
+    recorder = replay.Recorder.for_asset(asset)
     without, recorded = verdicts(engine, asset), verdicts(engine, asset, recorder)
     if engine.name == "newton":
         without, recorded = ({k: v for k, (v, _) in r.items()} for r in (without, recorded))
@@ -289,7 +289,18 @@ def test_a_replay_changes_no_result(engine, name, request):
         assert times[0] == 0 and np.all(np.diff(times) > 0), clip.check
         assert times[-1] == pytest.approx(seconds, abs=0.02), clip.check  # the state the check measured
         assert 0.025 < np.median(np.diff(times)) < 0.04, clip.check  # about replay.FPS frames per second
-        assert np.isfinite(frames).all(), clip.check
+        width = 1 + 7 * (len(recorder.bodies) + (clip.box is not None))
+        forces = frames[:, width:]
+        assert forces.shape[1] == len(recorder.joints) and np.isfinite(frames[:, :width]).all(), clip.check
+        assert np.isnan(forces[0]).all(), clip.check  # the first frame comes before any step
+        # A joint has a force in every later frame, or in none: one the engine does not read.
+        assert (np.isfinite(forces[1:]).all(axis=0) | np.isnan(forces[1:]).all(axis=0)).all(), clip.check
+    if name == "arm":
+        # Held still against gravity, the drive gives the arm's weight times its lever, 1.44 kg at 0.2 m. The
+        # weight turns the arm in the joint's positive direction, about +Y, so the drive pushes back.
+        (hold,) = [c for c in recorder.clips if c.check == "HOLD"]
+        assert recorder.joints == ("arm_joint",)
+        assert hold.frames[-1][-1] == pytest.approx(-1.44 * GRAVITY * 0.2, rel=0.05)
     if name == "prop":  # the first frame is after the lift
         (drop,) = recorder.clips
         z = drop.frames[0][3]

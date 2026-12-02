@@ -832,7 +832,8 @@ async function newBatchView() {
     h('div', {class: 'toolbar'}, h('label', {}, floor, 'Floor'), h('span', {class: 'muted'}, 'off: no floor under any asset. An asset fixed to the world never gets one')),
     h('div', {class: 'toolbar'}, h('label', {}, 'Variants', variants), h('span', {class: 'muted'}, 'SET=VALUE, more than one with spaces')),
     h('div', {class: 'toolbar'}, h('label', {}, replayBox, 'Replay'), h('span', {class: 'muted'},
-      'record the motion of each check, to play it in the inspector (--replay). It made runs in Newton about 20 % longer')),
+      'record the motion of each check and the force at each joint, to play it in the inspector (--replay). '
+      + 'It made runs in Newton about 20 % longer')),
     h('h2', {}, 'Commands', h('span', {class: 'muted'}, 'what each run will start')),
     preview,
     h('div', {class: 'toolbar'}, h('button', {class: 'primary', onclick: start}, 'Start the batch')),
@@ -921,10 +922,13 @@ async function inspectView(spec) {
     dock();
   }, {threshold: [0, 0.3, 1]}).observe(slot);
   // mark: the joint in the view and its row, without moving the page, as the replay does for its clip.
+  // The replay's force chart follows it (onMark).
+  let onMark = () => {};
   const mark = name => {
     for (const [n, row] of rows) row.classList.toggle('picked', n === name);
     if (viewer) viewer.select(name);
     dockName.textContent = name || d.name;
+    onMark(name);
   };
   const pick = name => {
     mark(name);
@@ -1046,8 +1050,8 @@ async function inspectView(spec) {
       const res = await api(`/api/replay?folder=${encodeURIComponent(spec.run[0])}&run=${encodeURIComponent(spec.run[1])}`);
       const replay = parseReplay(await res.arrayBuffer());
       if (mine !== viewNumber) return;
-      fill(playerBox, makePlayer({replay, viewer, inspect: d, run: r, select: mark, play: spec.play,
-        alive: () => mine === viewNumber}));
+      fill(playerBox, makePlayer({replay, viewer, inspect: d, run: r, select: mark, follow: f => { onMark = f; },
+        play: spec.play, alive: () => mine === viewNumber}));
     } catch (e) {
       if (mine === viewNumber) fill(playerBox, banner(`The replay cannot be shown: ${e.message}`));
     }

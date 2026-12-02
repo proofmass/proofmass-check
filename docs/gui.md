@@ -45,9 +45,9 @@ A fourth task came after them:
 | worker | a process that runs proofmass-check in an engine's Python |
 | measurement | one number that a check compared with its rule, with the rule's limit (section 5.1) |
 | margin | how much of its limit a measurement uses: value / limit, or limit / value for a lower bound. Above 1, the measurement fails its rule. |
-| replay | the motion of every body during a run, recorded with `run --replay` in one file next to `results.json` (section 5.5) |
+| replay | the motion of every body and the force at each joint during a run, recorded with `run --replay` in one file next to `results.json` (section 5.5) |
 | clip | the part of a replay that one engine operation gives: one settle, move, push, drop, drive or grip trial |
-| frame | the pose of every body at one time of a clip |
+| frame | the pose of every body, and the force at each joint, at one time of a clip |
 
 ## 3. Users
 
@@ -318,6 +318,19 @@ With several assets, each asset's folder gets its own `replay.bin`, as it gets i
   The last frame is always the state at the end of the operation, which the check measured.
 - The file holds body poses, not joint positions. A joint that comes apart, or a body that flies
   off in STABLE, shows as it happened. Joint positions would hide both.
+- After the poses, a frame holds the force at each revolute and prismatic joint of the asset, in
+  the order of the header's `joints`: N m about a revolute joint, N along a prismatic one, positive
+  in the direction in which the joint's position grows. It is the force in the last step before
+  the frame. The first frame of a clip comes before any step, so its forces are NaN. The engines
+  do not give the same force:
+  - Newton gives the drive's force after its max force: MuJoCo's `qfrc_actuator`, which the
+    solver copies out after each step (`SolverMuJoCo.ObservableKind.QFRC_ACTUATOR`). A joint
+    without a drive has 0. An axis of a D6 joint, which Newton does not address, has NaN.
+  - PhysX gives the force along the joint's axis: Isaac Sim's `get_measured_joint_efforts`, the
+    projected joint force of PhysX. It holds the drive's force, and also that of the joint's limit
+    and friction when they act. So at a limit it can pass the drive's max force. PhysX has no
+    reading of the drive's force alone. Joints between free bodies have no articulation to read
+    it from, so they have NaN.
 - A value that is not finite stays NaN in the file.
 
 **Each clip has a label**, so the GUI can play the clip of a measurement (section 6.11):
@@ -347,7 +360,7 @@ slow to read. Also, the GUI reads every JSON file in an opened folder to find re
 ```
 replay.bin
   8 bytes   "PMREPLAY"
-  4 bytes   the format version, 1, as a little-endian uint32
+  4 bytes   the format version, 2, as a little-endian uint32
   4 bytes   n, the length of the header in bytes, as a little-endian uint32
   n bytes   the header: JSON in UTF-8, padded with spaces to a multiple of 4 bytes
   the rest  the frames, as little-endian float32
@@ -359,6 +372,7 @@ replay.bin
   "engine": "physx",
   "sha256": "<the SHA-256 of the root file, as in results.json>",
   "bodies": ["/ur5e/base_link", "/ur5e/shoulder_link", "..."],
+  "joints": ["shoulder_pan_joint", "shoulder_lift_joint", "..."],
   "clips": [
     {"check": "TRACK", "subject": "shoulder_lift_joint", "case": "25%", "attempt": "", "ok": false,
      "operation": "settle",
@@ -368,8 +382,11 @@ replay.bin
 }
 ```
 
-- A frame is `t`, then `x y z qw qx qy qz` for each body, and for the box when the clip has one.
-  The quaternion is in the order of `geometry.quat_to_matrix`.
+- A frame is `t`, then `x y z qw qx qy qz` for each body, and for the box when the clip has one,
+  then the force at each joint of `joints`. The quaternion is in the order of
+  `geometry.quat_to_matrix`.
+- Format 1, of proofmass-check 0.8.0 and older, has no `joints` and no forces. The GUI and
+  `replay.read` still read it.
 - `offset` counts float32 values from the start of the frames, and `frames` is the number of
   frames in the clip. `box` is the size of the grip box in m, along its three axes, or null.
 - `results.json` gets an optional field `replay`: `{"file": "replay.bin", "id": "..."}`. The id
@@ -391,12 +408,16 @@ n = int.from_bytes(data[12:16], "little")
 header = json.loads(data[16 : 16 + n])
 values = np.frombuffer(data, "<f4", offset=16 + n)
 clip = header["clips"][0]
-width = 1 + 7 * (len(header["bodies"]) + (clip["box"] is not None))
+poses = 1 + 7 * (len(header["bodies"]) + (clip["box"] is not None))
+width = poses + len(header["joints"])
 frames = values[clip["offset"] : clip["offset"] + clip["frames"] * width].reshape(clip["frames"], width)
+forces = frames[:, poses:]  # one column for each joint of header["joints"]
 ```
 
-**Size.** A frame takes 4 × (1 + 7 × bodies) bytes, and there are about 30 frames in each second of
-simulated time. Estimates from the rule numbers in spec.md, not measured:
+**Size.** A frame takes 4 × (1 + 7 × bodies + joints) bytes, and there are about 30 frames in each
+second of simulated time. A body adds 7 values to a frame and a joint 1, so the forces add about
+13 % to a replay of the G2. Estimates from the rule numbers in spec.md, without the forces, not
+measured:
 
 | Asset | Bodies | Simulated time | Size |
 |---|---|---|---|
@@ -404,9 +425,10 @@ simulated time. Estimates from the rule numbers in spec.md, not measured:
 | an arm of 6 joints, such as a UR5e | 7 | about 130 s | under 1 MB |
 | AgiBot's G2, 46 joints | about 50 | about 420 s | about 18 MB |
 
-**Cost.** Each frame reads the pose of every body from the engine. In Newton, it also waits for
-the GPU. Newton runs each step in a CUDA graph, where a step takes about 0.2 ms; one at a time, a
-step takes 5 to 10 ms:
+**Cost.** Each frame reads the pose of every body and the force at each joint from the engine.
+In Newton, the read also waits for the GPU, and Newton copies the actuator forces after each step.
+Newton runs each step in a CUDA graph, where a step takes about 0.2 ms; one at a time, a step
+takes 5 to 10 ms:
 
 - A graph has 50 steps without a recorder, and 64 steps with one (a frame after each graph).
 - The steps of an operation that do not fill such a graph run in graphs of 32, 16, 8, 4 and 2
@@ -415,22 +437,22 @@ step takes 5 to 10 ms:
 Measured in Newton on an RTX 4090 laptop GPU, the median of three runs, with `seconds` from
 `results.json`:
 
-| Asset | Without `--replay` | With `--replay` | Frames |
-|---|---|---|---|
-| the test arm | 37.1 s | 35.4 s (−5 %) | 2615 |
-| the test gripper | 69.1 s | 69.3 s (+0.3 %) | 4179 |
+| Asset | Without `--replay` | Poses only (format 1) | Poses and forces | Frames |
+|---|---|---|---|---|
+| the test arm | 37.1 s | 35.4 s (−5 %) | 35.3 s (−5 %) | 2615 |
+| the test gripper | 69.1 s | 69.3 s (+0.3 %) | 69.6 s (+0.7 %) | 4179 |
 
-The test arm is faster with `--replay`: graphs of 64 steps with a frame after each run faster than
-graphs of 50 steps without frames. In 0.8.0, the steps that did not fill a graph ran one at a time.
-Most operations of the checks have a multiple of 50 steps, so recording put many more steps
-outside a graph (the test arm: 2886, not 84). In the same session, 0.8.0 took 39.5 s and 45.1 s
-(+14 %) for the test arm, and 100.7 s and 146.6 s (+46 %) for the test gripper. PhysX and the G2
-are not measured yet (section 11).
+So the forces add under 0.5 % to a run. The test arm is faster with `--replay`: graphs of 64 steps
+with a frame after each run faster than graphs of 50 steps without frames. In 0.8.0, the steps that
+did not fill a graph ran one at a time. Most operations of the checks have a multiple of 50 steps,
+so recording put many more steps outside a graph (the test arm: 2886, not 84). In the same
+session, 0.8.0 took 39.5 s and 45.1 s (+14 %) for the test arm, and 100.7 s and 146.6 s (+46 %)
+for the test gripper. PhysX and the G2 are not measured yet (section 11).
 
 **The same results.** Recording reads the state and never writes it. So `results.json` must be
 the same with and without `--replay`, apart from `seconds` and `replay`. In Newton, graphs of 64
-steps and the short graphs run the same steps in the same order as graphs of 50. The tests in
-section 9 check this.
+steps and the short graphs run the same steps in the same order as graphs of 50, and the copy of
+the actuator forces changes nothing the solver computes. The tests in section 9 check this.
 
 **When a run stops:**
 
@@ -620,8 +642,8 @@ Whether to build it, and where, is open (section 11).
 
 ### 6.11 Replay (phase 4, built)
 
-The motion of each check, from `replay.bin` (section 5.5), in the 3D view of the inspector (section
-6.6). The colliders come from `inspect`, as before. So the replay needs the same Python with pxr as
+The motion of each check and the force at each joint, from `replay.bin` (section 5.5), in the 3D
+view of the inspector (section 6.6). The colliders come from `inspect`, as before. So the replay needs the same Python with pxr as
 the inspector (section 4.1). `player.js` reads the file and plays it; `viewer3d.js` draws each frame.
 
 - **Opening it:** the play button of a measurement row in the asset view (section 6.4) opens the
@@ -647,10 +669,26 @@ the inspector (section 4.1). `player.js` reads the file and plays it; `viewer3d.
   - trial: the grip box as a solid box, and the pull as an arrow with the load. In SHAKE, the
     arrow follows the force;
   - drive: the path of the root body on the floor, and the +X arrow.
+- **Forces (format 2):** at each joint, the force of the frame (section 5.5): a ring about a
+  revolute joint's axis, or an arrow along a prismatic one's, in the direction the force turns or
+  moves the joint. A full ring, or an arrow of a fifth of the asset's size, is the drive's max
+  force from `inspect`. The mark is amber from the close level (0.8 of the max force, as a margin
+  is close, section 7), and red at the max force: the drive gives all it can. Without a max force,
+  a quarter ring or a short arrow gives only the direction. A force under 1 % of the max force is
+  not drawn, except at the selected joint. The text in the view gives the force at the selected
+  joint and its share of the max force.
+- **Force chart:** below the controls, the force at the selected joint over the clip, with the
+  drive's max force as dashed lines once the force comes within half of it; further, the title
+  gives it. The line has a gap where the engine gave no force. Hover gives the value at a time, and
+  a click sets the time. A clip of the whole asset keeps the joint selected before; when none is,
+  the player selects the joint that comes nearest its max force in the clip. A note says what the
+  engine's force is: the drive's in Newton, the force along the axis in PhysX. A replay of format
+  1 has no forces, and the player says so.
 - **Text in the view:** the check, subject, case and attempt, the time, and at the last frame the
   measurement's value and limit with its sign.
-- **Values that are not finite:** the view stops at the last finite frame, and says from which
-  time the engine gave values that are not finite.
+- **Values that are not finite:** the view stops at the last finite pose, and says from which
+  time the engine gave values that are not finite. A force can be NaN by itself (section 5.5):
+  the view then draws no mark for it.
 - **Camera:** a clip starts with a view that holds all its frames, so a robot that drives 2 m
   stays in the view. The camera keeps its direction. The user moves the view as before, while the
   clip plays.

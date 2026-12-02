@@ -4,12 +4,19 @@
 /* The replay of a run's checks, in the inspector's 3D view (docs/gui.md, section 6.11).
 
    It reads replay.bin (section 5.5): a header in JSON, then float32 frames. A frame is its time,
-   then x y z qw qx qy qz of each body, and of the grip box in a grip trial. The player shows the
-   frame of the current time and draws what the clip did to the asset. It decides nothing: the
-   verdicts and numbers come from results.json. h(), fill(), sign() and banner() are app.js's. */
+   then x y z qw qx qy qz of each body, and of the grip box in a grip trial, then the force at each
+   joint of header.joints (format 2). The player shows the frame of the current time and draws what
+   the clip did to the asset. It decides nothing: the verdicts and numbers come from results.json.
+   h(), fill(), sign(), banner() and CLOSE are app.js's. */
 
-const REPLAY_FORMAT = 1;
+const REPLAY_FORMATS = [1, 2];  // 2 adds the force at each joint
 const SPEEDS = [0.1, 0.25, 0.5, 1, 2];
+// What each engine gives as the force at a joint (docs/gui.md, section 5.5).
+const FORCE_NOTES = {
+  newton: 'Newton gives the force of the joint\'s drive, after its max force. A joint without a drive has none.',
+  physx: 'PhysX gives the force along the joint\'s axis: that of its drive, and also that of its limit and friction '
+    + 'when they act, so at a limit it can pass the drive\'s max force. PhysX gives no force for joints between free bodies.',
+};
 
 function parseReplay(buffer) {
   const bytes = new Uint8Array(buffer);
@@ -18,25 +25,28 @@ function parseReplay(buffer) {
   }
   const head = new DataView(buffer, 8, 8);
   const version = head.getUint32(0, true);
-  if (version !== REPLAY_FORMAT) throw new Error(`The replay has format ${version}: this page reads format ${REPLAY_FORMAT}.`);
+  if (!REPLAY_FORMATS.includes(version)) throw new Error(`The replay has format ${version}: this page reads formats 1 and 2.`);
   const n = head.getUint32(4, true);
   const header = JSON.parse(new TextDecoder().decode(bytes.subarray(16, 16 + n)));
+  header.joints = header.joints || [];  // format 1 has no forces
   // The file is little-endian, as the platform of every browser is, and its frames start on a
   // multiple of 4 bytes, as a Float32Array needs.
   const values = new Float32Array(buffer, 16 + n);
   const clips = header.clips.map((c, index) => {
-    const width = 1 + 7 * (header.bodies.length + (c.box ? 1 : 0));
+    const forcesAt = 1 + 7 * (header.bodies.length + (c.box ? 1 : 0));
+    const width = forcesAt + header.joints.length;
     const data = values.subarray(c.offset, c.offset + c.frames * width);
     const times = Array.from({length: c.frames}, (_, k) => data[k * width]);
-    // The last frame whose values are all finite. An engine that blows up gives NaN, and the view stops there.
+    // The last frame whose poses are all finite. An engine that blows up gives NaN, and the view stops there.
+    // A force can be NaN by itself: before the first step, or at a joint the engine gives no force for.
     let finite = c.frames - 1;
     for (let k = 0; k < c.frames; k++) {
-      if (data.subarray(k * width, (k + 1) * width).some(v => !Number.isFinite(v))) {
+      if (data.subarray(k * width, k * width + forcesAt).some(v => !Number.isFinite(v))) {
         finite = k - 1;
         break;
       }
     }
-    return {...c, index, width, data, times, finite};
+    return {...c, index, width, forcesAt, data, times, finite};
   });
   return {header, clips};
 }
@@ -58,8 +68,9 @@ const seconds2 = t => `${t.toFixed(2)} s`;
 
 /* The player: controls and the list of clips, in a section for the inspector page.
    options: replay (parseReplay's), viewer (makeViewer's), inspect (the inspector's data), run (the
-   run's details from /api/run), select(name) to mark a joint without scrolling, play ({check,
-   subject, case} of a measurement, or {}), alive() false once the page shows another view. */
+   run's details from /api/run), select(name) to mark a joint without scrolling, follow(f) to have
+   f(name) called with each joint the inspector marks, play ({check, subject, case} of a
+   measurement, or {}), alive() false once the page shows another view. */
 function makePlayer(options) {
   const {replay, viewer, inspect, run} = options;
   const {header, clips} = replay;
@@ -97,6 +108,41 @@ function makePlayer(options) {
   const title = c => [c.check, c.subject, c.case, c.attempt].filter(Boolean).join(' · ');
   const number = v => Number(Number(v).toPrecision(3)).toString();
 
+  // The force at each joint (format 2): N m about a revolute joint, N along a prismatic one, positive in
+  // the direction in which the joint's position grows. NaN: before the first step, or no force from the engine.
+  const byName = new Map(inspect.joints.map(j => [j.name, j]));
+  const forceIndex = new Map(header.joints.map((name, i) => [name, i]));
+  const forceOf = (c, k, name) => (forceIndex.has(name) ? c.data[k * c.width + c.forcesAt + forceIndex.get(name)] : NaN);
+  const unitOf = name => ((byName.get(name) || {}).kind === 'prismatic' ? 'N' : 'N m');
+  // The drive's max force, or null: no drive, or no limit. A maxForce of 1e30 or more is no limit (plan.py).
+  const limitOf = name => {
+    const drive = (byName.get(name) || {}).drive;
+    return drive && typeof drive.max_force === 'number' && drive.max_force > 0 && drive.max_force < 1e30 ? drive.max_force : null;
+  };
+  // A force as the view draws it: its share of the max force, and a level: 'limit' at it (a drive that gives
+  // all it can), 'close' from CLOSE of it, as a margin is close (section 7).
+  function forceMark(name, value) {
+    const limit = limitOf(name), unit = unitOf(name);
+    const share = limit === null ? null : Math.abs(value) / limit;
+    const level = share === null ? null : share >= 0.999 ? 'limit' : share >= CLOSE ? 'close' : null;
+    const label = `${number(value)} ${unit}` + (share === null ? ', no max force' : `, ${Math.round(share * 100)} % of max ${number(limit)}`);
+    return {joint: name, value, share, level, label};
+  }
+  // The joint that comes nearest its max force in a clip, or, without max forces, the one with the largest force.
+  function mostLoaded(c) {
+    let found = null, best = -1, bestFree = null, largest = -1;
+    for (const name of header.joints) {
+      const limit = limitOf(name);
+      for (let k = 0; k <= c.finite; k++) {
+        const v = Math.abs(forceOf(c, k, name));
+        if (!Number.isFinite(v)) continue;
+        if (limit !== null && v / limit > best) { best = v / limit; found = name; }
+        if (limit === null && v > largest) { largest = v; bestFree = name; }
+      }
+    }
+    return found || bestFree;
+  }
+
   // The measurements of results.json that this clip gives, as text for the last frame.
   function results(c) {
     return run.measurements
@@ -107,10 +153,12 @@ function makePlayer(options) {
         + ` ${m.ok ? 'PASS' : 'FAIL'}`);
   }
 
-  // What the clip adds to the view at frame k: the target, the push, the grip box and its pull, the path.
+  // What the clip adds to the view at frame k: the forces, the target, the push, the grip box and its pull, the path.
   function marksAt(c, k, time) {
     const a = c.arguments || {};
     const found = {lines: [title(c), `${seconds2(time)} of ${seconds2(c.times[c.frames - 1] || 0)}`]};
+    found.forces = header.joints.map(name => [name, forceOf(c, k, name)])
+      .filter(([, value]) => Number.isFinite(value)).map(([name, value]) => forceMark(name, value));
     if ((c.operation === 'settle' || c.operation === 'move') && a.targets && c.subject in a.targets) {
       found.target = {joint: c.subject, value: a.targets[c.subject]};
     }
@@ -149,7 +197,159 @@ function makePlayer(options) {
     }
     bar.value = String(t);
     timeText.textContent = `${seconds2(t)} / ${seconds2(end(clip))}`;
+    drawChart();
   }
+
+  // The force chart: the force at the chosen joint over the clip, with the drive's max force. The line
+  // has a gap where the engine gave no force. A click on the chart sets the time.
+  let chartJoint = null, hoverTime = null;
+  const chartTitle = h('p', {class: 'chart-title'});
+  const chartCanvas = h('canvas', {class: 'force-chart', role: 'img', 'aria-label': 'The force at the chosen joint over the clip'});
+  const chartLeft = 52, chartRight = 12, chartTop = 10, chartBottom = 22;
+  const timeOfX = x => Math.min(Math.max((x - chartLeft) / (chartCanvas.clientWidth - chartLeft - chartRight), 0), 1) * end(clip);
+
+  // About three steps of 1, 2 or 5 times a power of 10 across span.
+  function tickStep(span) {
+    const power = Math.pow(10, Math.floor(Math.log10(span / 3)));
+    return [1, 2, 5, 10].map(m => m * power).find(s => span / s <= 4) || 10 * power;
+  }
+
+  function drawChart() {
+    const width = chartCanvas.clientWidth, height = chartCanvas.clientHeight;
+    if (!width || !height) return;
+    const ratio = window.devicePixelRatio || 1;
+    if (chartCanvas.width !== Math.round(width * ratio) || chartCanvas.height !== Math.round(height * ratio)) {
+      chartCanvas.width = Math.round(width * ratio);
+      chartCanvas.height = Math.round(height * ratio);
+    }
+    const ctx = chartCanvas.getContext('2d');
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    const ink = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const font = '11px "IBM Plex Mono", ui-monospace, Consolas, monospace';
+    const say = words => {
+      ctx.fillStyle = ink('--muted');
+      ctx.font = '12px "IBM Plex Sans", system-ui, sans-serif';
+      ctx.fillText(words, chartLeft, height / 2);
+    };
+    const name = chartJoint;
+    if (!clip || !name) {
+      chartTitle.textContent = 'Force at a joint';
+      return say('Pick a joint in the view or in the table to see the force at it.');
+    }
+    const unit = unitOf(name), limit = limitOf(name);
+    const values = Array.from({length: Math.max(clip.finite + 1, 0)}, (_, k) => forceOf(clip, k, name));
+    let low = 0, high = 0, known = 0;
+    for (const v of values) {
+      if (!Number.isFinite(v)) continue;
+      low = Math.min(low, v);
+      high = Math.max(high, v);
+      known += 1;
+    }
+    if (!known) {
+      chartTitle.textContent = `Force at ${name}`;
+      return say(forceIndex.has(name) ? 'The engine gave no force for this joint.' : 'The replay has no force for this joint.');
+    }
+    // The max force is in the scale once the force comes within half of it. Further, the title gives it.
+    const peak = Math.max(-low, high);
+    const inScale = limit !== null && peak >= limit / 2;
+    if (inScale) {
+      if (high > 0 || low === 0) high = Math.max(high, limit);
+      if (low < 0) low = Math.min(low, -limit);
+    }
+    const pad = (high - low || 1) * 0.08;
+    [low, high] = [low - pad, high + pad];
+    const now = forceOf(clip, frameAt(clip, t), name);
+    chartTitle.textContent = `Force at ${name}, ${unit}`
+      + (Number.isFinite(now) ? ` · ${number(now)} at ${seconds2(t)}` : '')
+      + (limit === null ? ' · no max force'
+        : ` · max ${number(limit)}${inScale ? ', dashed' : `, off the scale: the force stays under ${Math.ceil((peak / limit) * 100)} % of it`}`);
+
+    const x = time => chartLeft + (time / (end(clip) || 1)) * (width - chartLeft - chartRight);
+    const y = v => chartTop + ((high - v) / (high - low)) * (height - chartTop - chartBottom);
+    const rule = (v, colour, dash = []) => {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = 1;
+      ctx.setLineDash(dash);
+      ctx.beginPath();
+      ctx.moveTo(chartLeft, y(v));
+      ctx.lineTo(width - chartRight, y(v));
+      ctx.stroke();
+      ctx.setLineDash([]);
+    };
+    ctx.font = font;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    const step = tickStep(high - low);
+    for (let v = Math.ceil(low / step) * step; v <= high; v += step) {
+      const tick = Math.abs(v) < step / 1e6 ? 0 : v;
+      rule(tick, ink(tick === 0 ? '--line' : '--grid'));
+      ctx.fillStyle = ink('--muted');
+      ctx.fillText(number(tick), chartLeft - 6, y(tick));
+    }
+    if (inScale) {
+      for (const v of [limit, -limit]) if (v <= high && v >= low) rule(v, ink('--dim'), [5, 4]);
+    }
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left';
+    ctx.fillText('0 s', chartLeft, height - 6);
+    ctx.textAlign = 'right';
+    ctx.fillText(seconds2(end(clip)), width - chartRight, height - 6);
+
+    ctx.strokeStyle = ink('--accent');
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    let drawing = false;
+    values.forEach((v, k) => {
+      if (!Number.isFinite(v)) { drawing = false; return; }
+      if (drawing) ctx.lineTo(x(clip.times[k]), y(v)); else ctx.moveTo(x(clip.times[k]), y(v));
+      drawing = true;
+    });
+    ctx.stroke();
+
+    // The time of the view, and where the pointer is, each with its value.
+    const marker = (time, colour, dash, words) => {
+      const v = forceOf(clip, frameAt(clip, time), name);
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = 1;
+      ctx.setLineDash(dash);
+      ctx.beginPath();
+      ctx.moveTo(x(time), chartTop);
+      ctx.lineTo(x(time), height - chartBottom);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (!Number.isFinite(v)) return;
+      ctx.fillStyle = ink('--accent');
+      ctx.strokeStyle = ink('--view');
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x(time), y(v), 4, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.stroke();
+      if (words) {
+        const text = `${seconds2(time)}  ${number(v)} ${unit}`;
+        const right = x(time) + 8 + ctx.measureText(text).width > width - chartRight;
+        ctx.fillStyle = ink('--fg');
+        ctx.textAlign = right ? 'right' : 'left';
+        ctx.fillText(text, x(time) + (right ? -8 : 8), Math.max(y(v) - 8, chartTop + 10));
+      }
+    };
+    marker(t, ink('--fg'), [], false);
+    if (hoverTime !== null) marker(hoverTime, ink('--dim'), [3, 3], true);
+  }
+
+  chartCanvas.addEventListener('pointermove', e => { if (clip) { hoverTime = timeOfX(e.offsetX); drawChart(); } });
+  chartCanvas.addEventListener('pointerleave', () => { hoverTime = null; drawChart(); });
+  chartCanvas.addEventListener('click', e => {
+    if (!clip || clip.finite < 0) return;
+    pause();
+    t = timeOfX(e.offsetX);
+    render();
+  });
+  new ResizeObserver(() => drawChart()).observe(chartCanvas);
+  // The inspector tells the player which joint it marks, as a click in the view or the table picks it.
+  if (options.follow) options.follow(name => { chartJoint = name; drawChart(); });
 
   function load(index, start) {
     clip = clips[index];
@@ -164,7 +364,12 @@ function makePlayer(options) {
     const joint = jointNames.has(clip.subject) ? clip.subject
       : clip.operation === 'push' && clip.arguments ? clip.arguments.joint
         : wanted && jointNames.has(wanted.subject) ? wanted.subject : null;
-    if (joint) options.select(joint);
+    // A clip of the whole asset keeps the joint chosen before; the first one shows the joint nearest its max force.
+    const shown = joint || chartJoint || mostLoaded(clip);
+    if (shown) {
+      chartJoint = shown;
+      options.select(shown);
+    }
     clipTitle.textContent = title(clip);
     clipTitle.prepend(sign(clip.ok === null ? null : clip.ok ? 'PASS' : 'FAIL'), ' ');
     drawList();
@@ -295,6 +500,14 @@ function makePlayer(options) {
       h('label', {}, loopBox, 'Loop')),
     h('p', {class: 'sub'}, 'Space plays and pauses, ← and → step one frame. 1× is the speed of the simulation. '
       + 'Green: the target of a drive. Amber: a push or a pull. The text in the view gives the measurement at the last frame.'),
+    header.joints.length ? [
+      h('p', {class: 'sub'}, 'At each joint, a ring or an arrow shows the force at the joint, in the direction it turns or moves it. '
+        + `A full ring is the drive's max force. Amber from ${Math.round(CLOSE * 100)} % of it, red at it. `
+        + 'The text in the view gives the force at the chosen joint, and the chart below gives it over the clip.'),
+      h('div', {class: 'force'}, chartTitle, chartCanvas),
+      FORCE_NOTES[header.engine] ? h('p', {class: 'sub'}, FORCE_NOTES[header.engine]) : null,
+    ] : h('p', {class: 'sub'}, 'This replay has no forces at the joints: an older version of proofmass-check recorded it. '
+      + 'Run the checks again with --replay to record them.'),
     h('div', {class: 'toolbar'}, filters),
     list);
 
