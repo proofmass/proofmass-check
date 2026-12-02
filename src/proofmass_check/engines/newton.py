@@ -217,7 +217,9 @@ class _Sim:
     an elliptic friction cone, impratio 10, and several contacts per pair.
 
     With a recorder, a graph has RECORD_CHUNK steps, and a frame of the replay comes after each.
-    The steps are the same, in the same order: only where the frames are read changes.
+    The steps are the same, in the same order: only where the frames are read changes. Each step
+    also copies MuJoCo's actuator forces (qfrc_actuator) out, the force of each drive after its
+    force limit, which is the force a frame records at each joint.
     """
 
     def __init__(
@@ -272,6 +274,8 @@ class _Sim:
         self.free = [n for n, t in zip(names, model.joint_type.numpy().tolist(), strict=True) if t == free]
         self.bodies = dict(info["path_body_map"])  # USD path: body index
         self._recorded = [self.bodies.get(path) for path in asset.bodies]  # None: a body Newton did not build
+        # None: a joint Newton did not build, or an axis of a D6 joint, which it does not address
+        self._forces_at = [self.qd_at.get(name) for name in recorder.joints] if recorder is not None else []
         self.init = model.state()
         self.s0, self.s1 = model.state(), model.state()
 
@@ -281,6 +285,10 @@ class _Sim:
         except ValueError as e:  # MuJoCo refuses the model it gets: a body with no joint, an empty force range
             raise EngineBuildError(f"Newton's MuJoCo solver cannot build this asset: {' '.join(str(e).split())}") from e
         self.graph = None  # a graph runs the solver it was recorded with
+        # The drives' forces, for a replay. Only a copy after each step: it changes nothing the solver computes.
+        self.observables = None
+        if self.recorder is not None:
+            self.observables = self.solver.observables({newton.solvers.SolverMuJoCo.ObservableKind.QFRC_ACTUATOR})
 
     def grow(self) -> bool:
         """After a measurement: a new solver with twice each buffer that ran out. False when none ran out, or one
@@ -298,7 +306,7 @@ class _Sim:
         return True
 
     def _step(self):
-        self.solver.step(self.s0, self.s1, self.control, None, STEP)
+        self.solver.step(self.s0, self.s1, self.control, None, STEP, observables=self.observables)
         if self.speed_limit is not None:  # Newton gives the state to MuJoCo again at each step, so this holds
             wp.launch(_clamp_speeds, self.model.joint_dof_count, (self.s1.joint_qd, self.speed_limit), device=DEVICE)
         self.s0, self.s1 = self.s1, self.s0
@@ -365,7 +373,11 @@ class _Sim:
         for row, i in enumerate(rows):
             if i is not None:
                 poses[row] = body_q[i][[0, 1, 2, 6, 3, 4, 5]]
-        self.recorder.frame(self._steps * STEP, poses)
+        forces = None  # the first frame comes before any step
+        if self._steps:
+            qfrc = self.observables.qfrc_actuator.numpy()
+            forces = [np.nan if i is None else qfrc[i] for i in self._forces_at]
+        self.recorder.frame(self._steps * STEP, poses, forces)
         self._recorded_at = self._steps
 
     def targets(self, values):

@@ -85,7 +85,7 @@ class Request:
     settle_s: float
     floor: bool
     variants: tuple[str, ...]  # SET=VALUE
-    replay: bool = False  # run --replay: each run also records the motion of each check (docs/gui.md, 5.5)
+    replay: bool = False  # run --replay: each run also records the motion and forces of each check (docs/gui.md, 5.5)
 
     def runs(self) -> list[tuple[str, str]]:
         """(run ID, engine) of each run. PhysX gives the same numbers in every run, so it runs once."""

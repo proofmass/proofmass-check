@@ -8,6 +8,24 @@ and the spec version.
 
 ## [Unreleased]
 
+### Added
+
+- The replay records the force at each revolute and prismatic joint, and the player draws it
+  (docs/gui.md, sections 5.5 and 6.11). At each joint, a ring or an arrow shows the force in the
+  direction it turns or moves the joint. A full ring is the drive's max force; it is amber from 80 %
+  of it, and red at it. A chart below the view gives the force at the chosen joint over the clip,
+  with the max force. Newton gives the drive's force (MuJoCo's `qfrc_actuator`). PhysX gives the
+  force along the joint's axis (`get_measured_joint_efforts`): the drive, and also the limit and
+  friction when they act. PhysX gives none for joints between free bodies.
+
+### Changed
+
+- `replay.bin` is format 2: the header lists the joints (`joints`), and each frame ends with the
+  force at each of them. The first frame of a clip has none, because it comes before any step. The
+  GUI and `replay.read` still read format 1, without forces. Recording reads the forces only, so
+  `results.json` stays the same with and without `--replay`. In Newton, the forces add 1 to 3 % to
+  a run with `--replay`, which takes 20 to 24 % longer than one without (docs/gui.md, section 5.5).
+
 ## [0.8.0] - 2026-12-01
 
 The checks follow docs/spec.md, version 0.8. Newton steps at 0.0005 s, so Newton results of spec

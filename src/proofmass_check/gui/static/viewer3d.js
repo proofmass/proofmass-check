@@ -213,18 +213,21 @@ function makeViewer(canvas, data, marks, onPick) {
       ctx.font = font;
       ctx.fillText(words, x + 6, y - 6);
     };
-    // An arrow from `from` to `to`, its head across the line of sight.
+    // An arrow's head at `tip`, pointing along the unit vector `along`, across the line of sight.
+    const head = (tip, along, length, rgb, widthPx = 2.5) => {
+      let side = cross(along, b.forward);
+      side = unit(Math.hypot(...side) < 1e-6 ? b.up : side);
+      const back = sub(tip, scale(along, length));
+      line(tip, add(back, scale(side, length / 2)), rgb, widthPx);
+      line(tip, sub(back, scale(side, length / 2)), rgb, widthPx);
+    };
+    // An arrow from `from` to `to`.
     const arrow = (from, to, rgb, label) => {
       const d = sub(to, from);
       const length = Math.hypot(...d);
       if (!(length > 1e-9)) return;
-      const along = scale(d, 1 / length);
-      let side = cross(along, b.forward);
-      side = unit(Math.hypot(...side) < 1e-6 ? b.up : side);
-      const back = sub(to, scale(along, length * 0.22));
       line(from, to, rgb, 2.5);
-      line(to, add(back, scale(side, length * 0.11)), rgb, 2.5);
-      line(to, sub(back, scale(side, length * 0.11)), rgb, 2.5);
+      head(to, scale(d, 1 / length), length * 0.22, rgb);
       if (label) text(to, label, rgb);
     };
 
@@ -369,10 +372,46 @@ function makeViewer(canvas, data, marks, onPick) {
       text(tip, 'front +X', rgb);
     }
 
-    // What a clip of a replay adds: the push on a joint, the pull on the grip box, the path a
-    // wheeled robot drove, and its text in the top left corner.
+    // The force at a joint in a frame of a replay: a ring about a revolute joint's axis, or an arrow
+    // along a prismatic joint's, in the direction the force turns or moves the joint. A full ring, or
+    // an arrow of a fifth of the asset, is the drive's max force. Without a max force, a quarter ring
+    // or a short arrow gives only the direction. A force too small to see is left out, except at the
+    // chosen joint. f: {joint, value, share, level, label}, from the player.
+    function force(j, f, c) {
+      const isChosen = j.name === selected;
+      if (!isChosen && (f.share === null ? f.value === 0 : f.share < 0.01)) return;
+      const rgb = f.level === 'limit' ? c.bad : f.level === 'close' ? c.warn : isChosen ? c.accent : c.dim;
+      const widthPx = isChosen || f.level === 'limit' || f.level === 'close' ? 2.5 : 1.5;
+      const towards = f.value < 0 ? -1 : 1;
+      const share = f.share === null ? null : Math.min(f.share, 1);
+      let tip, along;
+      if (j.kind === 'prismatic') {
+        along = scale(j.direction, towards);
+        tip = add(j.pivot, scale(along, size * (share === null ? 0.05 : 0.2 * share)));
+        line(j.pivot, tip, rgb, widthPx);
+      } else {
+        const radius = scale(unit(cross(j.direction, Math.abs(j.direction[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), size * 0.05);
+        const sweep = 2 * Math.PI * (share === null ? 0.25 : share);
+        const n = Math.max(2, Math.ceil(sweep / 0.15));
+        const ring = Array.from({length: n + 1}, (_, i) => add(j.pivot, turn(radius, j.direction, (towards * sweep * i) / n)));
+        polyline(ring, rgb, widthPx);
+        tip = ring[n];
+        along = scale(unit(cross(j.direction, sub(tip, j.pivot))), towards);  // the ring's direction at its end
+      }
+      head(tip, along, size * 0.02, rgb, widthPx);
+    }
+
+    // What a clip of a replay adds: the force at each joint, the push on a joint, the pull on the grip
+    // box, the path a wheeled robot drove, and its text in the top left corner, with the force at the
+    // chosen joint.
     function marksOfClip(c) {
-      const push = overlay.push && shownJoints.find(j => j.name === overlay.push.joint);
+      const byName = new Map(shownJoints.map(j => [j.name, j]));
+      let chosenForce = null;
+      for (const f of overlay.forces || []) {
+        if (byName.has(f.joint)) force(byName.get(f.joint), f, c);
+        if (f.joint === selected) chosenForce = f;
+      }
+      const push = overlay.push && byName.get(overlay.push.joint);
       if (push && overlay.push.sign) {
         if (push.kind === 'prismatic') {
           arrow(push.pivot, add(push.pivot, scale(push.direction, overlay.push.sign * size * 0.2)), c.warn, overlay.push.label);
@@ -390,6 +429,10 @@ function makeViewer(canvas, data, marks, onPick) {
       }
       if (overlay.path && overlay.path.length > 1) polyline(overlay.path, c.accent, 2);
       for (const words of overlay.lines || []) say(words, c.fg);
+      if (chosenForce) {
+        const rgb = chosenForce.level === 'limit' ? c.bad : chosenForce.level === 'close' ? c.warn : c.fg;
+        say(`force at ${chosenForce.joint}: ${chosenForce.label}`, rgb);
+      }
       if (overlay.warn) say(overlay.warn, c.bad);
     }
 

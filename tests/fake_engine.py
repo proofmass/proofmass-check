@@ -8,6 +8,7 @@ overrides one method.
 
 With a recorder, each operation records frames as a real engine does: at the start, replay.FPS
 times per second, and at the end. Every body stays in its file pose, and the grip box at the origin.
+Every joint has no force, from the second frame on: the first comes before any step.
 """
 
 import math
@@ -27,8 +28,9 @@ def record(recorder, asset, seconds, box=False):
     rows = [np.r_[b.pose[:3, 3], 1.0, 0.0, 0.0, 0.0] for b in asset.bodies.values()]
     if box:
         rows.append(np.array([0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]))
+    forces = np.zeros(len(recorder.joints))
     for t in [k / replay.FPS for k in range(math.ceil(seconds * replay.FPS - 1e-9))] + [seconds]:
-        recorder.frame(t, np.array(rows))
+        recorder.frame(t, np.array(rows), forces if t else None)
 
 
 class IdealEngine:
