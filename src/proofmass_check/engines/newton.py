@@ -76,6 +76,15 @@ MAX_BUFFER = 8192  # a buffer this large does not grow again
 LIMIT_SOLREF = (2 * STEP, 1.0)  # mjc:solreflimit: time constant (s), damping ratio
 LIMIT_SOLIMP = (0.99, 0.999, 0.001, 0.5, 2.0)  # mjc:solimplimit: MuJoCo's default, with dmin, dmax near 1
 
+# The grip box is hard, as in PhysX. A MuJoCo contact is a spring, with a time constant of 0.02 s by default: a pad
+# that squeezes a light box sinks into it until the spring carries the squeeze, and sinks further when the box
+# touches it at fewer points. Its finger can then end near its closing limit, and GRIP reads that as a gripper that
+# closed past the box. The box's contacts get the shortest time constant MuJoCo advises (two steps) and critical
+# damping. MuJoCo mixes the solref of a contact's two geoms by their solmix; the box's is so large that its own
+# solref is the one used. Friction and condim stay MuJoCo's: the larger of the two geoms'.
+BOX_SOLREF = (2 * STEP, 1.0)  # time constant (s), damping ratio
+BOX_SOLMIX = 1e6
+
 
 @wp.kernel
 def _clamp_speeds(qd: wp.array(dtype=wp.float32), limit: wp.array(dtype=wp.float32)):
@@ -218,7 +227,7 @@ class _Sim:
     SHORT_GRAPHS steps.
 
     The initial state is kept for resets. With a grip box, MuJoCo gets settings for grasping:
-    an elliptic friction cone, impratio 10, and several contacts per pair.
+    an elliptic friction cone, impratio 10, several contacts per pair, and hard contacts on the box (BOX_SOLREF).
 
     With a recorder, a graph has RECORD_CHUNK steps, and a frame of the replay comes after each.
     The steps are the same, in the same order: only where the frames are read changes. Each step
@@ -479,8 +488,15 @@ def _add_box(builder, box) -> int:
     body = builder.add_body(
         xform=wp.transform(tuple(box.centre), q), mass=1.0, inertia=wp.mat33(*inertia.ravel()), label="grip_box"
     )
-    config = newton.ModelBuilder.ShapeConfig(density=0.0, mu=GRIP_FRICTION)
-    builder.add_shape_box(body, hx=sx / 2, hy=sy / 2, hz=sz / 2, cfg=config)
+    # The builder takes a contact's stiffness ke and damping kd. Newton's MuJoCo solver turns them into the
+    # solref (2 / kd, kd / (2 sqrt(ke))), which these give back as BOX_SOLREF.
+    timeconst, ratio = BOX_SOLREF
+    config = newton.ModelBuilder.ShapeConfig(
+        density=0.0, mu=GRIP_FRICTION, ke=1.0 / (timeconst * ratio) ** 2, kd=2.0 / timeconst
+    )
+    builder.add_shape_box(
+        body, hx=sx / 2, hy=sy / 2, hz=sz / 2, cfg=config, custom_attributes={"mujoco:geom_solmix": BOX_SOLMIX}
+    )
     return body
 
 
