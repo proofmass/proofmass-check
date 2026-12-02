@@ -8,6 +8,21 @@ and the spec version.
 
 ## [Unreleased]
 
+The checks follow docs/spec.md, version 0.10. A joint's speed limit for its axis comes from
+`PhysxJointAxisAPI` first, so results of spec 0.9 and 0.10 are not compared.
+
+### Changed
+
+- Spec 0.10: the reader takes a joint's speed limit from `physxJointAxis:<axis>:maxJointVelocity`
+  (`PhysxJointAxisAPI`) for the joint's own axis: `angular` on a revolute joint, `linear` on a
+  prismatic one, `rotX` to `rotZ` on a D6 joint. It reads `physxJoint:maxJointVelocity` only when
+  the axis has no value. The PhysX schema in Isaac Sim 6.1 says that the axis's value takes
+  precedence, and both are in deg/s or m/s. Before, the reader read only
+  `physxJoint:maxJointVelocity`. So an asset that writes a speed limit per axis got the wrong limit
+  in SPEED, in the time each move gets, and in the speed limits that the engine gives Newton
+  (docs/spec.md, section 2). An asset that writes only `physxJoint:maxJointVelocity` gets the same
+  results as before.
+
 ## [0.10.0] - 2026-12-02
 
 The checks follow docs/spec.md, version 0.9. In Newton, the grip box's contacts are hard, as in

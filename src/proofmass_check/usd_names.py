@@ -12,6 +12,10 @@ versions more often than UsdPhysics does, so each one is written here once, with
 JOINT_STATE_POSITION = "state:{dof}:physics:position"
 
 # PhysX (Isaac Sim): the speed limit of a joint, deg/s for a revolute joint, m/s for a prismatic one.
+# PhysxJointAxisAPI (Isaac Sim 6.1, omni.usd.schema.physx 110.3) gives it per axis, in the same units: one
+# instance per axis, "angular" for a revolute joint, "linear" for a prismatic one, or a D6 axis such as "rotX".
+# Its schema says that for that axis its value takes precedence over the PhysxJointAPI value.
+PHYSX_AXIS_MAX_JOINT_VELOCITY = "physxJointAxis:{axis}:maxJointVelocity"
 PHYSX_MAX_JOINT_VELOCITY = "physxJoint:maxJointVelocity"
 PHYSX_JOINT_FRICTION = "physxJoint:jointFriction"  # only PhysX reads it: a note says so in the other engines
 

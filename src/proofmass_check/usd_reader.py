@@ -501,6 +501,10 @@ def _dof_joint(prim: Usd.Prim, dof: _Dof, frame: _Side, common: dict, actuator: 
             max_force=api.GetMaxForceAttr().Get(),
         )
     direction = frame.world_rotation @ np.array(AXES[dof.axis])
+    # PhysxJointAxisAPI's speed limit for this axis takes precedence over PhysxJointAPI's for the joint
+    max_speed = _value(prim, usd_names.PHYSX_AXIS_MAX_JOINT_VELOCITY.format(axis=dof.attribute_axis))
+    if max_speed is None:
+        max_speed = _value(prim, usd_names.PHYSX_MAX_JOINT_VELOCITY, math.inf)
     rest = _value(prim, usd_names.JOINT_STATE_POSITION.format(dof=dof.attribute_axis), 0.0)
     return Joint(
         name=dof.name,
@@ -511,7 +515,7 @@ def _dof_joint(prim: Usd.Prim, dof: _Dof, frame: _Side, common: dict, actuator: 
         lower=-math.inf if dof.lower is None else dof.lower * to_si,
         upper=math.inf if dof.upper is None else dof.upper * to_si,
         rest=float(rest) * to_si,
-        max_speed=float(_value(prim, usd_names.PHYSX_MAX_JOINT_VELOCITY, math.inf)) * to_si,
+        max_speed=float(max_speed) * to_si,
         drive=drive,
         mjc_drive=actuator,
         d6=dof.d6,

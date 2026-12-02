@@ -1,7 +1,8 @@
 # proofmass-check specification
 
-Version 0.9 (draft). Version 0.9 makes the grip box's contacts in Newton hard, as in PhysX
-(section 5).
+Version 0.10 (draft). Version 0.10 reads a joint's speed limit for its axis from
+`PhysxJointAxisAPI` first, as the PhysX schema says (section 2).
+Version 0.9 makes the grip box's contacts in Newton hard, as in PhysX (section 5).
 Version 0.8 runs Newton at a step of 0.0005 s, not 0.002 s (section 5).
 Version 0.7 reads a mesh collider as its `physics:approximation` builds it
 (section 2).
@@ -45,7 +46,7 @@ is 19 mm above it, 0.8 m out). An asset whose base the checks hold (section 3) g
 for a revolute joint. "At a limit" means within `LIMIT_TOL` = 2 tolerances of it.
 
 **Settle time.** `SETTLE_S` = 1.5 s. A move gets `SETTLE_S` plus the distance divided by the
-joint's speed limit (`physxJoint:maxJointVelocity`), when it has one.
+joint's speed limit (section 2), when it has one.
 
 **Finite.** A NaN or an infinite value in a pose or a speed fails the check that measured it.
 
@@ -77,6 +78,12 @@ The reader never repairs the asset. It reads the USD as an engine would:
   of an articulation (Franka Panda's `rootJoint`). PhysX keeps the base in place with it, and Newton
   does not build it, so the asset failed LOAD in Newton. Without it the asset is held (section 3),
   as PhysX held it.
+- A joint's speed limit is `physxJointAxis:<axis>:maxJointVelocity` (`PhysxJointAxisAPI`) for
+  its own axis: `angular` for a revolute joint, `linear` for a prismatic one, and the axis's name,
+  such as `rotX`, for an axis of a D6 joint. When the joint has none for its axis, its speed limit
+  is `physxJoint:maxJointVelocity`, which applies to every axis of the joint. The PhysX schema
+  says that the value for the axis takes precedence. Both are in deg/s for a revolute axis and m/s
+  for a prismatic one. A joint with neither has no speed limit.
 - A mimic joint (PhysX, MuJoCo or Newton schema) follows its leader. PASSIVE does not push it.
 - A joint's drive is its PhysicsDriveAPI. In Newton, a joint without one, and with one axis, gets
   its drive from an active `MjcActuator` that targets it, as Newton's importer does. The actuator
@@ -322,8 +329,8 @@ What a reader of Newton's results must know:
   PhysX gave the same numbers in every run we compared.
 - **The engine gives Newton three PhysX settings that Newton does not read.** Joint limits are hard
   (Newton's own limit is a soft spring), an articulation's `physxArticulation:enabledSelfCollisions`
-  applies, and each joint keeps its speed within `physxJoint:maxJointVelocity`. A joint limit that
-  the USD makes soft for PhysX (`physxLimit` stiffness above 0) stays Newton's own soft limit.
+  applies, and each joint keeps its speed within its PhysX speed limit (section 2). A joint limit
+  that the USD makes soft for PhysX (`physxLimit` stiffness above 0) stays Newton's own soft limit.
 - **The grip box is hard, as in PhysX.** A MuJoCo contact is soft: with MuJoCo's default time
   constant, a pad that squeezes a light box sinks into it by millimetres, and its finger can end
   within `LIMIT_TOL` of its closing limit. The box's contacts take the shortest time constant

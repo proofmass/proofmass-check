@@ -119,6 +119,57 @@ def test_a_package_from_another_maker(tmp_path):
         choose_variants(path, [], ["PhysX=Off"])
 
 
+def _speed_limit(prim, value, axis=None):
+    """physxJoint:maxJointVelocity, or with an axis the maxJointVelocity of that axis's PhysxJointAxisAPI."""
+    name = "physxJoint:maxJointVelocity"
+    if axis is not None:
+        prim.AddAppliedSchema(f"PhysxJointAxisAPI:{axis}")
+        name = f"physxJointAxis:{axis}:maxJointVelocity"
+    prim.CreateAttribute(name, Sdf.ValueTypeNames.Float).Set(value)
+
+
+def test_a_speed_limit_per_axis(tmp_path):
+    """PhysxJointAxisAPI's maxJointVelocity for the joint's own axis takes precedence over physxJoint:maxJointVelocity,
+    as the PhysX schema says, in the same units: deg/s for "angular", m/s for "linear". Another axis's is not read."""
+    path = usd_assets.cabinet(tmp_path / "cabinet.usda")
+    stage = Usd.Stage.Open(str(path))
+    door, drawer = (stage.GetPrimAtPath(f"/unit_cabinet/{name}") for name in ("door_joint", "drawer_joint"))
+    _speed_limit(door, 90.0)
+    _speed_limit(door, 45.0, "angular")
+    _speed_limit(drawer, 0.5)
+    _speed_limit(drawer, 9.0, "angular")  # not the axis of a prismatic joint
+    stage.Save()
+    asset = read_asset(path)
+    assert asset.joint("door_joint").max_speed == pytest.approx(math.radians(45))
+    assert asset.joint("drawer_joint").max_speed == pytest.approx(0.5)  # the joint's own value
+    _speed_limit(drawer, 0.2, "linear")
+    stage.Save()
+    assert read_asset(path).joint("drawer_joint").max_speed == pytest.approx(0.2)
+
+
+def test_a_speed_limit_per_d6_axis(tmp_path):
+    """Each free axis of a D6 joint reads its own PhysxJointAxisAPI instance ("rotX" to "rotZ"), else the joint's."""
+    stage = usd_assets.new_stage(tmp_path / "d6.usda", "r")
+    for name in ("a", "b"):
+        UsdPhysics.RigidBodyAPI.Apply(UsdGeom.Xform.Define(stage, f"/r/{name}").GetPrim())
+    handle = UsdPhysics.Joint.Define(stage, "/r/handle")
+    handle.CreateBody0Rel().SetTargets(["/r/a"])
+    handle.CreateBody1Rel().SetTargets(["/r/b"])
+    prim = handle.GetPrim()
+    for axis in ("transX", "transY", "transZ", "rotZ"):  # locked: low above high
+        limit = UsdPhysics.LimitAPI.Apply(prim, axis)
+        limit.CreateLowAttr(1.0)
+        limit.CreateHighAttr(-1.0)
+    _speed_limit(prim, 90.0)
+    _speed_limit(prim, 30.0, "rotY")
+    _speed_limit(prim, 9.0, "angular")  # not an axis of a D6 joint
+    stage.Save()
+    asset = read_asset(tmp_path / "d6.usda")
+    assert [j.name for j in asset.joints] == ["handle:rotX", "handle:rotY"]
+    assert asset.joint("handle:rotX").max_speed == pytest.approx(math.radians(90))
+    assert asset.joint("handle:rotY").max_speed == pytest.approx(math.radians(30))
+
+
 def test_a_box_collider_with_scale(tmp_path):
     stage = usd_assets.new_stage(tmp_path / "box.usda", "root")
     usd_assets.body(stage, "/root/door", (0, 0, 1), 2.0)
