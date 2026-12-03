@@ -8,9 +8,11 @@ CUDA graphs, which makes a step several times faster.
 MuJoCo Warp holds constraints and contacts in buffers of a fixed size. They start at Newton's own
 sizes. When a measurement runs out of one, the engine doubles that buffer and runs it again.
 
+A wheeled robot gets two models. The joint checks hold its base, so the importer fixes its root to the
+world; drive() needs it free on the floor, so it gets a second model, built at its first call.
+
 Not done yet:
 - SPEED: it needs a run at another physics step.
-- STAND, DRIVE, TURN, STEER: driving the wheels.
 - The axes of a D6 joint: Newton builds a D6 joint as one joint with several degrees of freedom,
   and we do not address them one by one yet. The run's notes list these joints. Their speed limits
   are not applied either.
@@ -40,6 +42,7 @@ from pxr import Sdf, Usd, UsdPhysics
 
 from proofmass_check.engines import EngineUnavailableError
 from proofmass_check.engines.base import (
+    BaseTrace,
     DropOutcome,
     EngineBuildError,
     GripOutcome,
@@ -85,6 +88,14 @@ LIMIT_SOLIMP = (0.99, 0.999, 0.001, 0.5, 2.0)  # mjc:solimplimit: MuJoCo's defau
 BOX_SOLREF = (2 * STEP, 1.0)  # time constant (s), damping ratio
 BOX_SOLMIX = 1e6
 
+# A velocity drive's damping, at most this many times the inertia it moves divided by the step. Isaac Sim gives a
+# wheel 1e7 N m s per degree: an ideal motor, 1e8 to 1e10 times its wheel's inertia over a step. MuJoCo Warp solves
+# the damping implicitly in single precision, and with such a ratio the wheels push the robot off the floor or spin
+# it in place. At this ratio a drive still closes 1000/1001 of its speed error in one step, and a load slows it by
+# load / damping: TurtleBot3's wheels by under 0.004 rad/s of 15. Measured on TurtleBot3, Create 3, Jackal and
+# Jetbot: a ratio up to 1e4 gives the commanded speed, 1e5 gives 4 to 6 % more.
+VELOCITY_DAMPING = 1e3
+
 
 @wp.kernel
 def _clamp_speeds(qd: wp.array(dtype=wp.float32), limit: wp.array(dtype=wp.float32)):
@@ -128,6 +139,7 @@ class NewtonEngine:
         self.floor: float | None = None
         self.hold_base: float | None = None
         self.sim: _Sim | None = None
+        self._free: _Sim | None = None  # the model drive() runs: the robot free on the floor
 
     @property
     def supported(self) -> frozenset[str]:
@@ -142,9 +154,10 @@ class NewtonEngine:
     def open(self, asset: Asset, floor: float | None, hold_base: float | None = None) -> None:
         self.asset, self.floor, self.hold_base = asset, floor, hold_base
         self.sim = _Sim(asset, floor, hold_base=hold_base, recorder=self.recorder)
+        self._free = None
 
     def close(self, exit_code: int = 0) -> None:
-        self.sim = None
+        self.sim = self._free = None
 
     def load(self) -> LoadOutcome:
         """Newton: every moving joint of the USD must be a joint of Newton's model.
@@ -199,8 +212,23 @@ class NewtonEngine:
             max_speed=float(np.max(np.abs(sim.s0.joint_qd.numpy()), initial=0.0)),
         )
 
-    def drive(self, wheels, steer, seconds, lift, sample):
-        raise NotImplementedError("the newton engine does not drive wheels yet")
+    def drive(self, wheels, steer, seconds, lift, sample) -> BaseTrace:
+        """The wheels get speed targets: Newton's importer makes a drive with damping and no stiffness a velocity
+        drive. The steering joints get position targets.
+
+        The robot's own model holds its base when open() got a hold_base, so the first drive builds a second
+        model without the hold. The pose is read every `sample` seconds, to the nearest even number of steps.
+        """
+        if self._free is None:
+            free = self.sim if self.hold_base is None else _Sim(self.asset, self.floor, recorder=self.recorder)
+            if not free.free:  # a robot fixed in place would stand still and pass STAND
+                raise EngineBuildError("Newton built no free joint for this wheeled robot, so it cannot drive it")
+            self._free = free
+        sim = self._free
+        trace = _drive(sim, self.asset.root_body, wheels, steer, seconds, lift, sample)
+        while sim.grow():
+            trace = _drive(sim, self.asset.root_body, wheels, steer, seconds, lift, sample)
+        return trace
 
     def move(self, targets, seconds, step) -> Motion:
         raise NotImplementedError("the newton engine does not run SPEED yet")
@@ -277,8 +305,10 @@ class _Sim:
         # MuJoCo's own default is 4, and multiccd gives several.
         self.options = {"cone": "elliptic", "impratio": 10.0, "enable_multiccd": True} if box else {}
         self._new_solver(FIRST_SIZES)
+        self._cap_velocity_damping()
         self.control = model.control()
         self.target0 = model.joint_target_q.numpy().copy()
+        self.speed0 = model.joint_target_qd.numpy().copy()
         names = [label.rsplit("/", 1)[-1] for label in model.joint_label]
         self.q_at = _first_index(names, model.joint_q_start.numpy().tolist(), model.joint_coord_count)
         self.qd_at = _first_index(names, model.joint_qd_start.numpy().tolist(), model.joint_dof_count)
@@ -302,6 +332,23 @@ class _Sim:
         self.observables = None
         if self.recorder is not None:
             self.observables = self.solver.observables({newton.solvers.SolverMuJoCo.ObservableKind.QFRC_ACTUATOR})
+
+    def _cap_velocity_damping(self):
+        """Each velocity drive's damping at most VELOCITY_DAMPING x its inertia / STEP, in the model, so a solver that
+        grow() builds later has it too. The inertia is MuJoCo's: the inverse of dof_invweight0, the inertia the joint
+        moves in the rest pose. A position drive keeps its damping."""
+        inverse = self.solver.mjw_model.dof_invweight0.numpy().ravel()
+        to_newton = self.solver.mjc_dof_to_newton_dof.numpy().ravel()  # -1: a degree of freedom Newton does not have
+        damping = self.model.joint_target_kd.numpy()
+        velocity = self.model.joint_target_mode.numpy() == int(newton.JointTargetMode.VELOCITY)
+        capped = False
+        for dof, i in zip(to_newton.tolist(), inverse.tolist(), strict=True):
+            if dof >= 0 and velocity[dof] and i > 0 and damping[dof] > VELOCITY_DAMPING / (STEP * i):
+                damping[dof] = VELOCITY_DAMPING / (STEP * i)
+                capped = True
+        if capped:
+            self.model.joint_target_kd.assign(damping)
+            self.solver.notify_model_changed(newton.ModelFlags.JOINT_DOF_PROPERTIES)
 
     def grow(self) -> bool:
         """After a measurement: a new solver with twice each buffer that ran out. False when none ran out, or one
@@ -416,6 +463,37 @@ class _Sim:
         for name, value in values.items():
             target[self.q_at[name]] = value
         self.control.joint_target_q.assign(target)
+
+    def speeds(self, values):
+        """Velocity targets, by joint name. The other joints keep the model's own targets."""
+        target = self.speed0.copy()
+        for name, value in values.items():
+            target[self.qd_at[name]] = value
+        self.control.joint_target_qd.assign(target)
+
+
+def _drive(sim: _Sim, root: str, wheels, steer, seconds: float, lift: float, sample: float) -> BaseTrace:
+    """Engine.drive on a model whose robot is free: the root body's pose every `sample` seconds."""
+    sim.reset(lift=lift)
+    sim.targets(steer)
+    sim.speeds(wheels)
+    every = max(2, 2 * round(sample / STEP / 2))  # steps between two poses: an even number, as the graphs run
+    total = 2 * round(seconds / STEP / 2)
+    body = sim.bodies[root]
+    times, positions, rotations = [], [], []
+    sim.begin()
+    done = 0
+    while done < total:
+        count = min(every, total - done)
+        sim.advance(count)
+        done += count
+        x, y, z, qx, qy, qz, qw = np.asarray(sim.s0.body_q.numpy()[body], float)
+        times.append(done * STEP)
+        positions.append(np.array((x, y, z)))
+        # In double precision: the tilt is acos of a value close to 1, which single precision rounds.
+        rotations.append(quat_to_matrix((qw, qx, qy, qz)))
+    sim.end()
+    return BaseTrace(np.array(times), np.array(positions), np.array(rotations))
 
 
 def _hard_limits(stage: Usd.Stage) -> None:

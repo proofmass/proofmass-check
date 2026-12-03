@@ -116,6 +116,33 @@ def test_newton_stops_the_pads_at_the_faces_of_the_grip_box(engine, gripper):
     assert moved - touch < 1e-4
 
 
+def test_a_rover_stands_drives_and_turns(engine, rover):
+    results = verdicts(engine, rover)
+    for check_id in ("LOAD", "STAND", "DRIVE", "TURN"):
+        expect(results, check_id)
+    expect(results, "STEER", "N/A")  # a differential robot
+
+
+def test_a_car_with_ideal_motors_drives_and_steers(engine, tmp_path):
+    """Isaac Sim gives a wheel's drive 1e7 N m s per degree. In Newton, such damping on a light wheel pushed the
+    robot off the floor or spun it in place, until the engine capped it (newton.VELOCITY_DAMPING)."""
+    import usd_assets
+
+    from proofmass_check.usd_reader import read_asset
+
+    car = read_asset(usd_assets.car(tmp_path / "car.usda", wheel_damping=1e7))
+    results = verdicts(engine, car)
+    for check_id in ("STAND", "DRIVE", "STEER"):
+        expect(results, check_id)
+
+
+def test_a_car_steers(engine, car):
+    results = verdicts(engine, car)
+    for check_id in ("LOAD", "HOLD", "TRACK", "LIMIT", "STABLE", "STAND", "DRIVE", "STEER"):
+        expect(results, check_id)
+    expect(results, "TURN", "N/A")  # an Ackermann robot
+
+
 def test_a_reset_puts_a_mimic_follower_at_its_rest_position(engine, mimic_gripper):
     """Isaac Sim alone resets a PhysX mimic follower to 0: the finger would start inside the grip box."""
     if engine.name != "physx":

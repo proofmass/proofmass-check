@@ -88,3 +88,8 @@ def prop(tmp_path):
 @pytest.fixture
 def rover(tmp_path):
     return _read("rover", tmp_path)
+
+
+@pytest.fixture
+def car(tmp_path):
+    return _read("car", tmp_path)

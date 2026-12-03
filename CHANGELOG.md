@@ -8,6 +8,27 @@ and the spec version.
 
 ## [Unreleased]
 
+The checks follow docs/spec.md, version 0.10. No rule or number changed. Newton now runs the
+wheeled checks, which it reported as N/A before.
+
+### Added
+
+- Newton runs STAND, DRIVE, TURN and STEER. A wheeled robot's joint checks hold its base, so
+  Newton's importer fixes it to the world; the wheeled checks need it free on the floor, so the
+  engine builds a second model of it for them. The wheels get velocity targets and the steering
+  joints position targets, as in PhysX. TurtleBot3, Create 3, Jackal and Jetbot from Isaac Sim pass
+  every wheeled check in Newton, as in PhysX, with the same numbers in two runs. Jackal, a skid-steer
+  robot, turns at 68.2 deg/s in both engines. Jetbot turns 13.5 % slower than commanded in Newton,
+  within TURN's 15 %: MuJoCo gives its frictionless caster balls the floor's friction
+  (docs/spec.md, section 5).
+- Newton caps a velocity drive's damping at 1000 times the inertia that its joint moves, divided by
+  the step. Isaac Sim gives each wheel 1e7 N m s per degree, 1e8 to 1e10 times that ratio, and
+  MuJoCo, which solves the damping implicitly in single precision, then spun TurtleBot3, Create 3
+  and Jackal in place or lifted them off the floor. A position drive keeps its damping
+  (docs/spec.md, section 5).
+- A small Ackermann car among the test assets, so the GPU tests run STEER, and a GPU test of a car
+  whose wheels have Isaac Sim's damping.
+
 ## [0.11.0] - 2026-12-03
 
 The checks follow docs/spec.md, version 0.10. A joint's speed limit for its axis comes from
