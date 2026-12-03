@@ -324,7 +324,7 @@ note: a PASS does not cover it, and a report must say so next to the verdict, no
 | Engine | Status | Physics step | Not run yet |
 |---|---|---|---|
 | PhysX (Isaac Sim 6.1) | reference | 1/240 s; SPEED uses its own step | HOLD, TRACK, LIMIT, STABLE, SPEED, GRIP and SHAKE on an asset without PhysicsArticulationRootAPI |
-| Newton | experimental | 0.0005 s, MuJoCo Warp solver | SPEED; STAND, DRIVE, TURN, STEER; the axes of a D6 joint, which the run's notes list |
+| Newton | experimental | 0.0005 s, MuJoCo Warp solver | SPEED; the axes of a D6 joint, which the run's notes list |
 
 What a reader of Newton's results must know:
 
@@ -340,6 +340,22 @@ What a reader of Newton's results must know:
   constant, a pad that squeezes a light box sinks into it by millimetres, and its finger can end
   within `LIMIT_TOL` of its closing limit. The box's contacts take the shortest time constant
   MuJoCo advises, two steps, so a pad stops at the box's face.
+- **A wheel's ideal motor is capped.** Isaac Sim gives each wheel a velocity drive with a damping
+  of 1e7 N m s per degree and no force limit: an ideal motor. MuJoCo solves a drive's damping
+  implicitly, in single precision on the GPU, and that damping is 1e8 to 1e10 times what the wheel's
+  inertia can take in one step: TurtleBot3, Create 3 and Jackal spun in place or left the floor in
+  DRIVE and TURN. The engine caps each velocity drive's damping at 1000 times the inertia that its
+  joint moves, divided by the step. A capped drive still closes 1000/1001 of its speed error in one
+  step, and the three robots drive and turn at the commanded rates. A cap of 10,000 gives the same;
+  one of 100,000 drives them 4 to 6 % too fast. A load turns a capped joint at most load / damping
+  slower than its target: TurtleBot3's wheels, which the floor's friction loads with at most
+  0.16 N m each, under 0.004 rad/s of their 15 rad/s. A position drive keeps its damping.
+- **Two shapes in contact take the larger friction.** MuJoCo gives a contact the larger friction of
+  its two shapes; PhysX, unless a material says otherwise, their average. Newton's floor has
+  friction 1.0, Isaac Sim's ground plane 0.5. A part that the asset makes slippery, such as a caster
+  ball, so drags more in Newton: Jetbot's two caster balls have friction 0, and Newton turns it
+  13.5 % slower than commanded in TURN (173 deg/s for 200), PhysX at 200 deg/s. With the floor's
+  friction at 0.01, Newton turns it at 199 deg/s.
 - **PhysX joint friction is not read.** PhysX reads joint friction in two forms, and Newton reads
   neither:
   - `physxJoint:jointFriction`, a coefficient without a unit.
