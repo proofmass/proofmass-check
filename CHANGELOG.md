@@ -18,7 +18,7 @@ wheeled checks, which it reported as N/A before.
   engine builds a second model of it for them. The wheels get velocity targets and the steering
   joints position targets, as in PhysX. TurtleBot3, Create 3, Jackal and Jetbot from Isaac Sim pass
   every wheeled check in Newton, as in PhysX, with the same numbers in two runs. Jackal, a skid-steer
-  robot, turns at 68.2 deg/s in both engines. Jetbot turns 13.5 % slower than commanded in Newton,
+  robot, turns at 68.2 deg/s in both engines. Jetbot turns 13.3 % slower than commanded in Newton,
   within TURN's 15 %: MuJoCo gives its frictionless caster balls the floor's friction
   (docs/spec.md, section 5).
 - Newton caps a velocity drive's damping at 1000 times the inertia that its joint moves, divided by
@@ -28,6 +28,20 @@ wheeled checks, which it reported as N/A before.
   (docs/spec.md, section 5).
 - A small Ackermann car among the test assets, so the GPU tests run STEER, and a GPU test of a car
   whose wheels have Isaac Sim's damping.
+
+### Fixed
+
+- Newton loads only the asset's default prim and the prims below it, as the reader and PhysX do
+  (docs/spec.md, section 5). Before, Newton's importer read the whole stage, so prims beside the
+  default prim reached Newton alone. Isaac Sim's Jetbot, Jackal and Create 3 have their own floor
+  there, and Jetbot also a physics scene with gravity 10 m/s². In Newton, Jetbot and Create 3
+  stood on their own floor, 1 mm above the checks' floor, and Jetbot fell at 10 m/s², not
+  `GRAVITY`. Bodies, masses and joints do not change. Newton results that can differ: the checks
+  on the floor (DROP, STAND, DRIVE, TURN, STEER) of an asset with a floor or a physics scene beside
+  its default prim. On the Isaac Sim robots, no verdict changed. DROP of `jetbot.usd` and
+  `create_3.usd` now ends 0.31 and 0.42 mm below the checks' floor, not 0.59 and 0.58 mm above it.
+  The arms (CRX-10iA/L, Franka Panda, Gen3, UR5e, 2F-85), TurtleBot3 and Jackal give the same
+  numbers. The numbers of the wheeled checks under Added are with this fix.
 
 ## [0.11.0] - 2026-12-03
 

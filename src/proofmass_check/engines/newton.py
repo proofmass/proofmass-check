@@ -284,10 +284,13 @@ class _Sim:
             _self_collisions(stage)
         builder = newton.ModelBuilder()
         newton.solvers.SolverMuJoCo.register_custom_attributes(builder)  # so the importer reads the mjc: data
+        # Only the default prim, as the reader and PhysX load it. Isaac Sim's Jetbot has its own floor and physics
+        # scene (gravity 10 m/s2) beside its default prim. A scene there is not read either, so the builder keeps
+        # its own gravity, 9.81 m/s2 along -Z.
+        import_options = {"root_path": str(stage.GetDefaultPrim().GetPath())}
         # A held base: the importer fixes the root to the world, lifted by hold_base (a wheeled robot's, or 0).
-        import_options = {}
         if hold_base is not None:
-            import_options = {"floating": False, "xform": wp.transform((0.0, 0.0, hold_base), wp.quat_identity())}
+            import_options |= {"floating": False, "xform": wp.transform((0.0, 0.0, hold_base), wp.quat_identity())}
         try:
             info = builder.add_usd(stage, **import_options)
         except (ValueError, NotImplementedError) as e:  # the importer refuses the asset: reversed joints, a joint

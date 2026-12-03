@@ -321,6 +321,11 @@ Every engine runs the same plan and the same rules. An engine that cannot run a 
 `N/A` for it. When the asset needs that check, the run also names it in `engine_cannot_run` and in a
 note: a PASS does not cover it, and a report must say so next to the verdict, not only in the notes.
 
+Every engine loads only the file's default prim and the prims below it, as the reader reads them.
+A floor or a physics scene beside the default prim, as Isaac Sim's Jetbot, Jackal, Create 3 and
+Leatherback have, is not part of the asset: the engine adds its own floor (section 1) and uses
+`GRAVITY`.
+
 | Engine | Status | Physics step | Not run yet |
 |---|---|---|---|
 | PhysX (Isaac Sim 6.1) | reference | 1/240 s; SPEED uses its own step | HOLD, TRACK, LIMIT, STABLE, SPEED, GRIP and SHAKE on an asset without PhysicsArticulationRootAPI |
@@ -354,7 +359,7 @@ What a reader of Newton's results must know:
   its two shapes; PhysX, unless a material says otherwise, their average. Newton's floor has
   friction 1.0, Isaac Sim's ground plane 0.5. A part that the asset makes slippery, such as a caster
   ball, so drags more in Newton: Jetbot's two caster balls have friction 0, and Newton turns it
-  13.5 % slower than commanded in TURN (173 deg/s for 200), PhysX at 200 deg/s. With the floor's
+  13.3 % slower than commanded in TURN (174 deg/s for 200), PhysX at 200 deg/s. With the floor's
   friction at 0.01, Newton turns it at 199 deg/s.
 - **PhysX joint friction is not read.** PhysX reads joint friction in two forms, and Newton reads
   neither:
