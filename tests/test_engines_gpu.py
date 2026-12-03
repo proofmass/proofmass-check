@@ -48,6 +48,23 @@ def test_a_prop_comes_to_rest(engine, prop):
     expect(results, "DROP")
 
 
+def test_only_the_default_prim_is_loaded(engine, tmp_path):
+    """The asset is its file's default prim: the reader reads only it, and PhysX references only it. Newton's
+    importer reads the whole stage unless it gets a root, so Isaac Sim's Jetbot had a second floor in Newton
+    alone, 1 mm above the checks' floor. Here that floor would hold the box 0.05 m up, and DROP would fail."""
+    import usd_assets
+
+    from proofmass_check.usd_reader import read_asset
+
+    results = verdicts(engine, read_asset(usd_assets.prop_in_a_world(tmp_path / "prop.usda")))
+    expect(results, "LOAD")
+    expect(results, "DROP")
+    if engine.name == "newton":
+        model = engine.sim.model
+        assert [label for label in model.shape_label if label.startswith("/World")] == []
+        assert tuple(model.gravity.numpy()[0]) == pytest.approx((0, 0, -9.81))  # not the scene's 10 m/s2
+
+
 def test_an_arm_follows_its_drive(engine, arm):
     results = verdicts(engine, arm)
     for check_id in ("LOAD", "HOLD", "TRACK", "LIMIT", "STABLE"):

@@ -321,6 +321,11 @@ Every engine runs the same plan and the same rules. An engine that cannot run a 
 `N/A` for it. When the asset needs that check, the run also names it in `engine_cannot_run` and in a
 note: a PASS does not cover it, and a report must say so next to the verdict, not only in the notes.
 
+Every engine loads only the file's default prim and the prims below it, as the reader reads them.
+A floor or a physics scene beside the default prim, as Isaac Sim's Jetbot, Jackal, Create 3 and
+Leatherback have, is not part of the asset: the engine adds its own floor (section 1) and uses
+`GRAVITY`.
+
 | Engine | Status | Physics step | Not run yet |
 |---|---|---|---|
 | PhysX (Isaac Sim 6.1) | reference | 1/240 s; SPEED uses its own step | HOLD, TRACK, LIMIT, STABLE, SPEED, GRIP and SHAKE on an asset without PhysicsArticulationRootAPI |

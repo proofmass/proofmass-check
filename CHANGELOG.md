@@ -8,6 +8,20 @@ and the spec version.
 
 ## [Unreleased]
 
+### Fixed
+
+- Newton loads only the asset's default prim and the prims below it, as the reader and PhysX do
+  (docs/spec.md, section 5). Before, Newton's importer read the whole stage, so prims beside the
+  default prim reached Newton alone. Isaac Sim's Jetbot, Jackal and Create 3 have their own floor
+  there, and Jetbot also a physics scene with gravity 10 m/s². In Newton, Jetbot and Create 3
+  stood on their own floor, 1 mm above the checks' floor, and Jetbot fell at 10 m/s², not
+  `GRAVITY`. Bodies, masses and joints do not change. Newton results that can differ: the checks
+  on the floor (DROP, STAND, DRIVE, TURN, STEER) of an asset with a floor or a physics scene beside
+  its default prim. On the Isaac Sim robots, no verdict changed. DROP of `jetbot.usd` and
+  `create_3.usd` now ends 0.31 and 0.42 mm below the checks' floor, not 0.59 and 0.58 mm above it.
+  The arms (CRX-10iA/L, Franka Panda, Gen3, UR5e, 2F-85), TurtleBot3, Jackal and the `_mobile`
+  robots, whose wheeled checks Newton does not run yet, give the same numbers.
+
 ## [0.11.0] - 2026-12-03
 
 The checks follow docs/spec.md, version 0.10. A joint's speed limit for its axis comes from

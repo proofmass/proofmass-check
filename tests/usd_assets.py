@@ -76,6 +76,21 @@ def prop(path: Path) -> Path:
     return path
 
 
+def prop_in_a_world(path: Path) -> Path:
+    """The prop, and beside its default prim a world of its own, as Isaac Sim's Jetbot has: a physics scene with
+    gravity 10 m/s2, and a static floor, a plane at z = 0.05. Neither is part of the asset."""
+    stage = Usd.Stage.Open(str(prop(path)))
+    scene = UsdPhysics.Scene.Define(stage, "/World/physicsScene")
+    scene.CreateGravityDirectionAttr(Gf.Vec3f(0, 0, -1))
+    scene.CreateGravityMagnitudeAttr(10.0)
+    plane = UsdGeom.Plane.Define(stage, "/World/floor/collisionPlane")
+    plane.CreateAxisAttr("Z")
+    plane.AddTranslateOp().Set(Gf.Vec3d(0, 0, 0.05))
+    UsdPhysics.CollisionAPI.Apply(plane.GetPrim())
+    stage.Save()
+    return path
+
+
 def arm(path: Path) -> Path:
     """A base fixed to the world, and a 0.4 m bar on a hinge about Y, 0.25 m up.
 
