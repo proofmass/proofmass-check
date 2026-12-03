@@ -299,3 +299,65 @@ def rover(path: Path) -> Path:
     }
     stage.Save()
     return path
+
+
+def car(path: Path, wheel_damping: float = 10.0) -> Path:
+    """An Ackermann car described by SimReady_Metadata.mobile.
+
+    base: 4 kg, a 0.4 m box with its bottom 0.06 m up, its centre 0.15 m ahead of the rear axle.
+    Four wheels of radius 0.05 m, the left ones at y = 0.15 m. The rear wheels, at x = 0, are
+    driven: continuous joints about Y with velocity drives of wheel_damping N m s per degree.
+    The front wheels, at x = 0.3 m, roll freely on knuckles that steer them: revolute joints about
+    Z through the wheel's centre, with position drives and limits of +-30 deg.
+    """
+    stage = new_stage(path, "car")
+    UsdPhysics.ArticulationRootAPI.Apply(stage.GetDefaultPrim())
+    body(stage, "/car/base", (0.15, 0, 0.05), 4.0)
+    box_collider(stage, "/car/base/collider", (0, 0, 0.03), (0.2, 0.1, 0.02))
+    wheels, steering = {}, {}
+    for side, y in (("left", 0.15), ("right", -0.15)):
+        knuckle = f"/car/{side}_knuckle"
+        body(stage, knuckle, (0.3, y, 0.05), 0.1, inertia=(1e-4, 1e-4, 1e-4))
+        steer = joint(
+            stage, UsdPhysics.RevoluteJoint, f"/car/{side}_steer_joint", "/car/base", knuckle, (0.15, y, 0), "Z",
+            -30.0, 30.0,
+        )  # fmt: skip
+        drive(steer, "angular", 1.0, 0.05)  # per degree
+        steering[f"{side}_steer_joint"] = {"side": side, "x": 0.3, "y": y, "sign": 1, "lower": -30.0, "upper": 30.0}
+        for axle, x, parent, pos0, driven in (
+            ("rear", 0.0, "/car/base", (-0.15, y, 0), True),
+            ("front", 0.3, knuckle, (0, 0, 0), False),
+        ):
+            wheel = f"/car/{axle}_{side}_wheel"
+            body(stage, wheel, (x, y, 0.05), 0.3 if driven else 0.2)
+            cylinder = UsdGeom.Cylinder.Define(stage, f"{wheel}/collider")
+            cylinder.CreateAxisAttr("Y")
+            cylinder.CreateRadiusAttr(0.05)
+            cylinder.CreateHeightAttr(0.03)
+            UsdPhysics.CollisionAPI.Apply(cylinder.GetPrim())
+            hinge = joint(stage, UsdPhysics.RevoluteJoint, f"/car/{axle}_{side}_wheel_joint", parent, wheel, pos0, "Y")
+            if driven:
+                drive(hinge, "angular", 0.0, wheel_damping)
+            wheels[f"{axle}_{side}_wheel_joint"] = {
+                "side": side,
+                "driven": driven,
+                "radius": 0.05,
+                "spin": 1,
+                "center": Vt.DoubleArray([x, y, 0.05]),
+            }
+    stage.GetRootLayer().customLayerData = {
+        "SimReady_Metadata": {
+            "mobile": {
+                "drive": "ackermann",
+                "radius": 0.05,
+                "track": 0.3,
+                "axle_center": Vt.DoubleArray([0.0, 0.0]),
+                "wheels": wheels,
+                "steering": steering,
+                "wheelbase": 0.3,
+                "front_track": 0.3,
+            }
+        }
+    }
+    stage.Save()
+    return path

@@ -8,6 +8,27 @@ and the spec version.
 
 ## [Unreleased]
 
+The checks follow docs/spec.md, version 0.10. No rule or number changed. Newton now runs the
+wheeled checks, which it reported as N/A before.
+
+### Added
+
+- Newton runs STAND, DRIVE, TURN and STEER. A wheeled robot's joint checks hold its base, so
+  Newton's importer fixes it to the world; the wheeled checks need it free on the floor, so the
+  engine builds a second model of it for them. The wheels get velocity targets and the steering
+  joints position targets, as in PhysX. TurtleBot3, Create 3, Jackal and Jetbot from Isaac Sim pass
+  every wheeled check in Newton, as in PhysX, with the same numbers in two runs. Jackal, a skid-steer
+  robot, turns at 68.2 deg/s in both engines. Jetbot turns 13.3 % slower than commanded in Newton,
+  within TURN's 15 %: MuJoCo gives its frictionless caster balls the floor's friction
+  (docs/spec.md, section 5).
+- Newton caps a velocity drive's damping at 1000 times the inertia that its joint moves, divided by
+  the step. Isaac Sim gives each wheel 1e7 N m s per degree, 1e8 to 1e10 times that ratio, and
+  MuJoCo, which solves the damping implicitly in single precision, then spun TurtleBot3, Create 3
+  and Jackal in place or lifted them off the floor. A position drive keeps its damping
+  (docs/spec.md, section 5).
+- A small Ackermann car among the test assets, so the GPU tests run STEER, and a GPU test of a car
+  whose wheels have Isaac Sim's damping.
+
 ### Fixed
 
 - Newton loads only the asset's default prim and the prims below it, as the reader and PhysX do
@@ -19,8 +40,8 @@ and the spec version.
   on the floor (DROP, STAND, DRIVE, TURN, STEER) of an asset with a floor or a physics scene beside
   its default prim. On the Isaac Sim robots, no verdict changed. DROP of `jetbot.usd` and
   `create_3.usd` now ends 0.31 and 0.42 mm below the checks' floor, not 0.59 and 0.58 mm above it.
-  The arms (CRX-10iA/L, Franka Panda, Gen3, UR5e, 2F-85), TurtleBot3, Jackal and the `_mobile`
-  robots, whose wheeled checks Newton does not run yet, give the same numbers.
+  The arms (CRX-10iA/L, Franka Panda, Gen3, UR5e, 2F-85), TurtleBot3 and Jackal give the same
+  numbers. The numbers of the wheeled checks under Added are with this fix.
 
 ## [0.11.0] - 2026-12-03
 
