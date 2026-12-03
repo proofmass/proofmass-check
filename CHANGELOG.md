@@ -8,9 +8,12 @@ and the spec version.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-03
+
 The checks follow docs/spec.md, version 0.10. A joint's speed limit for its axis comes from
 `PhysxJointAxisAPI` first and from `newton:velocityLimit` last, so results of spec 0.9 and 0.10 are
-not compared.
+not compared. A note in Newton names a joint's PhysX friction efforts, the form in which Isaac
+Sim's importers will write joint friction after 6.1.
 
 ### Added
 
@@ -520,7 +523,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/proofmass/proofmass-check/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/proofmass/proofmass-check/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/proofmass/proofmass-check/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/proofmass/proofmass-check/compare/v0.7.0...v0.8.0
