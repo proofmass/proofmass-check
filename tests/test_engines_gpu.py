@@ -48,6 +48,32 @@ def test_a_prop_comes_to_rest(engine, prop):
     expect(results, "DROP")
 
 
+def test_the_physx_floor_is_one_plane_with_the_floor_material(engine, prop):
+    """Isaac Sim's GroundPlane puts two colliders at one place, a Plane and a triangle Mesh, and on the Mesh PhysX
+    gave a cylinder wheel far too much friction. The floor keeps only the Plane, with a material for physics."""
+    if engine.name != "physx":
+        pytest.skip("the floor of the PhysX engine")
+    from isaacsim.core.utils.stage import get_current_stage
+    from pxr import Usd, UsdPhysics, UsdShade
+
+    from proofmass_check.engines import physx
+
+    engine.open(prop, floor=0.0)
+    engine.scene()
+    floor = Usd.PrimRange(get_current_stage().GetPrimAtPath(physx.FLOOR))
+    colliders = [
+        prim
+        for prim in floor
+        if prim.HasAPI(UsdPhysics.CollisionAPI) and UsdPhysics.CollisionAPI(prim).GetCollisionEnabledAttr().Get()
+    ]
+    assert [prim.GetTypeName() for prim in colliders] == ["Plane"]
+    material, _ = UsdShade.MaterialBindingAPI(colliders[0]).ComputeBoundMaterial("physics")
+    values = UsdPhysics.MaterialAPI(material.GetPrim())
+    assert values.GetStaticFrictionAttr().Get() == pytest.approx(physx.FLOOR_FRICTION)
+    assert values.GetDynamicFrictionAttr().Get() == pytest.approx(physx.FLOOR_FRICTION)
+    assert values.GetRestitutionAttr().Get() == pytest.approx(physx.FLOOR_RESTITUTION)
+
+
 def test_only_the_default_prim_is_loaded(engine, tmp_path):
     """The asset is its file's default prim: the reader reads only it, and PhysX references only it. Newton's
     importer reads the whole stage unless it gets a root, so Isaac Sim's Jetbot had a second floor in Newton

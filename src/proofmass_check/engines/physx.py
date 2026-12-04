@@ -37,6 +37,12 @@ from proofmass_check.rules import GRAVITY
 
 STEP = 1 / 240  # s
 ROOT = "/World/asset"  # where the asset is referenced on the test stage
+FLOOR = "/World/ground"
+# The floor's physics material. Friction 0.5, static and dynamic: what the floor gave before it had a material of
+# its own (Isaac Sim's GroundPlane material and PhysX's default). Restitution 0: the floor adds no bounce that
+# the asset does not have. GroundPlane's own material bounced with 0.8, on its mesh collider only.
+FLOOR_FRICTION = 0.5
+FLOOR_RESTITUTION = 0.0
 
 # A small Kit app: USD, PhysX, Isaac Sim's core API and robot schema, no renderer. It starts in
 # about 7 s instead of 20 s or more for the full app.
@@ -251,7 +257,6 @@ class _Scene:
 
     def __init__(self, asset: Asset, floor: float | None, step: float, box=None, hold: float | None = None):
         from isaacsim.core.api import World
-        from isaacsim.core.api.objects.ground_plane import GroundPlane
         from isaacsim.core.prims import RigidPrim, SingleArticulation, SingleRigidPrim
         from isaacsim.core.utils.stage import add_reference_to_stage, create_new_stage, get_current_stage
         from pxr import UsdPhysics
@@ -264,7 +269,7 @@ class _Scene:
         create_new_stage()
         self.world = World(stage_units_in_meters=1.0, physics_dt=step, rendering_dt=step)
         if floor is not None:
-            GroundPlane(prim_path="/World/ground", z_position=floor)
+            _add_floor(floor)
         prim = add_reference_to_stage(asset.file, ROOT)
         for name, value in asset.variants.items():
             prim.GetVariantSets().GetVariantSet(name).SetVariantSelection(value)
@@ -387,6 +392,37 @@ class _Scene:
             path: (quat_to_rot_matrix(quats[i]), positions[i])
             for path, i in zip(self.body_paths, self._index, strict=True)
         }
+
+
+def _add_floor(z: float) -> None:
+    """The floor at height z (m): one analytic plane, with the floor's physics material.
+
+    Isaac Sim 6.1's GroundPlane (isaacsim.core.api) puts two colliders at the same place: the Plane that
+    PhysicsSchemaTools.addGroundPlane makes, and the Mesh "geom", which GroundPlane makes a collider too. A robot's
+    load splits between them, and on the triangle mesh PhysX gives its own cylinder shape (a UsdGeom.Cylinder
+    wheel) far too much friction: TurtleBot3 sliding sideways on a floor of friction 0.2 met 0.55, and on the Plane
+    alone 0.20. So the Mesh keeps only its look. The Plane gets the material for physics: with none bound for
+    physics, it takes the ground's visual material, which has no physics values, so PhysX gives it its default.
+    """
+    from isaacsim.core.api.materials import PhysicsMaterial
+    from isaacsim.core.api.objects.ground_plane import GroundPlane
+    from isaacsim.core.utils.stage import get_current_stage
+    from pxr import UsdGeom, UsdPhysics, UsdShade
+
+    material = PhysicsMaterial(
+        prim_path=f"{FLOOR}_material",
+        static_friction=FLOOR_FRICTION,
+        dynamic_friction=FLOOR_FRICTION,
+        restitution=FLOOR_RESTITUTION,
+    )
+    # Given a material, GroundPlane binds it to the Mesh and makes none of its own.
+    GroundPlane(prim_path=FLOOR, z_position=z, physics_material=material)
+    for prim in get_current_stage().GetPrimAtPath(FLOOR).GetChildren():
+        if prim.IsA(UsdGeom.Mesh):
+            UsdPhysics.CollisionAPI(prim).CreateCollisionEnabledAttr(False)
+        elif prim.IsA(UsdGeom.Plane):
+            binding = UsdShade.MaterialBindingAPI.Apply(prim)
+            binding.Bind(material.material, UsdShade.Tokens.weakerThanDescendants, "physics")
 
 
 def _add_box(world, box, asset):
