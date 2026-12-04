@@ -9,7 +9,9 @@ and the spec version.
 ## [Unreleased]
 
 The checks follow docs/spec.md, version 0.10. No rule or number changed. Newton now runs the
-wheeled checks, which it reported as N/A before.
+wheeled checks, which it reported as N/A before. PhysX's floor is now one plane, so PhysX results
+of the checks on the floor can differ: Isaac Sim's TurtleBot3 now fails DRIVE in PhysX, and Limo
+fails TURN (Fixed).
 
 ### Added
 
@@ -17,8 +19,9 @@ wheeled checks, which it reported as N/A before.
   Newton's importer fixes it to the world; the wheeled checks need it free on the floor, so the
   engine builds a second model of it for them. The wheels get velocity targets and the steering
   joints position targets, as in PhysX. TurtleBot3, Create 3, Jackal and Jetbot from Isaac Sim pass
-  every wheeled check in Newton, as in PhysX, with the same numbers in two runs. Jackal, a skid-steer
-  robot, turns at 68.2 deg/s in both engines. Jetbot turns 13.3 % slower than commanded in Newton,
+  every wheeled check in Newton, with the same numbers in two runs. In PhysX, on its new floor
+  (Fixed), TurtleBot3 fails DRIVE. Jackal, a skid-steer robot, turns at 68.2 deg/s in Newton and
+  at 79.8 deg/s in PhysX. Jetbot turns 13.3 % slower than commanded in Newton,
   within TURN's 15 %: MuJoCo gives its frictionless caster balls the floor's friction
   (docs/spec.md, section 5).
 - Newton caps a velocity drive's damping at 1000 times the inertia that its joint moves, divided by
@@ -42,6 +45,33 @@ wheeled checks, which it reported as N/A before.
   `create_3.usd` now ends 0.31 and 0.42 mm below the checks' floor, not 0.59 and 0.58 mm above it.
   The arms (CRX-10iA/L, Franka Panda, Gen3, UR5e, 2F-85), TurtleBot3 and Jackal give the same
   numbers. The numbers of the wheeled checks under Added are with this fix.
+- PhysX's floor is one plane, with a physics material of its own: friction 0.5, static and dynamic,
+  and restitution 0 (docs/spec.md, section 5). Before, the engine used Isaac Sim 6.1's ground
+  plane (`isaacsim.core.api` GroundPlane) as it is, with two colliders at the same place: a plane,
+  and a triangle mesh that GroundPlane makes a collider too. A robot's weight split between them.
+  On the mesh, PhysX gives a cylinder collider (`UsdGeom.Cylinder`) far too much friction:
+  TurtleBot3, sliding sideways on a floor of friction 0.2, met 0.55, and on the plane alone 0.20.
+  The mesh also had GroundPlane's own material, with friction 0.5 and restitution 0.8, so a body
+  bounced on it. The plane had no physics material and took PhysX's default, with friction 0.5.
+  Now the mesh has no collider, and the plane has the floor's material. PhysX results that
+  can differ: the checks on the floor (DROP, STAND, DRIVE, TURN, STEER), most of all on robots whose
+  wheels are cylinders, as TurtleBot3, Create 3, Jackal and Limo from Isaac Sim are. On the ten
+  Isaac Sim files of these robots and Jetbot, two verdicts changed:
+  - TurtleBot3 fails DRIVE: it turns 6.2 deg (2.5 before) and drifts 132 mm sideways over 1.23 m
+    (55 mm before), more than DRIVE's 3 deg. Its wheel joints turn the wheels by 1.57 rad, not
+    pi/2, so both wheel axes are 0.046 deg off level, and PhysX puts each cylinder wheel's weight on
+    one rim. While the wheels slip at the start, the two wheels then push unequally.
+  - Limo fails TURN: its centre moves 339 mm while it turns in place (158 mm before), more than
+    its track of 175 mm. It turns at 59.7 deg/s (72.4 before). PhysX does not split Limo's weight
+    evenly between its four wheels: two diagonal wheels carry 54 % of it, so their friction pushes
+    the robot sideways. Its left wheels also wobble: their cylinders are turned by 1.57 rad, not
+    pi/2, so they are 0.046 deg off the axis that the wheels turn about. With the cylinders on that
+    axis, the centre still moves 237 mm.
+
+  Other numbers that changed: Jackal turns at 79.8 deg/s (68.2 before), and its centre moves 176 mm
+  (277 mm before). Create 3 turns at 241.5 deg/s (235.4 before) for 245.9, and drifts 28 mm in
+  DRIVE (42 mm before). DROP ends slower on every robot, since the floor does not bounce: Jackal at
+  0.0001 m/s (0.0118 before). Jetbot turns at 200.1 deg/s (200.0 before).
 
 ## [0.11.0] - 2026-12-03
 
