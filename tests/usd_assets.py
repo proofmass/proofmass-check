@@ -258,22 +258,29 @@ def cabinet(path: Path) -> Path:
 def rover(path: Path) -> Path:
     """A differential-drive rover described by SimReady_Metadata.mobile.
 
-    base: 4 kg, a 0.4 m box with its bottom 0.05 m up. Two driven wheels of radius 0.1 m at
-    y = +-0.2 m on continuous joints about Y, with velocity drives. The driven axle is at x = y = 0.
+    base: 4 kg, a box 0.4 m long, 0.18 m wide and 0.1 m high on the axle, narrow enough to stay
+    clear of the wheels. Two driven wheels of radius 0.1 m at y = +-0.2 m on continuous joints about
+    Y, with velocity drives. The driven axle is at x = y = 0.
+
+    The rover has no caster, so its base hangs from the axle: its centre of mass is 0.05 m below
+    the axle, as if a battery hung there. From the box alone it would be 0.05 m above the axle, and
+    the base would balance on the axle and fall at the smallest push: in PhysX, the rover's centre
+    then moved 53 mm in TURN, which wants less than 50 mm.
+
+    The wheels are balls, as Jetbot's are: a ball touches the floor at one point, under its centre.
+    PhysX's own cylinder carries a wheel's weight on one edge of its rim (docs/spec.md, section 5).
     """
     stage = new_stage(path, "rover")
     UsdPhysics.ArticulationRootAPI.Apply(stage.GetDefaultPrim())
-    body(stage, "/rover/base", (0, 0, 0.1), 4.0)
-    box_collider(stage, "/rover/base/collider", (0, 0, 0.05), (0.2, 0.15, 0.05))
+    body(stage, "/rover/base", (0, 0, 0.1), 4.0, com=(0, 0, -0.05))
+    box_collider(stage, "/rover/base/collider", (0, 0, 0.05), (0.2, 0.09, 0.05))
     wheels = {}
     for side, y in (("left", 0.2), ("right", -0.2)):
         wheel = f"/rover/{side}_wheel"
         body(stage, wheel, (0, y, 0.1), 0.5)
-        cylinder = UsdGeom.Cylinder.Define(stage, f"{wheel}/collider")
-        cylinder.CreateAxisAttr("Y")
-        cylinder.CreateRadiusAttr(0.1)
-        cylinder.CreateHeightAttr(0.04)
-        UsdPhysics.CollisionAPI.Apply(cylinder.GetPrim())
+        ball = UsdGeom.Sphere.Define(stage, f"{wheel}/collider")
+        ball.CreateRadiusAttr(0.1)
+        UsdPhysics.CollisionAPI.Apply(ball.GetPrim())
         hinge = joint(
             stage, UsdPhysics.RevoluteJoint, f"/rover/{side}_wheel_joint", "/rover/base", wheel, (0, y, 0), "Y"
         )
