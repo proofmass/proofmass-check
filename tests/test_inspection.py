@@ -39,13 +39,15 @@ def test_inspect_the_arm(tmp_path):
 
 
 def test_geometry_for_a_3d_view(tmp_path):
-    data = inspect_asset(usd_assets.rover(tmp_path / "rover.usda"), "physx", [], Settings(), geometry=True)
+    data = inspect_asset(usd_assets.car(tmp_path / "car.usda"), "physx", [], Settings(), geometry=True)
     hulls = [h for b in data["bodies"] for h in b["hulls"]]
     cylinders = [c for b in data["bodies"] for c in b["cylinders"]]
     assert hulls and all(len(h["points"]) >= 4 and h["triangles"] for h in hulls)
     assert cylinders and all(c["radius"] > 0 for c in cylinders)
-    assert data["wheeled"]["drive"] == "differential" and len(data["bodies"][0]["pose"]) == 4
-    assert all(b["spheres"] == [] for b in data["bodies"])  # the rover has no ball: the key is there, empty
+    assert data["wheeled"]["drive"] == "ackermann" and len(data["bodies"][0]["pose"]) == 4
+    assert all(b["spheres"] == [] for b in data["bodies"])  # the car has no ball: the key is there, empty
+    rover = inspect_asset(usd_assets.rover(tmp_path / "rover.usda"), "physx", [], Settings(), geometry=True)
+    assert [s["radius"] for b in rover["bodies"] for s in b["spheres"]] == pytest.approx([0.1, 0.1])  # its wheels
 
 
 def test_the_plan_depends_on_the_engine(tmp_path):

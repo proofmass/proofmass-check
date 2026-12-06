@@ -332,6 +332,16 @@ place, and on the mesh PhysX gives a cylinder collider (`UsdGeom.Cylinder`, as t
 TurtleBot3, Create 3, Jackal and Limo are) far too much friction: TurtleBot3, sliding sideways on a
 floor of friction 0.2, met 0.55, and on the plane alone 0.20. So the mesh has no collider.
 
+On the plane, PhysX's own cylinder carries a wheel's weight on one edge of its rim, not across its
+width: Limo's wheels and a level test wheel each pressed on the floor at the inner edge of the rim.
+While the wheels slip, at the start of DRIVE, the two sides can then push unequally, and a robot
+with cylinder wheels can turn for that reason: Isaac Sim's TurtleBot3, whose wheel axes are
+0.046 deg off level, fails DRIVE in PhysX with 6.2 deg. A ball, as Jetbot's wheels are, touches the
+floor at one point under its centre. The engine keeps PhysX's own cylinder, as Isaac Sim does by
+default. With each cylinder made a convex hull (`/physics/collisionApproximateCylinders`), the
+error changed but stayed: on a floor of friction 0.05, TurtleBot3 turned 57.5 deg while its wheels
+slipped, not 39.5 deg, and Create 3 1.5 deg, not 8.3 deg.
+
 | Engine | Status | Physics step | Not run yet |
 |---|---|---|---|
 | PhysX (Isaac Sim 6.1) | reference | 1/240 s; SPEED uses its own step | HOLD, TRACK, LIMIT, STABLE, SPEED, GRIP and SHAKE on an asset without PhysicsArticulationRootAPI |

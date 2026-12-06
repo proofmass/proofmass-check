@@ -72,6 +72,17 @@ fails TURN (Fixed).
   (277 mm before). Create 3 turns at 241.5 deg/s (235.4 before) for 245.9, and drifts 28 mm in
   DRIVE (42 mm before). DROP ends slower on every robot, since the floor does not bounce: Jackal at
   0.0001 m/s (0.0118 before). Jetbot turns at 200.1 deg/s (200.0 before).
+- The GPU tests' rover passes STAND, DRIVE and TURN in PhysX on the one-plane floor. On it, the
+  rover with cylinder wheels turned 3.8 deg in DRIVE, more than DRIVE's 3 deg; with ball wheels it
+  passed DRIVE, but its centre moved 53 mm in TURN, which wants less than 50 mm. The rover has no
+  caster, and its centre of mass came from its box, 0.05 m above the axle: the base balanced on
+  the axle and fell at the smallest push. In Newton, with the centre of mass 2 mm in front of the
+  axle, the base fell onto its end in STAND (tilt 29.9 deg), and its centre moved 62 mm in TURN.
+  The rover's centre of mass is now 0.05 m below the axle, and the base hangs from it: in Newton
+  the rover passes all three, and its centre moves 0 mm in TURN. Its wheels stay balls, as Jetbot's
+  are: a ball touches the floor at one point under its centre. The 3D-view test reads cylinders
+  from the car. docs/spec.md, section 5, says how PhysX's own cylinder touches the plane, and why
+  the engine keeps it.
 
 ## [0.11.0] - 2026-12-03
 
