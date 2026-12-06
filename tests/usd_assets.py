@@ -268,7 +268,7 @@ def rover(path: Path) -> Path:
     then moved 53 mm in TURN, which wants less than 50 mm.
 
     The wheels are balls, as Jetbot's are: a ball touches the floor at one point, under its centre.
-    PhysX's own cylinder carries a wheel's weight on one edge of its rim (docs/spec.md, section 5).
+    PhysX's own cylinder can put nearly all of a wheel's weight on one rim (docs/spec.md, section 5).
     """
     stage = new_stage(path, "rover")
     UsdPhysics.ArticulationRootAPI.Apply(stage.GetDefaultPrim())

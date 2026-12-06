@@ -332,15 +332,24 @@ place, and on the mesh PhysX gives a cylinder collider (`UsdGeom.Cylinder`, as t
 TurtleBot3, Create 3, Jackal and Limo are) far too much friction: TurtleBot3, sliding sideways on a
 floor of friction 0.2, met 0.55, and on the plane alone 0.20. So the mesh has no collider.
 
-On the plane, PhysX's own cylinder carries a wheel's weight on one edge of its rim, not across its
-width: Limo's wheels and a level test wheel each pressed on the floor at the inner edge of the rim.
-While the wheels slip, at the start of DRIVE, the two sides can then push unequally, and a robot
-with cylinder wheels can turn for that reason: Isaac Sim's TurtleBot3, whose wheel axes are
-0.046 deg off level, fails DRIVE in PhysX with 6.2 deg. A ball, as Jetbot's wheels are, touches the
-floor at one point under its centre. The engine keeps PhysX's own cylinder, as Isaac Sim does by
-default. With each cylinder made a convex hull (`/physics/collisionApproximateCylinders`), the
-error changed but stayed: on a floor of friction 0.05, TurtleBot3 turned 57.5 deg while its wheels
-slipped, not 39.5 deg, and Create 3 1.5 deg, not 8.3 deg.
+On the plane, PhysX's own cylinder touches the floor at both rims, but can put nearly all of a
+wheel's weight on one of them. When nothing presses on one rim, the direction of the cylinder's
+axis decides which. A rigid axle with two level cylinders, as Create 3's wheels are, both with
+their axis +Y, carried 91 % and 99 % of each wheel's load at the rim its axis points to: 47 % of
+the weight on one wheel, 53 % on the other. With one cylinder turned by 180 deg, the same shape at
+the same place, the split was 50 % and 50 %. While the wheels slip, at the start of DRIVE, the two
+sides then push unequally, and the robot turns: on a floor of friction 0.05, Create 3 turned
+8.4 deg as in its file, and 0.7 deg the other way with one wheel cylinder turned. A tilt of the axis
+decides as well: Isaac Sim's TurtleBot3, whose wheel axes are 0.046 deg off level, turned 39.5 deg
+on that floor, and 33.6 deg the other way with its axes level. It fails DRIVE in PhysX with
+6.2 deg. In TURN, something else decides: Limo and a test rover, turning in place, carried each
+wheel's load at its inner rim whichever way the cylinders pointed.
+
+A ball, as Jetbot's wheels are, touches the floor at one point under its centre. The engine keeps
+PhysX's own cylinder, as Isaac Sim does by default. With each cylinder made a convex hull
+(`/physics/collisionApproximateCylinders`), the error changed but stayed: on a floor of friction
+0.05, TurtleBot3 turned 57.5 deg while its wheels slipped, not 39.5 deg, and Create 3 1.5 deg, not
+8.3 deg.
 
 | Engine | Status | Physics step | Not run yet |
 |---|---|---|---|
