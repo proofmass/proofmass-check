@@ -21,6 +21,7 @@ def results(
     wheels_without_mobile=None,
     gripper_without_site=None,
     wheels_without_force_limit=None,
+    bodies_of_one_density=None,
 ) -> dict:
     """A results file. verdicts: {check ID: verdict}. measurements: {check ID: [measurement, ...]}.
 
@@ -57,6 +58,8 @@ def results(
         data["wheels_without_mobile"] = list(wheels_without_mobile)
     if wheels_without_force_limit is not None:
         data["wheels_without_force_limit"] = list(wheels_without_force_limit)
+    if bodies_of_one_density is not None:
+        data["bodies_of_one_density"] = list(bodies_of_one_density)
     return data
 
 

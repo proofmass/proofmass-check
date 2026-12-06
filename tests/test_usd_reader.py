@@ -8,7 +8,14 @@ import pytest
 import usd_assets
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
 
-from proofmass_check.usd_reader import CUBE_CORNERS, AssetError, choose_variants, read_asset
+from proofmass_check.usd_reader import (
+    CUBE_CORNERS,
+    CUBE_TRIANGLES,
+    AssetError,
+    _closed_volume,
+    choose_variants,
+    read_asset,
+)
 
 
 def test_the_arm_in_si_units(arm):
@@ -400,3 +407,46 @@ def test_the_root_body_with_joints_written_from_the_outer_links_in(rover, arm, l
     assert arm.root_body == reversed_joints(arm).root_body == "/unit_arm/base"
     # a single chain written the other way has one body that nothing carries, and it is the root
     assert reversed_joints(loose_arm).root_body == "/unit_arm/arm"
+
+
+def test_the_volume_of_a_body_is_that_of_its_colliders_as_written(tmp_path):
+    """Cubes, spheres and cylinders with their scale, and a closed mesh as it is written, not as the engine
+    approximates it. A body with a mesh that is not closed, or with no collider, has no volume."""
+    stage = usd_assets.new_stage(tmp_path / "volume.usda", "root")
+    usd_assets.body(stage, "/root/part", (0, 0, 1), 1.0)
+    usd_assets.box_collider(stage, "/root/part/box", (0, 0, 0), (0.3, 0.02, 0.2))  # 0.6 x 0.04 x 0.4 m
+    ball = UsdGeom.Sphere.Define(stage, "/root/part/ball")
+    ball.GetRadiusAttr().Set(0.1)
+    ball.AddScaleOp().Set(Gf.Vec3f(1.0, 2.0, 1.0))  # an ellipsoid as written; the engine builds a ball of 0.2 m
+    wheel = UsdGeom.Cylinder.Define(stage, "/root/part/wheel")
+    wheel.GetRadiusAttr().Set(0.05)
+    wheel.GetHeightAttr().Set(0.02)
+    for prim in (ball, wheel):
+        UsdPhysics.CollisionAPI.Apply(prim.GetPrim())
+    _mesh_collider(stage, "/root/part/mesh", 0.1 * CUBE_CORNERS + [0, 0, 0.5], CUBE_TRIANGLES, "convexHull")
+    usd_assets.body(stage, "/root/shell", (1, 0, 1), 1.0)
+    _mesh_collider(stage, "/root/shell/mesh", 0.1 * CUBE_CORNERS, CUBE_TRIANGLES[2:])  # one face left open
+    usd_assets.body(stage, "/root/bare", (2, 0, 1), 1.0)
+    stage.Save()
+    bodies = read_asset(tmp_path / "volume.usda").bodies
+    expected = 0.6 * 0.04 * 0.4 + 4 / 3 * math.pi * 0.1**3 * 2 + math.pi * 0.05**2 * 0.02 + 0.2**3
+    assert bodies["/root/part"].volume == pytest.approx(expected)
+    assert bodies["/root/shell"].volume is None and bodies["/root/bare"].volume is None
+
+
+def test_a_mesh_is_closed_when_its_holes_have_no_area():
+    """A seam where one edge meets two shorter ones (a T-junction) leaves a hole of no area, as CAD tools do. A
+    missing triangle, or one that turns the other way from its neighbours, leaves a hole with area."""
+    cube = 0.5 * CUBE_CORNERS  # 1 m on each side
+    assert _closed_volume(cube, CUBE_TRIANGLES) == pytest.approx(1.0)
+    soup = cube[CUBE_TRIANGLES.ravel()]  # each triangle with its own corners, as an STL writes them
+    assert _closed_volume(soup, np.arange(len(soup)).reshape(-1, 3)) == pytest.approx(1.0)
+    a, b, c = CUBE_TRIANGLES[0]
+    seam = np.vstack([cube, (cube[a] + cube[b]) / 2])  # a point on the edge a-b, on this triangle's side only
+    split = np.vstack([[[a, 8, c], [8, b, c]], CUBE_TRIANGLES[1:]])
+    assert _closed_volume(seam, split) == pytest.approx(1.0)
+    assert _closed_volume(cube, CUBE_TRIANGLES[1:]) is None
+    flipped = CUBE_TRIANGLES.copy()
+    flipped[0] = flipped[0, ::-1]
+    assert _closed_volume(cube, flipped) is None
+    assert _closed_volume(cube, CUBE_TRIANGLES[:0]) is None

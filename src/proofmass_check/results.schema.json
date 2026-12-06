@@ -63,6 +63,11 @@
       "description": "Driven wheels whose drive has no force limit (maxForce): the wheeled checks did not test whether the motors can move the robot (docs/spec.md, section 3). Older results do not have it.",
       "items": {"type": "string"}
     },
+    "bodies_of_one_density": {
+      "type": "array",
+      "description": "Bodies whose masses share one density, as when a CAD tool gives every part its default material. No check tests a body's mass (docs/spec.md, section 3). Older results do not have it.",
+      "items": {"type": "string"}
+    },
     "checks": {
       "type": "array",
       "items": {

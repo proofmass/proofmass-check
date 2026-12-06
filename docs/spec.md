@@ -1,6 +1,9 @@
 # proofmass-check specification
 
-Version 0.10 (draft). Version 0.10 reads a joint's speed limit for its axis from
+Version 0.11 (draft). Version 0.11 reads the volume of a body's colliders (section 2) and gives a
+note when most of the mass is in parts of one density, as when a CAD tool gives every part its
+default material (section 3).
+Version 0.10 reads a joint's speed limit for its axis from
 `PhysxJointAxisAPI` first, as the PhysX schema says, and from `newton:velocityLimit` last, as
 Isaac Sim 6.1's URDF importer writes it (section 2).
 Version 0.9 makes the grip box's contacts in Newton hard, as in PhysX (section 5).
@@ -72,6 +75,15 @@ The reader never repairs the asset. It reads the USD as an engine would:
   are the engine's.
 - A mass of 0, or no PhysicsMassAPI, means the engine computes the mass. LOAD then reads it from
   the engine.
+- A body's volume is the sum of its colliders' volumes as the USD writes them, with their scale and
+  before any approximation: a cube, a sphere, a cylinder, or a closed mesh. The points of a mesh
+  that sit at the same place are joined first, as an STL writes each triangle with its own corners.
+  In a closed mesh whose triangles turn one way, each edge is walked once in each direction; the
+  edges that are not are the rims of its holes. A CAD tool can leave a seam where one edge meets two
+  shorter ones along the same line (a T-junction), a hole of no area. So a mesh counts as closed when
+  the areas of its holes add up to at most `HOLE_AREA_MAX` = 0.001 of its own area. A body with a
+  mesh that has larger holes, or with no collider, has no volume. Only the note on masses of one
+  density reads it (section 3).
 - A joint that targets a prim inside a body means that body.
 - A generic (D6) joint becomes one joint per free axis, as in PhysX. An axis whose low limit is
   above its high limit is locked. A D6 joint between a body and the world with all six axes free,
@@ -125,6 +137,21 @@ on it. A wheeled robot whose driven wheels have no force limit (a drive `maxForc
 or the largest float, 3.4e38, as Isaac Sim writes it) gets a note, and `wheels_without_force_limit` lists them: their motors give any torque, so no check
 tests whether they can move the robot. When LOAD
 finds that the engine did not build every joint, every other check reports `N/A`.
+
+**Masses of one density.** No check tests whether a body's mass is right. A CAD tool gives a part
+that has no material its default one, so a model exported from it can give every part the
+density of one material. LeKiwi's URDF (a small mobile robot with an arm) gives 40 of its 45 links
+the density of steel, 7850 kg/m³, the default material of Autodesk Fusion, and the robot weighs
+17.3 kg; it passes every check that runs on it. A body's density is its mass in the USD over its
+volume (section 2); a body without both is not measured. Bodies whose masses and volumes both
+differ by at most `ONE_DENSITY_TOL` = 0.01 are copies of one part: four copies of a wheel share a
+density whatever they are made of. When at least `ONE_DENSITY_MIN_PARTS` = 3 parts, whose
+densities differ by at most `ONE_DENSITY_TOL`, hold at least `ONE_DENSITY_SHARE` = 0.8 of the mass
+the USD gives, the asset gets a note with their density, and `bodies_of_one_density` lists them (of
+such groups, the heaviest). It is a note, not a check: a robot can be made of one material. In 6
+arms and grippers and 6 wheeled robots of Isaac Sim, 10 appliances of Lightwheel, and PreciseFlex,
+no group holds that share; Jackal's four wheels, the only bodies it gives a mass, are copies of one
+part.
 
 **A base that is not fixed.** An asset with a position drive that is not fixed to the world and is
 not a wheeled robot is held: every check runs with its root body fixed where the file puts it, as a
@@ -427,7 +454,8 @@ the engine cannot run yet (section 5). Results of tool 0.3.0 and older do not ha
 (section 3). Results of tool 0.3.2 and older do not have it. `gripper_without_site` lists the joints that
 look like a gripper's fingers on an asset with no gripper site (section 3). Results of tool 0.3.3 and
 older do not have it. `wheels_without_force_limit` lists the driven wheels with no force limit (section 3).
-Results of tool 0.6.0 and older do not have it.
+Results of tool 0.6.0 and older do not have it. `bodies_of_one_density` lists the bodies whose masses share
+one density (section 3). Results of tool 0.11.0 and older do not have it.
 
 **Measurements.** Each check that ran also lists the numbers it compared with its rule, so that a
 program can read them without the detail text. A measurement has a subject (a joint, a gripper

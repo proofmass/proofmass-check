@@ -8,13 +8,23 @@ and the spec version.
 
 ## [Unreleased]
 
-The checks follow docs/spec.md, version 0.10. No rule or number changed. Newton now runs the
+The checks follow docs/spec.md, version 0.11. Spec 0.11 adds a note on masses of one density and
+its numbers; no check's rule or number changed. Newton now runs the
 wheeled checks, which it reported as N/A before. PhysX's floor is now one plane, so PhysX results
 of the checks on the floor can differ: Isaac Sim's TurtleBot3 now fails DRIVE in PhysX, and Limo
 fails TURN (Fixed).
 
 ### Added
 
+- "mass not checked" (spec 0.11): a note, `bodies_of_one_density` in `results.json` (a new optional
+  field) and a mark next to the verdict in the GUI and the HTML report, when at least 3 different
+  parts of one density hold at least 80 % of the mass the USD gives, as when a CAD tool gives every
+  part its default material. No check tests a body's mass. LeKiwi's URDF, in USD from Isaac Sim
+  6.1's URDF converter (urdf-usd-converter 0.3.2), gives 40 of its 45 bodies, 98 % of its 17.3 kg,
+  7853 kg/m³: steel, Autodesk Fusion's default material. It passed every check that ran, and now
+  carries the mark. No asset of Isaac Sim or Lightwheel among the test assets, nor PreciseFlex,
+  carries it. A body's density is its mass over the volume of its colliders as the USD writes
+  them (docs/spec.md, sections 2 and 3). The note changes no verdict.
 - Newton runs STAND, DRIVE, TURN and STEER. A wheeled robot's joint checks hold its base, so
   Newton's importer fixes it to the world; the wheeled checks need it free on the floor, so the
   engine builds a second model of it for them. The wheels get velocity targets and the steering

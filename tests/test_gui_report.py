@@ -96,6 +96,14 @@ def test_html_marks_wheel_torque_that_was_not_checked():
     assert "1 of these robots have driven wheels with no force limit" in page
 
 
+def test_html_marks_masses_of_one_density():
+    robot = results("robot", verdicts={"LOAD": "PASS", "INERTIA": "PASS"}, bodies_of_one_density=["base", "arm", "jaw"])
+    page = report.to_html([_run("robot.json", robot), _run("arm.json", results())], made="today")
+    assert '<span class=badge title="3 bodies hold most of the mass and have one density' in page
+    assert page.count(">mass not checked</span>") == 2  # the matrix and the robot's section
+    assert "In 1 of these assets most of the mass is in bodies of one density" in page
+
+
 def test_html_shows_every_verdict_reason_and_note():
     data = results(
         engine="newton",

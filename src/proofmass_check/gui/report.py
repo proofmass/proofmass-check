@@ -126,6 +126,13 @@ def to_html(runs: list[Run], title: str = "proofmass-check results", full_paths:
             "motors give any torque, so the wheeled checks did not test whether the motors can move the robot. They "
             "carry the mark &quot;torque not checked&quot;.</p>"
         )
+    uniform = sum(bool(d.get("bodies_of_one_density")) for d in runs_details)
+    if uniform:
+        parts.append(
+            f"<p class=callout>In {uniform} of these assets most of the mass is in bodies of one density, as when a "
+            "CAD tool gives every part its default material. No check tests a body's mass, so their masses may be "
+            "wrong. They carry the mark &quot;mass not checked&quot;.</p>"
+        )
     undescribed = sum(bool(d.get("wheels_without_mobile")) for d in runs_details)
     if undescribed:
         parts.append(
@@ -188,6 +195,13 @@ def _result(d: dict) -> str:
             "checks did not test whether the motors can move the robot."
         )
         marks.append(f'<span class=badge title="{escape(why)}">torque not checked</span>')
+    uniform = d.get("bodies_of_one_density", [])
+    if uniform:
+        why = (
+            f"{len(uniform)} bodies hold most of the mass and have one density, as when a CAD tool gives every part "
+            "its default material. No check tests a body's mass."
+        )
+        marks.append(f'<span class=badge title="{escape(why)}">mass not checked</span>')
     return " ".join([main, *marks])
 
 

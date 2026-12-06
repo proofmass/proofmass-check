@@ -172,6 +172,7 @@ def summary(run: Run) -> dict:
         "gripper_without_site": list(data.get("gripper_without_site", [])),  # tool 0.3.3 and older do not
         "wheels_without_mobile": list(data.get("wheels_without_mobile", [])),  # tool 0.3.2 and older do not
         "wheels_without_force_limit": list(data.get("wheels_without_force_limit", [])),  # tool 0.6.0 and older do not
+        "bodies_of_one_density": list(data.get("bodies_of_one_density", [])),  # tool 0.11.0 and older do not
         "measured": bool(found),
         "worst_margin": max(margins) if margins else None,
     }

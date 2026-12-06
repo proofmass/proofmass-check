@@ -39,6 +39,7 @@ class Run:
     gripper_without_site: tuple[str, ...] = ()  # joints that look like fingers, with no gripper site
     wheels_without_mobile: tuple[str, ...] = ()  # joints that look like wheels, with no mobile description
     wheels_without_force_limit: tuple[str, ...] = ()  # driven wheels whose drive has no maxForce
+    bodies_of_one_density: tuple[str, ...] = ()  # bodies whose masses share one density, as from a CAD default
 
     @property
     def passed(self) -> bool:
@@ -105,6 +106,7 @@ def run_checks(
         gripper_without_site=plan.gripper_without_site,
         wheels_without_mobile=plan.wheels_without_mobile,
         wheels_without_force_limit=plan.wheels_without_force_limit,
+        bodies_of_one_density=plan.bodies_of_one_density,
     )
 
 

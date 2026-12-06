@@ -67,6 +67,9 @@ class Body:
     cylinders: tuple[Cylinder, ...] = ()
     spheres: tuple[Sphere, ...] = ()
     inertia: np.ndarray | None = None  # principal moments, kg m^2, or None when the USD leaves them to the engine
+    # m^3: the solid volume of its colliders as the USD writes them, before any approximation, or None when one of
+    # them has none (a mesh that is not closed) or the body has no collider
+    volume: float | None = None
 
     @property
     def colliders(self) -> int:

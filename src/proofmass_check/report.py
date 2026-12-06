@@ -56,6 +56,7 @@ def to_dict(run: Run) -> dict:
     data["gripper_without_site"] = list(run.gripper_without_site)
     data["wheels_without_mobile"] = list(run.wheels_without_mobile)
     data["wheels_without_force_limit"] = list(run.wheels_without_force_limit)
+    data["bodies_of_one_density"] = list(run.bodies_of_one_density)
     data["checks"] = [_check(r) for r in run.results]
     data["passed"] = run.passed
     data["seconds"] = run.seconds
