@@ -505,8 +505,9 @@ the matrix of a folder.
   `engine_cannot_run` carries "N not run" next to its verdict, and a banner above the matrix says
   that a pass does not cover those checks (spec.md, section 5). A run with `wheels_without_mobile`
   carries "wheels not checked", with the joints in its tooltip, and a banner says why. A run with
-  `gripper_without_site` carries "grip not checked" in the same way, and a run with
-  `wheels_without_force_limit` carries "torque not checked".
+  `gripper_without_site` carries "grip not checked" in the same way, a run with
+  `wheels_without_force_limit` carries "torque not checked", and a run with `bodies_of_one_density`
+  carries "mass not checked".
 - **Filters:** only failed runs, one check, text in the asset name.
 - **A cell:** shows the check's detail line on hover. A click on a row opens the asset view.
 - **Live (phase 2):** above the matrix, a table of the batch's assets and runs. A running asset
@@ -616,8 +617,8 @@ Two or more runs side by side: verdicts, and with measurements, the values and t
   `results.json`, and adds no verdict of its own. A run with `engine_cannot_run` carries
   "N not run" and the checks' names next to its result, in the matrix and in its section, and a run
   with `wheels_without_mobile` carries "wheels not checked". In the same way, a run with
-  `gripper_without_site` carries "grip not checked", and a run with `wheels_without_force_limit`
-  carries "torque not checked".
+  `gripper_without_site` carries "grip not checked", a run with `wheels_without_force_limit`
+  carries "torque not checked", and a run with `bodies_of_one_density` carries "mass not checked".
 - **Paths:** `results.json` holds the full path of the asset, which can hold a user name. The report
   shows the file name only, unless the user asks for full paths.
 - **Replay:** the report says that a run has a replay, and leaves the motion out. A replay can be

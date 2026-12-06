@@ -24,9 +24,11 @@ from pathlib import Path
 
 import numpy as np
 from pxr import Gf, Usd, UsdGeom, UsdPhysics
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import ConvexHull, QhullError
 
-from proofmass_check import usd_names
+from proofmass_check import rules, usd_names
 from proofmass_check.geometry import quat_to_matrix
 from proofmass_check.model import (
     Asset,
@@ -204,7 +206,7 @@ def _read_body(prim: Usd.Prim, cache: UsdGeom.XformCache) -> Body:
         diagonal = api.GetDiagonalInertiaAttr().Get()
         if diagonal is not None and any(v > 0 for v in diagonal):  # (0, 0, 0) means "let the engine compute it"
             inertia = np.array(diagonal, float)
-    hulls, cylinders, spheres = _read_colliders(prim, cache, to_body)
+    hulls, cylinders, spheres, volume = _read_colliders(prim, cache, to_body)
     return Body(
         path=str(prim.GetPath()),
         name=prim.GetName(),
@@ -216,12 +218,14 @@ def _read_body(prim: Usd.Prim, cache: UsdGeom.XformCache) -> Body:
         cylinders=tuple(cylinders),
         spheres=tuple(spheres),
         inertia=inertia,
+        volume=volume,
     )
 
 
 def _read_colliders(body: Usd.Prim, cache: UsdGeom.XformCache, to_body: Gf.Matrix4d):
-    """The colliders under a body prim, in the body's frame. They stop at a body nested in it."""
-    hulls, cylinders, spheres = [], [], []
+    """The colliders under a body prim, in the body's frame, and their solid volume as the USD writes them (None when
+    one has none). They stop at a body nested in it."""
+    hulls, cylinders, spheres, volumes = [], [], [], []
     below = iter(Usd.PrimRange(body, Usd.TraverseInstanceProxies()))
     for prim in below:
         if prim != body and prim.HasAPI(UsdPhysics.RigidBodyAPI):
@@ -230,6 +234,7 @@ def _read_colliders(body: Usd.Prim, cache: UsdGeom.XformCache, to_body: Gf.Matri
         if not prim.HasAPI(UsdPhysics.CollisionAPI):
             continue
         rel = cache.GetLocalToWorldTransform(prim) * to_body
+        stretch = abs(rel.GetDeterminant3())  # a shape's volume grows with the product of its scales
         if prim.IsA(UsdGeom.Cylinder):
             cyl = UsdGeom.Cylinder(prim)
             axis = np.array(rel.TransformDir(Gf.Vec3d(*AXES[cyl.GetAxisAttr().Get()])))
@@ -242,18 +247,64 @@ def _read_colliders(body: Usd.Prim, cache: UsdGeom.XformCache, to_body: Gf.Matri
                     height=cyl.GetHeightAttr().Get(),
                 )
             )
+            volumes.append(math.pi * cyl.GetRadiusAttr().Get() ** 2 * cyl.GetHeightAttr().Get() * stretch)
         elif prim.IsA(UsdGeom.Sphere):
             # A sphere scaled more along one axis is an ellipsoid: the largest scale gives a sphere that holds it.
             scale = max(np.linalg.norm(rel.TransformDir(Gf.Vec3d(*axis))) for axis in np.eye(3))
             radius = UsdGeom.Sphere(prim).GetRadiusAttr().Get() * scale
             spheres.append(Sphere(prim.GetName(), _points(rel, [(0.0, 0.0, 0.0)])[0], float(radius)))
+            volumes.append(4 / 3 * math.pi * UsdGeom.Sphere(prim).GetRadiusAttr().Get() ** 3 * stretch)
         elif prim.IsA(UsdGeom.Cube):
             half = UsdGeom.Cube(prim).GetSizeAttr().Get() / 2
             hulls.append(Hull(prim.GetName(), _points(rel, half * CUBE_CORNERS), CUBE_TRIANGLES))
+            volumes.append((2 * half) ** 3 * stretch)
         elif prim.IsA(UsdGeom.Mesh):
             shape = _mesh_collider(prim, rel)
             (spheres if isinstance(shape, Sphere) else hulls).append(shape)
-    return hulls, cylinders, spheres
+            mesh = UsdGeom.Mesh(prim)  # the mesh as written, not its approximation: the volume a CAD tool weighs
+            volumes.append(_closed_volume(_points(rel, mesh.GetPointsAttr().Get()), _triangles(mesh)))
+    volume = sum(volumes) if volumes and None not in volumes else None
+    return hulls, cylinders, spheres, volume
+
+
+def _closed_volume(points: np.ndarray, triangles: np.ndarray) -> float | None:
+    """The volume a mesh encloses, or None when it has holes or encloses nothing.
+
+    The points that sit at the same place are joined first: a file can write each triangle with its own corners,
+    as an STL does. Where the mesh is closed and its triangles turn one way, each edge is walked once in each
+    direction. The edges walked more often one way than the other are the rims of its holes. Each hole is a
+    connected set of them, and its area vector is half the sum of p x q over its edges p -> q. A CAD tool can
+    leave a seam where one edge meets two shorter ones along the same line (a T-junction): a hole of no area.
+    The mesh counts as closed when its holes' areas add up to at most HOLE_AREA_MAX of its own area. A triangle
+    that turns the other way from its neighbours counts as a hole of twice its area. The volume is the sum of
+    the signed volumes of the tetrahedra from the origin to each triangle.
+    """
+    if len(triangles) == 0:
+        return None
+    _, same = np.unique(np.round(points, 9), axis=0, return_inverse=True)
+    same = same.ravel()
+    place = np.zeros((same.max() + 1, 3))
+    place[same] = points
+    corners = same[triangles]
+    flat = (corners[:, 0] == corners[:, 1]) | (corners[:, 1] == corners[:, 2]) | (corners[:, 0] == corners[:, 2])
+    corners = corners[~flat]  # a triangle with two corners at one place has no area and no edge
+    if len(corners) == 0:
+        return None
+    tail, head = corners.ravel(), np.roll(corners, -1, axis=1).ravel()
+    edges, which = np.unique(np.sort(np.stack([tail, head], axis=1), axis=1), axis=0, return_inverse=True)
+    walks = np.bincount(which.ravel(), weights=np.where(tail < head, 1, -1), minlength=len(edges))
+    a, b, c = (place[corners[:, i]] for i in range(3))
+    area = float(np.linalg.norm(np.cross(b - a, c - a), axis=1).sum()) / 2
+    rims, walks = edges[walks != 0], walks[walks != 0]
+    if len(rims):
+        graph = coo_matrix((np.ones(len(rims)), (rims[:, 0], rims[:, 1])), shape=(len(place), len(place)))
+        _, hole = connected_components(graph, directed=False)
+        vectors = np.zeros((len(place), 3))
+        np.add.at(vectors, hole[rims[:, 0]], walks[:, None] * np.cross(place[rims[:, 0]], place[rims[:, 1]]) / 2)
+        if np.linalg.norm(vectors, axis=1).sum() > rules.HOLE_AREA_MAX * area:
+            return None
+    volume = abs(float(np.einsum("ij,ij->i", a, np.cross(b, c)).sum())) / 6
+    return volume if volume > 0 else None
 
 
 def _mesh_collider(prim: Usd.Prim, rel: Gf.Matrix4d) -> Hull | Sphere:

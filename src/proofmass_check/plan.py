@@ -9,11 +9,12 @@ depends on what the engine measures, so every engine gets the same plan for the 
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 
+from proofmass_check import rules
 from proofmass_check.checks import TITLES
 from proofmass_check.checks.grip import choose_site
 from proofmass_check.checks.inertia import judged_bodies
 from proofmass_check.checks.passive import passive_joints
-from proofmass_check.model import Asset, GripperSite, Joint
+from proofmass_check.model import Asset, Body, GripperSite, Joint
 from proofmass_check.rules import Settings
 from proofmass_check.wheels import is_wheel_joint
 
@@ -31,6 +32,7 @@ class Plan:
     gripper_without_site: tuple[str, ...] = ()  # joints that look like fingers, on an asset with no gripper site
     wheels_without_mobile: tuple[str, ...] = ()  # joints that look like wheels, on an asset with no mobile description
     wheels_without_force_limit: tuple[str, ...] = ()  # driven wheels whose drive has no maxForce
+    bodies_of_one_density: tuple[str, ...] = ()  # bodies whose masses share one density, as from a CAD default
 
     def runs(self, check_id: str) -> bool:
         return check_id not in self.skip
@@ -95,6 +97,8 @@ def make_plan(
             f"{', '.join(unlimited)} have no force limit (maxForce), so their motors give any torque: STAND, DRIVE, "
             "TURN and STEER do not test whether the motors can move the robot (docs/spec.md, section 3)"
         )
+    uniform, density, share = _one_density(asset)
+    notes += _one_density_note(uniform, density, share)
     return Plan(
         skip,
         driven,
@@ -107,10 +111,70 @@ def make_plan(
         tuple(fingers),
         tuple(wheels),
         tuple(unlimited),
+        tuple(uniform),
     )
 
 
 NO_FORCE_LIMIT = 1e30  # a maxForce this large is no limit: files write inf or the largest float32, 3.4e38
+
+# Densities, kg/m3, that a tool gives a part without a material. They only name the material in the note.
+DEFAULT_DENSITIES = {
+    7850.0: "steel, the default material of Autodesk Fusion",
+    1000.0: "water, the default density of a geom in MuJoCo and of a shape in Newton",
+}
+
+
+def _one_density(asset: Asset) -> tuple[list[str], float, float]:
+    """The bodies whose masses share one density, their density (kg/m3), and their share of the mass the USD gives.
+
+    A body's density is its mass over the volume of its colliders as the USD writes them; a body without both
+    is not measured. Bodies whose masses and volumes both differ by at most ONE_DENSITY_TOL are copies of one
+    part: four copies of a wheel share a density whatever it is made of. Of the groups of at least
+    ONE_DENSITY_MIN_PARTS parts whose densities differ by at most ONE_DENSITY_TOL, the heaviest counts. Nothing
+    when it holds less than ONE_DENSITY_SHARE of the mass. It decides nothing but a note.
+    """
+    given = [b for b in asset.bodies.values() if b.mass]
+    parts: list[list[Body]] = []
+    for body in sorted((b for b in given if b.volume), key=lambda b: b.mass):
+        part = next((p for p in parts if _close(body.mass, p[0].mass) and _close(body.volume, p[0].volume)), None)
+        if part:
+            part.append(body)
+        else:
+            parts.append([body])
+    parts.sort(key=lambda p: p[0].mass / p[0].volume)
+    density = [p[0].mass / p[0].volume for p in parts]
+    weight = [sum(b.mass for b in p) for p in parts]
+    best, best_mass, start, mass = [], 0.0, 0, 0.0
+    for end in range(len(parts)):
+        mass += weight[end]
+        while density[end] > (1 + rules.ONE_DENSITY_TOL) * density[start]:
+            mass -= weight[start]
+            start += 1
+        if end + 1 - start >= rules.ONE_DENSITY_MIN_PARTS and mass > best_mass:
+            best, best_mass = [b for p in parts[start : end + 1] for b in p], mass
+    total = sum(b.mass for b in given)
+    if not best or best_mass < rules.ONE_DENSITY_SHARE * total:
+        return [], 0.0, 0.0
+    group = set(map(id, best))
+    names = [b.name for b in asset.bodies.values() if id(b) in group]  # in the file's order
+    return names, best_mass / sum(b.volume for b in best), best_mass / total
+
+
+def _close(a: float, b: float) -> bool:
+    return abs(a / b - 1) <= rules.ONE_DENSITY_TOL
+
+
+def _one_density_note(bodies: list[str], density: float, share: float) -> list[str]:
+    """The note on masses of one density, or none: a robot of one material passes every check, however wrong its
+    masses are."""
+    if not bodies:
+        return []
+    known = next((f" ({name})" for value, name in DEFAULT_DENSITIES.items() if _close(density, value)), "")
+    return [
+        f"{len(bodies)} bodies, {share:.0%} of the mass, have one density, {density:.0f} kg/m3{known}: their masses "
+        "likely come from one material given to every part, as a CAD tool gives a part without a material its "
+        "default, and no check tests a body's mass (docs/spec.md, section 3)"
+    ]
 
 
 def _friction_notes(asset: Asset, engine: str) -> list[str]:

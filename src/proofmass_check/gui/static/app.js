@@ -70,6 +70,7 @@ function result(run, big) {
   const wheels = run.wheels_without_mobile || [];
   const fingers = run.gripper_without_site || [];
   const unlimited = run.wheels_without_force_limit || [];
+  const uniform = run.bodies_of_one_density || [];
   const marks = [
     gaps.length ? h('span', {class: 'badge',
       title: `The ${run.engine} engine cannot run ${gaps.join(', ')} on this asset yet, so this result does not cover them.`},
@@ -86,6 +87,10 @@ function result(run, big) {
       title: `${unlimited.join(', ')} have no force limit (maxForce), so their motors give any torque: `
         + 'the wheeled checks did not test whether the motors can move the robot.'},
     'torque not checked') : null,
+    uniform.length ? h('span', {class: 'badge',
+      title: `${uniform.length} bodies hold most of the mass and have one density, as when a CAD tool gives every `
+        + "part its default material. No check tests a body's mass."},
+    'mass not checked') : null,
   ].filter(Boolean);
   if (!marks.length) return main;
   return h('span', {}, main, marks.map(m => [' ', m]));
@@ -384,6 +389,10 @@ function folderView(folderId, batch) {
       ? banner('Some robots have driven wheels with no force limit (maxForce): their motors give any torque, so the '
         + 'wheeled checks did not test whether the motors can move the robot. They carry the mark "torque not checked".')
       : null,
+    runs.some(r => (r.bodies_of_one_density || []).length)
+      ? banner('In some assets most of the mass is in bodies of one density, as when a CAD tool gives every part its '
+        + "default material. No check tests a body's mass, so their masses may be wrong. They carry the mark "
+        + '"mass not checked".') : null,
     runs.some(r => (r.wheels_without_mobile || []).length)
       ? banner('Some assets have joints that look like wheels but no SimReady_Metadata.mobile, so their wheeled checks '
         + 'did not run. They carry the mark "wheels not checked" (docs/wheeled-robots.md).') : null,

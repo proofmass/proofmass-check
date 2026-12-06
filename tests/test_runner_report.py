@@ -109,3 +109,4 @@ def test_wheels_without_a_force_limit_are_in_the_results(rover):
     data = report.to_dict(run_checks(IdealEngine(), rover, Settings()))
     jsonschema.validate(data, SCHEMA)
     assert data["wheels_without_force_limit"] == ["left_wheel_joint", "right_wheel_joint"]
+    assert data["bodies_of_one_density"] == []

@@ -123,3 +123,47 @@ def test_fingers_without_a_gripper_site_are_noted(gripper, arm):
     assert any("look like a gripper's fingers" in n and "GRIP and SHAKE do not run" in n for n in plan.notes)
     assert make_plan(gripper, "physx", ALL, Settings()).gripper_without_site == ()
     assert make_plan(arm, "physx", ALL, Settings()).gripper_without_site == ()
+
+
+def _with_parts(asset, *parts):
+    """The asset with these masses and volumes: (body name, kg, m3). A name the asset does not have adds a body."""
+    bodies = dict(asset.bodies)
+    paths = {b.name: path for path, b in bodies.items()}
+    template = next(iter(bodies.values()))
+    for name, mass, volume in parts:
+        path = paths.get(name, f"/{asset.name}/{name}")
+        bodies[path] = dataclasses.replace(bodies.get(path, template), path=path, name=name, mass=mass, volume=volume)
+    return dataclasses.replace(asset, bodies=bodies)
+
+
+def test_masses_of_one_density_are_noted(arm):
+    """LeKiwi's URDF gives most of its parts the density of steel, Autodesk Fusion's default material."""
+    steel = _with_parts(arm, ("base", 7.85, 1e-3), ("arm", 1.57, 2e-4), ("bracket", 0.3925, 5e-5), ("cover", 0.1, 1e-4))
+    plan = make_plan(steel, "fake", ALL, Settings())
+    assert plan.bodies_of_one_density == ("base", "arm", "bracket")
+    assert (
+        "3 bodies, 99% of the mass, have one density, 7850 kg/m3 (steel, the default material of Autodesk Fusion): "
+        "their masses likely come from one material given to every part, as a CAD tool gives a part without a "
+        "material its default, and no check tests a body's mass (docs/spec.md, section 3)"
+    ) in plan.notes
+    assert ran(plan) == ran(make_plan(arm, "fake", ALL, Settings()))  # a note, not a check
+    assert make_plan(arm, "fake", ALL, Settings()).bodies_of_one_density == ()
+
+
+def test_which_masses_count_as_one_density(arm):
+    def uniform(*parts):
+        return make_plan(_with_parts(arm, *parts), "fake", ALL, Settings()).bodies_of_one_density
+
+    # a body without a mass in the USD is not counted; densities within 1 % are one
+    assert uniform(("base", None, 1e-3), ("arm", 1.57 * 1.0099, 2e-4), ("bracket", 0.3925, 5e-5),
+                   ("plate", 0.785, 1e-4), ("cover", 0.1, 1e-4)) == ("arm", "bracket", "plate")  # fmt: skip
+    # copies of one part share a density whatever they are made of, as Jackal's four wheels, its only masses
+    wheels = [(f"wheel_{i}", 0.477, 1.2e-3) for i in range(4)]
+    assert uniform(("base", None, 1e-3), ("arm", None, 2e-4), *wheels) == ()
+    assert uniform(("base", 7.85, 1e-3), ("arm", 1.57, 2e-4), ("copy", 1.57, 2e-4)) == ()  # two parts
+    # less than 80 % of the mass
+    assert uniform(("base", 7.85, 1e-3), ("arm", 1.57, 2e-4), ("bracket", 0.3925, 5e-5), ("battery", 5.0, 2.5e-3)) == ()
+    # 2 % apart
+    assert uniform(("base", 7.85, 1e-3), ("arm", 1.57 * 1.02, 2e-4), ("bracket", 0.3925 * 1.04, 5e-5)) == ()
+    # a body without a volume is counted in the mass only
+    assert uniform(("base", 7.85, None), ("arm", 1.57, 2e-4), ("bracket", 0.3925, 5e-5), ("plate", 0.785, 1e-4)) == ()
