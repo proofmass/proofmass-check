@@ -9,7 +9,7 @@ import math
 from pathlib import Path
 
 import numpy as np
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, Vt
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade, Vt
 
 
 def new_stage(path: Path, name: str) -> Usd.Stage:
@@ -319,6 +319,11 @@ def omni(path: Path) -> Path:
     no drive: so the wheel also rolls along its axis. OMNI_ROLLERS gives their shape. A positive wheel speed rolls
     the robot along axis x Z.
 
+    The rollers are rubber, with friction 1.0, as an omni wheel's are. An omni robot drives slower than commanded in
+    both engines, the more so with less friction: with PhysX's default friction, 0.5, it drove at 85 % of its
+    command in DRIVE and 81 % in STRAFE in PhysX, at 92 % in Newton; with 1.0, at 91 % in PhysX, 95 % in Newton
+    (docs/spec.md, section 5).
+
     The robot is its own mirror image about X and about Y, so neither DRIVE nor STRAFE has a side to turn to. On three
     wheels at 90, 210 and 330 deg, as LeKiwi's, it turned about 1 deg/s in DRIVE in Newton, more than DRIVE's 3 deg in
     4 s, and STRAFE, along its mirror axis, went straight.
@@ -328,6 +333,10 @@ def omni(path: Path) -> Path:
     body(stage, "/omni/base", (0, 0, 0.05), 3.0)
     box_collider(stage, "/omni/base/collider", (0, 0, 0.04), (0.07, 0.07, 0.03))
     wheels = {}
+    rubber = UsdShade.Material.Define(stage, "/omni/rubber")
+    friction = UsdPhysics.MaterialAPI.Apply(rubber.GetPrim())
+    friction.CreateStaticFrictionAttr(OMNI_ROLLERS["friction"])
+    friction.CreateDynamicFrictionAttr(OMNI_ROLLERS["friction"])
     for n, deg in enumerate((45, 135, 225, 315)):
         c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
         turn = Gf.Quatf(math.cos(math.radians(deg) / 2), 0, 0, math.sin(math.radians(deg) / 2))  # about Z
@@ -342,7 +351,7 @@ def omni(path: Path) -> Path:
         hinge.GetAttribute("physics:localRot0").Set(turn)
         hinge.GetAttribute("physics:localRot1").Set(turn)
         drive(hinge, "angular", 0.0, 1.0)
-        _rollers(stage, wheel, centre, axis, roll)
+        _rollers(stage, wheel, centre, axis, roll, rubber)
         wheels[f"wheel_{n}_joint"] = {
             "side": "left" if s > 0 else "right",
             "driven": True,
@@ -373,14 +382,15 @@ def omni(path: Path) -> Path:
 # the floor at `radius` whatever its angle, and as half_arc is over 15 deg, a roller is always under it. The rollers
 # stay clear of each other: those of one row by 18 mm, the rows by 4 mm.
 OMNI_ROLLERS = {"radius": 0.05, "axle": 0.042, "per_row": 6, "half_arc": math.radians(16), "offset": 0.01,
-                "mass": 0.01}  # fmt: skip
+                "mass": 0.01, "sides": 16, "rings": 9, "friction": 1.0}  # fmt: skip
 
 
-def _rollers(stage, wheel: str, centre, axis, roll) -> None:
-    """The rollers of the wheel whose hub body is `wheel`, at `centre`, turning about `axis`; `roll` = axis x Z."""
+def _rollers(stage, wheel: str, centre, axis, roll, material) -> None:
+    """The rollers of the wheel whose hub body is `wheel`, at `centre`, turning about `axis`; `roll` = axis x Z. Each
+    roller's collider has `material` for physics."""
     r, axle, per_row = OMNI_ROLLERS["radius"], OMNI_ROLLERS["axle"], OMNI_ROLLERS["per_row"]
-    arc = np.linspace(-OMNI_ROLLERS["half_arc"], OMNI_ROLLERS["half_arc"], 9)
-    around = np.linspace(0.0, 2 * math.pi, 16, endpoint=False)
+    arc = np.linspace(-OMNI_ROLLERS["half_arc"], OMNI_ROLLERS["half_arc"], OMNI_ROLLERS["rings"])
+    around = np.linspace(0.0, 2 * math.pi, OMNI_ROLLERS["sides"], endpoint=False)
     up = Gf.Vec3d(0, 0, 1)
     for row, side in enumerate((-1, 1)):
         for k in range(per_row):
@@ -404,6 +414,8 @@ def _rollers(stage, wheel: str, centre, axis, roll) -> None:
             mesh.CreateFaceVertexIndicesAttr([i for f in faces for i in f])
             UsdPhysics.CollisionAPI.Apply(mesh.GetPrim())
             UsdPhysics.MeshCollisionAPI.Apply(mesh.GetPrim()).CreateApproximationAttr("convexHull")
+            binding = UsdShade.MaterialBindingAPI.Apply(mesh.GetPrim())
+            binding.Bind(material, UsdShade.Tokens.weakerThanDescendants, "physics")
             spin = Gf.Quatf(Gf.Rotation(Gf.Vec3d(1, 0, 0), along).GetQuat())
             free = joint(stage, UsdPhysics.RevoluteJoint, f"{name}_joint", wheel, name, middle - centre, "X")
             free.GetAttribute("physics:localRot0").Set(spin)

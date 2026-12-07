@@ -1,6 +1,8 @@
 # proofmass-check specification
 
-Version 0.13 (draft). Version 0.13 adds scenarios, which run only when asked (`run --scenarios`):
+Version 0.14 (draft). Version 0.14 gives a contact with the floor the same friction in every engine: the
+friction of the asset's collider, and PhysX's default for a collider with no material (section 1).
+Version 0.13 adds scenarios, which run only when asked (`run --scenarios`):
 SLOPE puts a wheeled robot on slopes and measures the steepest it holds braked and climbs (section 7).
 A wheeled robot can give the slope it is rated for, `max_slope` ([wheeled-robots.md](wheeled-robots.md)).
 Version 0.12 adds robots on omni wheels: STRAFE drives them sideways, and DRIVE
@@ -48,6 +50,16 @@ it. An asset fixed to the world gets no floor: none of its checks needs one, and
 file pose can reach through it, so that a floor would stop the arm, not its drives (a UR5e's wrist
 is 19 mm above it, 0.8 m out). An asset whose base the checks hold (section 3) gets none either.
 `--no-floor` removes the floor under any asset.
+
+**Friction.** A contact of the asset with the floor gets the friction of the asset's collider, at
+least `MIN_FRICTION` = 0.01, in every engine. A collider with no physics material gets
+`DEFAULT_FRICTION` = 0.5, PhysX's default; Newton's own is 1.0. The floor has `MIN_FRICTION`, and
+each engine gives a contact the larger friction of its two colliders: MuJoCo always does, and PhysX
+does with the floor material's combine mode "max", which wins over the mode of any other material.
+Newton has one friction, a material's dynamic friction; PhysX also uses the static one. Engines
+mix frictions in different ways, so this is the one rule that gives them all the same: before
+version 0.14, a contact in Newton got at least the 1.0 of Newton's floor, and in PhysX the mean of
+the collider's friction and the floor's 0.5.
 
 **Seed.** Every random choice uses `numpy.random.default_rng(SEED)`, with `SEED` = 0.
 
@@ -388,8 +400,8 @@ A floor or a physics scene beside the default prim, as Isaac Sim's Jetbot, Jacka
 Leatherback have, is not part of the asset: the engine adds its own floor (section 1) and uses
 `GRAVITY`.
 
-PhysX's floor is one plane, with a physics material of its own: friction 0.5, static and dynamic,
-and restitution 0. Isaac Sim 6.1's ground plane puts a second collider, a triangle mesh, at the same
+PhysX's floor is one plane, with a physics material of its own: friction `MIN_FRICTION`, static and
+dynamic, with the combine mode "max" (section 1), and restitution 0. Isaac Sim 6.1's ground plane puts a second collider, a triangle mesh, at the same
 place, and on the mesh PhysX gives a cylinder collider (`UsdGeom.Cylinder`, as the wheels of
 TurtleBot3, Create 3, Jackal and Limo are) far too much friction: TurtleBot3, sliding sideways on a
 floor of friction 0.2, met 0.55, and on the plane alone 0.20. So the mesh has no collider.
@@ -443,11 +455,19 @@ What a reader of Newton's results must know:
   slower than its target: TurtleBot3's wheels, which the floor's friction loads with at most
   0.16 N m each, under 0.004 rad/s of their 15 rad/s. A position drive keeps its damping.
 - **Two shapes in contact take the larger friction.** MuJoCo gives a contact the larger friction of
-  its two shapes; PhysX, unless a material says otherwise, their average. Newton's floor has
-  friction 1.0, PhysX's floor 0.5. A part that the asset makes slippery, such as a caster
-  ball, so drags more in Newton: Jetbot's two caster balls have friction 0, and Newton turns it
-  13.3 % slower than commanded in TURN (174 deg/s for 200), PhysX at 200 deg/s. With the floor's
-  friction at 0.01, Newton turns it at 199 deg/s.
+  its two shapes; PhysX, unless a material says otherwise, their average. So the floor has
+  `MIN_FRICTION` in both engines, and PhysX's floor material has the combine mode "max"
+  (section 1). Before version 0.14, Newton's floor had friction 1.0 and PhysX's 0.5, and a part
+  that the asset makes slippery, such as a caster ball, dragged more in Newton: Jetbot's two caster
+  balls have friction 0, and Newton turned it 13.3 % slower than commanded in TURN (174 deg/s for
+  200), PhysX at 200 deg/s. Newton now turns it at 199 deg/s.
+- **An omni robot drives slower in PhysX.** Both engines drive a robot on omni wheels slower than
+  commanded, the more so with less friction. The GPU tests' robot, on rollers of friction 0.5, drove
+  at 85 % of its command in DRIVE and 81 % in STRAFE in PhysX, and at 92 % in Newton; on rollers of
+  friction 1.0, at 91 % in PhysX and 95 % in Newton. In Newton, its rollers turn as fast as the
+  robot's motion needs. Neither PhysX's limit of 64 vertices on a convex hull nor heavier rollers
+  explains the difference, and its cause is not known. So an omni robot near DRIVE's or STRAFE's
+  speed limit can pass in Newton and fail in PhysX.
 - **PhysX joint friction is not read.** PhysX reads joint friction in two forms, and Newton reads
   neither:
   - `physxJoint:jointFriction`, a coefficient without a unit.
@@ -546,14 +566,11 @@ collider of its root body or the rim of a wheel (its centre less its radius) goe
 `FAULT_DEPTH` = 0.02 m below it; or the root body rises more than `FAULT_RISE` = 1.0 m. The detail
 text names each fault with its case and angle.
 
-**Friction.** Engines mix the frictions of two colliders in contact in different ways: PhysX by
-its combine mode (the mean by default), Newton by the larger of the two. So that a scenario means the
-same in each engine, each contact of the robot gets the friction of the robot's collider, at most
-`SLOPE_FRICTION` = 0.5 and at least `MIN_FRICTION` = 0.01: the floor gets `MIN_FRICTION`, and in
-PhysX it takes the larger of the two frictions. A collider with no material has its engine's
-default friction, 0.5 in PhysX and 1.0 in Newton, so 0.5 in both. The checks keep the friction of
-section 5. In PhysX, a collider inside an instance (an instance proxy) cannot get a material of its
-own: the scenario is N/A, and the detail says why.
+**Friction.** As in the checks, each contact of the robot gets the friction of the robot's
+collider, the same in every engine (section 1). A scenario also caps it at `SLOPE_FRICTION` = 0.5,
+so that its numbers do not depend on a wheel's material above that. In PhysX, a collider inside an
+instance (an instance proxy) cannot get a material of its own: the scenario is N/A, and the detail
+says why.
 
 ### SLOPE: the steepest slope the robot holds braked and climbs (wheeled robots)
 

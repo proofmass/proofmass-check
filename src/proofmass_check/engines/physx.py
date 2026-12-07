@@ -35,15 +35,15 @@ from proofmass_check.engines.capabilities import CAPABILITIES, supported
 from proofmass_check.geometry import matrix_to_quat, quat_to_matrix
 from proofmass_check.model import Asset, Joint
 from proofmass_check.replay import Recorder
-from proofmass_check.rules import GRAVITY, MIN_FRICTION
+from proofmass_check.rules import DEFAULT_FRICTION, GRAVITY, MIN_FRICTION
 
 STEP = 1 / 240  # s
 ROOT = "/World/asset"  # where the asset is referenced on the test stage
 FLOOR = "/World/ground"
-# The floor's physics material. Friction 0.5, static and dynamic: what the floor gave before it had a material of
-# its own (Isaac Sim's GroundPlane material and PhysX's default). Restitution 0: the floor adds no bounce that
-# the asset does not have. GroundPlane's own material bounced with 0.8, on its mesh collider only.
-FLOOR_FRICTION = 0.5
+# The floor's physics material: friction MIN_FRICTION, static and dynamic, with the combine mode "max", so that a
+# contact gets the friction of the asset's collider, as in Newton (docs/spec.md, section 1). Restitution 0: the
+# floor adds no bounce that the asset does not have. GroundPlane's own material bounced with 0.8, on its mesh
+# collider only.
 FLOOR_RESTITUTION = 0.0
 
 # A small Kit app: USD, PhysX, Isaac Sim's core API and robot schema, no renderer. It starts in
@@ -277,7 +277,7 @@ class _Scene:
         create_new_stage()
         self.world = World(stage_units_in_meters=1.0, physics_dt=step, rendering_dt=step)
         if floor is not None:
-            _add_floor(floor, world)
+            _add_floor(floor)
         prim = add_reference_to_stage(asset.file, ROOT)
         for name, value in asset.variants.items():
             prim.GetVariantSets().GetVariantSet(name).SetVariantSelection(value)
@@ -405,12 +405,12 @@ class _Scene:
         }
 
 
-def _add_floor(z: float, world: World | None = None) -> None:
+def _add_floor(z: float) -> None:
     """The floor at height z (m): one analytic plane, with the floor's physics material.
 
-    With a scenario's world, the material has MIN_FRICTION and the friction combine mode "max", which wins over
-    any mode of the robot's own materials: a contact then gets the robot collider's friction, which
-    _bind_robot_friction sets.
+    The material has MIN_FRICTION and the friction combine mode "max", which wins over any mode of the asset's own
+    materials: a contact gets the friction of the asset's collider, or PhysX's default, DEFAULT_FRICTION, for a
+    collider with no material. A scenario's world sets the robot's frictions (_bind_robot_friction).
 
     Isaac Sim 6.1's GroundPlane (isaacsim.core.api) puts two colliders at the same place: the Plane that
     PhysicsSchemaTools.addGroundPlane makes, and the Mesh "geom", which GroundPlane makes a collider too. A robot's
@@ -422,20 +422,16 @@ def _add_floor(z: float, world: World | None = None) -> None:
     from isaacsim.core.api.materials import PhysicsMaterial
     from isaacsim.core.api.objects.ground_plane import GroundPlane
     from isaacsim.core.utils.stage import get_current_stage
-    from pxr import UsdGeom, UsdPhysics, UsdShade
+    from pxr import PhysxSchema, UsdGeom, UsdPhysics, UsdShade
 
-    friction = FLOOR_FRICTION if world is None else MIN_FRICTION
     material = PhysicsMaterial(
         prim_path=f"{FLOOR}_material",
-        static_friction=friction,
-        dynamic_friction=friction,
+        static_friction=MIN_FRICTION,
+        dynamic_friction=MIN_FRICTION,
         restitution=FLOOR_RESTITUTION,
     )
-    if world is not None:
-        from pxr import PhysxSchema
-
-        prim = get_current_stage().GetPrimAtPath(f"{FLOOR}_material")
-        PhysxSchema.PhysxMaterialAPI.Apply(prim).CreateFrictionCombineModeAttr().Set("max")
+    prim = get_current_stage().GetPrimAtPath(f"{FLOOR}_material")
+    PhysxSchema.PhysxMaterialAPI.Apply(prim).CreateFrictionCombineModeAttr().Set("max")
     # Given a material, GroundPlane binds it to the Mesh and makes none of its own.
     GroundPlane(prim_path=FLOOR, z_position=z, physics_material=material)
     for prim in get_current_stage().GetPrimAtPath(FLOOR).GetChildren():
@@ -461,7 +457,7 @@ def _bind_robot_friction(friction: float) -> None:
     """Each collider of the asset gets a material with min(its own friction, friction), at least MIN_FRICTION, and no
     restitution, bound for physics over any binding below it.
 
-    Its own friction: the dynamic friction of the material bound to it, or PhysX's default, FLOOR_FRICTION.
+    Its own friction: the dynamic friction of the material bound to it, or PhysX's default, DEFAULT_FRICTION.
     """
     from isaacsim.core.utils.stage import get_current_stage
     from pxr import Usd, UsdPhysics, UsdShade
@@ -477,7 +473,7 @@ def _bind_robot_friction(friction: float) -> None:
             )
         material, _ = UsdShade.MaterialBindingAPI(prim).ComputeBoundMaterial("physics")
         attribute = material.GetPrim().GetAttribute("physics:dynamicFriction") if material else None
-        own = float(attribute.Get()) if attribute and attribute.HasAuthoredValue() else FLOOR_FRICTION
+        own = float(attribute.Get()) if attribute and attribute.HasAuthoredValue() else DEFAULT_FRICTION
         mu = max(MIN_FRICTION, min(own, friction))
         if mu not in made:
             made[mu] = UsdShade.Material.Define(stage, f"/World/scenario_material_{len(made)}")

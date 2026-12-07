@@ -8,7 +8,9 @@ and the spec version.
 
 ## [Unreleased]
 
-The checks follow docs/spec.md, version 0.13. Spec 0.13 adds scenarios, which run only with
+The checks follow docs/spec.md, version 0.14. Spec 0.14 gives a contact with the floor the same
+friction in every engine, so results of the checks on the floor can differ, most of all in Newton
+(Changed). Spec 0.13 adds scenarios, which run only with
 `--scenarios`: no check's rule or number changes, and a run without the option gives the results it
 gave. Spec 0.11 adds a note on masses of one density and
 its numbers; no check's rule or number changed. Spec 0.12 adds robots on omni wheels: the drive
@@ -105,6 +107,36 @@ fails TURN (Fixed).
 - The titles of DRIVE and TURN fit omni robots too: "drives straight along +X at the commanded
   speed" (it began "all driven wheels forward") and "turns in place at the expected rate". `results.schema.json` has STRAFE in its lists of checks, and the GUI shows five wheeled
   checks.
+- Spec 0.14: a contact of the asset with the floor gets the same friction in every engine: the
+  friction of the asset's collider, at least `MIN_FRICTION` = 0.01. A collider with no physics
+  material gets `DEFAULT_FRICTION` = 0.5, PhysX's default, in Newton too, where it got Newton's own
+  1.0. The floor has `MIN_FRICTION`, and each engine gives a contact the larger friction of its two
+  colliders: MuJoCo always does, and PhysX's floor material has the combine mode "max", which wins
+  over the mode of any other material (docs/spec.md, section 1). Before, a contact in Newton got at
+  least the 1.0 of Newton's floor, and in PhysX the mean of the collider's friction and the floor's
+  0.5, unless the collider's material set another combine mode. Results that can differ: the checks
+  on the floor (DROP, STAND, DRIVE, STRAFE, TURN, STEER), in Newton on every asset, in PhysX on an
+  asset whose colliders have a physics material. The numbers under Added and Fixed are of spec 0.13.
+  On Isaac Sim's robots in Newton, no verdict changed, and two runs gave the same numbers:
+  - Jetbot's caster balls have friction 0: it turns at 199.3 deg/s for 200.2 (173.6 before), and
+    its centre moves 0 mm (19 mm before).
+  - Jackal's wheels have friction 0.2: it turns at 85.8 deg/s (68.2 before), and its centre moves
+    86 mm (105 mm before).
+  - TurtleBot3 and Create 3 have no physics material. TurtleBot3 drifts 36 mm in DRIVE (16 mm
+    before) and turns 2.3 deg (1.0 before). Create 3's numbers change by less than 1 %.
+
+  LeKiwi's URDF gives no physics material. With its rollers as bodies of their own, it now fails
+  DRIVE and STRAFE in Newton: its wheels slip at the start, and in two runs it turned 3.9 and
+  4.8 deg in DRIVE (0.1 before), more than DRIVE's 3 deg, and drove sideways at 0.104 and
+  0.105 m/s of the 0.120 commanded (0.110 before). With plastic masses as well, it passed every
+  check that ran and now fails DRIVE: it turns 18.7 deg (2.8 before). PhysX, which gave its wheels
+  0.5 before too, fails the same checks.
+
+  In PhysX, of Isaac Sim's TurtleBot3, Create 3, Jackal, Jetbot and Limo, only Jackal's numbers
+  changed. Its wheels' 0.2 has no combine mode, so with the floor's 0.5 it gave a contact the mean,
+  0.35, and now 0.2. Jackal turns at 86.0 deg/s (79.8 before; Newton 85.8), and its centre moves
+  162 mm (176 mm before). Jetbot's caster balls, 0 with the combine mode "min", now get 0.01, and
+  its numbers do not change.
 
 ### Fixed
 
@@ -120,7 +152,8 @@ fails TURN (Fixed).
   The arms (CRX-10iA/L, Franka Panda, Gen3, UR5e, 2F-85), TurtleBot3 and Jackal give the same
   numbers. The numbers of the wheeled checks under Added are with this fix.
 - PhysX's floor is one plane, with a physics material of its own: friction 0.5, static and dynamic,
-  and restitution 0 (docs/spec.md, section 5). Before, the engine used Isaac Sim 6.1's ground
+  and restitution 0 (docs/spec.md, section 5). Spec 0.14 then gives it `MIN_FRICTION`, with the
+  combine mode "max" (Changed). Before, the engine used Isaac Sim 6.1's ground
   plane (`isaacsim.core.api` GroundPlane) as it is, with two colliders at the same place: a plane,
   and a triangle mesh that GroundPlane makes a collider too. A robot's weight split between them.
   On the mesh, PhysX gives a cylinder collider (`UsdGeom.Cylinder`) far too much friction:
@@ -157,6 +190,14 @@ fails TURN (Fixed).
   are: a ball touches the floor at one point under its centre. The 3D-view test reads cylinders
   from the car. docs/spec.md, section 5, says how PhysX's own cylinder touches the plane, and why
   the engine keeps it.
+- The GPU tests' omni robot passes DRIVE in PhysX. Its rollers had no physics material, so they got
+  PhysX's default friction, 0.5, and PhysX drove it at 0.426 m/s of the 0.500 commanded in DRIVE,
+  under the 0.450 that DRIVE wants; Newton, at 0.459. Both engines drive an omni robot slower than
+  commanded, the more so with less friction, and PhysX more than Newton: neither PhysX's limit of 64
+  vertices on a convex hull nor heavier rollers explains it (docs/spec.md, section 5). The rollers
+  are now rubber, with friction 1.0, as an omni wheel's are. The robot passes DRIVE and STRAFE in
+  PhysX, and Newton drives it at 0.476 m/s in both. In a probe with every collider of the robot at
+  1.0, PhysX drove it at 0.457 m/s in DRIVE and 0.453 m/s in STRAFE.
 
 ## [0.11.0] - 2026-12-03
 

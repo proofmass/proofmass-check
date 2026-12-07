@@ -50,13 +50,15 @@ def test_a_prop_comes_to_rest(engine, prop):
 
 def test_the_physx_floor_is_one_plane_with_the_floor_material(engine, prop):
     """Isaac Sim's GroundPlane puts two colliders at one place, a Plane and a triangle Mesh, and on the Mesh PhysX
-    gave a cylinder wheel far too much friction. The floor keeps only the Plane, with a material for physics."""
+    gave a cylinder wheel far too much friction. The floor keeps only the Plane, with a material for physics: the
+    least friction, and the combine mode "max", so that a contact gets the friction of the asset's collider."""
     if engine.name != "physx":
         pytest.skip("the floor of the PhysX engine")
     from isaacsim.core.utils.stage import get_current_stage
-    from pxr import Usd, UsdPhysics, UsdShade
+    from pxr import PhysxSchema, Usd, UsdPhysics, UsdShade
 
     from proofmass_check.engines import physx
+    from proofmass_check.rules import MIN_FRICTION
 
     engine.open(prop, floor=0.0)
     engine.scene()
@@ -69,9 +71,40 @@ def test_the_physx_floor_is_one_plane_with_the_floor_material(engine, prop):
     assert [prim.GetTypeName() for prim in colliders] == ["Plane"]
     material, _ = UsdShade.MaterialBindingAPI(colliders[0]).ComputeBoundMaterial("physics")
     values = UsdPhysics.MaterialAPI(material.GetPrim())
-    assert values.GetStaticFrictionAttr().Get() == pytest.approx(physx.FLOOR_FRICTION)
-    assert values.GetDynamicFrictionAttr().Get() == pytest.approx(physx.FLOOR_FRICTION)
+    assert values.GetStaticFrictionAttr().Get() == pytest.approx(MIN_FRICTION)
+    assert values.GetDynamicFrictionAttr().Get() == pytest.approx(MIN_FRICTION)
     assert values.GetRestitutionAttr().Get() == pytest.approx(physx.FLOOR_RESTITUTION)
+    assert PhysxSchema.PhysxMaterialAPI(material.GetPrim()).GetFrictionCombineModeAttr().Get() == "max"
+
+
+def test_newton_gives_a_collider_with_no_material_physx_default_friction(engine, tmp_path):
+    """MuJoCo gives a contact the larger friction of its two shapes, and Newton gives a shape with no material 1.0.
+    The engine gives such a shape DEFAULT_FRICTION, PhysX's default, and the floor MIN_FRICTION: a contact then gets
+    the friction of the asset's collider, in Newton as in PhysX. A collider with a material keeps its own."""
+    if engine.name != "newton":
+        pytest.skip("the friction of the Newton engine")
+    import usd_assets
+    from pxr import Usd, UsdPhysics, UsdShade
+
+    from proofmass_check.rules import DEFAULT_FRICTION, MIN_FRICTION
+    from proofmass_check.usd_reader import read_asset
+
+    path = usd_assets.prop(tmp_path / "prop.usda")
+    stage = Usd.Stage.Open(str(path))
+    usd_assets.box_collider(stage, "/unit_box/box/rubber", (0, 0, 0.2), (0.1, 0.1, 0.1))  # a second collider on top
+    material = UsdShade.Material.Define(stage, "/unit_box/rubber_material")
+    values = UsdPhysics.MaterialAPI.Apply(material.GetPrim())
+    values.CreateStaticFrictionAttr(0.9)
+    values.CreateDynamicFrictionAttr(0.8)
+    collider = stage.GetPrimAtPath("/unit_box/box/rubber")
+    UsdShade.MaterialBindingAPI.Apply(collider).Bind(material, UsdShade.Tokens.weakerThanDescendants, "physics")
+    stage.Save()
+    engine.open(read_asset(path), floor=0.0)
+    model = engine.sim.model
+    mu = dict(zip(model.shape_label, model.shape_material_mu.numpy().tolist(), strict=True))
+    assert mu["/unit_box/box/collider"] == pytest.approx(DEFAULT_FRICTION)
+    assert mu["/unit_box/box/rubber"] == pytest.approx(0.8)  # Newton's one friction: the dynamic one
+    assert mu["ground_plane"] == pytest.approx(MIN_FRICTION)
 
 
 def test_only_the_default_prim_is_loaded(engine, tmp_path):
@@ -176,8 +209,8 @@ def test_a_robot_on_omni_wheels_drives_sideways(engine, omni):
 
 
 def test_a_rover_on_slopes_passes_none_steeper_than_its_friction(engine, rover):
-    """SLOPE gives each contact of the robot at most SLOPE_FRICTION, in both engines: Newton's own is 1.0. So no case
-    holds or climbs a slope steeper than atan(0.5) = 26.6 deg. In Newton the rover holds 5 deg facing up and down (at
+    """SLOPE gives each contact of the robot at most SLOPE_FRICTION, in both engines. So no case holds or climbs a
+    slope steeper than atan(0.5) = 26.6 deg. In Newton the rover holds 5 deg facing up and down (at
     10 deg it rocks on its wheels, leaning up to 30 deg), 20 deg sideways, and climbs 20 deg."""
     from proofmass_check.rules import SLOPE_FRICTION, Settings
     from proofmass_check.runner import run_checks

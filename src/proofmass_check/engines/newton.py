@@ -56,7 +56,7 @@ from proofmass_check.engines.capabilities import CAPABILITIES, supported
 from proofmass_check.geometry import quat_to_matrix
 from proofmass_check.model import Asset
 from proofmass_check.replay import Recorder
-from proofmass_check.rules import GRAVITY, MIN_FRICTION
+from proofmass_check.rules import DEFAULT_FRICTION, GRAVITY, MIN_FRICTION
 
 STEP = 0.0005  # s: 2000 Hz. At 0.002 s, stiff drives on light links missed their targets (docs/spec.md, section 5)
 CHUNK = 50  # steps in one CUDA graph. An even number, so the two states end in their first order.
@@ -287,6 +287,8 @@ class _Sim:
             _self_collisions(stage)
         builder = newton.ModelBuilder()
         newton.solvers.SolverMuJoCo.register_custom_attributes(builder)  # so the importer reads the mjc: data
+        # A collider with no physics material gets PhysX's default friction, not Newton's 1.0 (docs/spec.md, section 1).
+        builder.default_shape_cfg.mu = DEFAULT_FRICTION
         # Only the default prim, as the reader and PhysX load it. Isaac Sim's Jetbot has its own floor and physics
         # scene (gravity 10 m/s2) beside its default prim. A scene there is not read either, so the builder keeps
         # its own gravity, 9.81 m/s2 along -Z.
@@ -304,7 +306,11 @@ class _Sim:
                 raise
             raise EngineBuildError(f"Newton cannot load this asset: {' '.join(str(e).split())}") from e
         if floor is not None:
-            builder.add_ground_plane(height=floor)
+            # MuJoCo gives a contact the larger friction of its two shapes: with MIN_FRICTION, the floor's contacts
+            # get the friction of the asset's collider, as in PhysX.
+            ground = builder.default_shape_cfg.copy()
+            ground.mu = MIN_FRICTION
+            builder.add_ground_plane(height=floor, cfg=ground)
         self.box = _add_box(builder, box) if box else None
         self.model = model = builder.finalize(device=DEVICE)
         # One contact per finger lets the box sink in and turn. Newton's default is 1 contact per pair,
@@ -483,8 +489,9 @@ class _Sim:
 def _set_world(sim: _Sim, world: World | None) -> None:
     """A scenario's gravity and friction on the model, or its own again when world is None.
 
-    MuJoCo gives a contact the larger friction of its two shapes. So the floor gets MIN_FRICTION, and each shape
-    of the robot min(its own, world.friction), at least MIN_FRICTION: a contact then gets the robot shape's.
+    MuJoCo gives a contact the larger friction of its two shapes. The floor has MIN_FRICTION already, and so does
+    any other static shape here. Each shape of the robot gets min(its own, world.friction), at least MIN_FRICTION:
+    a contact then gets the robot shape's.
     The solver keeps the model's values when grow() builds a new one.
     """
     if sim.world == world:
