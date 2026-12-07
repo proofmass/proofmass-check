@@ -1,6 +1,6 @@
 # Wheeled robots: SimReady_Metadata.mobile
 
-proofmass-check runs STAND, DRIVE, TURN and STEER on an asset whose root layer describes its wheels.
+proofmass-check runs STAND, DRIVE, STRAFE, TURN and STEER on an asset whose root layer describes its wheels.
 The description is a dictionary in the root layer's `customLayerData`, at
 `SimReady_Metadata` → `mobile`. Proofmass's build writes it. Any other maker can write it too.
 
@@ -15,18 +15,26 @@ as a pass of the wheeled checks.
 `--write` writes it in `robot_mobile.usda` next to the robot. That layer sublayers the robot, whose
 own files do not change: run the checks on it. The GUI's inspector shows the same proposal.
 
-- A wheel is a revolute joint without limits, about an axis within about 17 deg of horizontal. It
-  is driven when it has a velocity drive. Its radius and centre come from a cylinder about its
-  joint axis that holds the colliders of the body it moves.
+- A wheel is a revolute joint without limits, about an axis within about 17 deg of horizontal, and
+  without a position drive (an arm's joint has one). It is driven when it has a velocity drive. Its
+  radius and centre come from a cylinder about its joint axis that holds the colliders of the bodies
+  it turns, rollers included. A joint of that kind on a body that a wheel turns is a roller, not a
+  wheel.
 - The side is the sign of the wheel's y. The spin is +1 when the joint axis points left (+Y): a
   positive speed then rolls the wheel toward +X.
 - Two driven wheels make a differential robot, more make a skid-steer one. The radius, track and
   axle centre come from the driven wheels.
+- Three or more driven wheels whose axes point different ways (more than about 25 deg apart) make an
+  omni robot. A positive speed of a joint about the axis a rolls the robot along a × Z: that is each
+  wheel's `roll`, with spin +1. The axle centre is the centre of the driven wheels, and the track is
+  twice their mean distance from it. Check that each wheel has rollers: a wheel modelled as one body
+  looks the same here, and STRAFE finds it.
 - It is a proposal. Check that a positive speed of each wheel with spin +1 rolls the robot forward,
   and that the front faces +X: a wheel whose joint axis is the wrong way round gets spin -1 and
   looks right. A note says when the wheels do not stand on z = 0.
 - An Ackermann robot is not proposed: its steering range and the sign of each steering joint must
-  come from its maker.
+  come from its maker. A steering joint is a revolute joint about a near vertical axis, with a position
+  drive and a wheel below it.
 
 ## Conventions
 
@@ -38,10 +46,10 @@ own files do not change: run the checks on it. The GUI's inspector shows the sam
 
 | Field | Type | Meaning |
 |---|---|---|
-| `drive` | string | `differential`, `skid_steer` or `ackermann` |
+| `drive` | string | `differential`, `skid_steer`, `ackermann` or `omni` |
 | `radius` | float | mean radius of the driven wheels, m |
-| `track` | float | distance between the left and the right driven wheels, m |
-| `axle_center` | [x, y] | centre of the driven axle, m. The robot turns about this point. |
+| `track` | float | distance between the left and the right driven wheels, m. Omni: twice the mean distance of the driven wheels from `axle_center` |
+| `axle_center` | [x, y] | centre of the driven axle, m (omni: of the driven wheels). The robot turns about this point. |
 | `wheels` | dictionary | one entry per wheel joint, by joint name (below) |
 | `steering` | dictionary | Ackermann only: one entry per steering joint, by joint name (below) |
 | `wheelbase` | float | Ackermann only: from the driven axle to the steering joints along X, m |
@@ -54,9 +62,10 @@ A wheel:
 | `side` | string | `left`, `right` or `centre` |
 | `driven` | bool | true when its joint has a velocity drive |
 | `radius` | float | m |
-| `spin` | +1 or −1 | the sign of the joint speed that rolls the robot forward |
+| `spin` | +1 or −1 | the sign of the joint speed that rolls the robot forward (along `roll`, when given) |
 | `center` | [x, y, z] | centre of the wheel in the file, m |
 | `max_speed` | float | optional: the joint's speed limit, rad/s |
+| `roll` | [x, y] | optional, for an omni wheel: the direction in which the joint speed of sign `spin` rolls the robot. Forward, [1, 0], when not given |
 
 A steering joint (a revolute joint about Z with a wheel below it):
 

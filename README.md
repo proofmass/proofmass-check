@@ -36,7 +36,8 @@ asset does when physics runs.
 | `SHAKE` | The grip holds that load shaken at up to 2 g | gripper sites |
 | `STAND` | Dropped with its wheels braked, it stands upright and still | wheeled robots |
 | `DRIVE` | It drives straight along +X at the commanded speed | wheeled robots |
-| `TURN` | It turns in place at the expected rate | differential and skid-steer robots |
+| `STRAFE` | It drives sideways along +Y at the commanded speed, without turning | robots on omni wheels |
+| `TURN` | It turns in place at the expected rate | differential, skid-steer and omni robots |
 | `STEER` | It drives the circle its steering gives | Ackermann robots |
 
 A check that does not apply to an asset reports `N/A` with the reason. `N/A` does not fail a run.
@@ -118,7 +119,7 @@ It prints JSON: the plan with the reason for each `N/A`, the joints with their d
 they carry, and the attributes written on each joint prim. It needs pxr, so run it in a Python
 with `proofmass-check[usd]`, not in Isaac Sim's.
 
-A wheeled robot needs a description of its wheels for STAND, DRIVE, TURN and STEER. For a robot
+A wheeled robot needs a description of its wheels for STAND, DRIVE, STRAFE, TURN and STEER. For a robot
 from another maker, which has none, this proposes one and writes it in a layer next to the robot
 ([wheeled-robots.md](docs/wheeled-robots.md)):
 

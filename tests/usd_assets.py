@@ -5,8 +5,10 @@
 All assets are Z-up, in metres.
 """
 
+import math
 from pathlib import Path
 
+import numpy as np
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, Vt
 
 
@@ -306,6 +308,106 @@ def rover(path: Path) -> Path:
     }
     stage.Save()
     return path
+
+
+def omni(path: Path) -> Path:
+    """A robot on four omni wheels in an X, described by SimReady_Metadata.mobile (drive "omni").
+
+    base: 3 kg, a box 0.14 m on each side and 0.06 m high, clear of the wheels. Each wheel, 0.15 m from the centre
+    at 45, 135, 225 and 315 deg, turns about the radial axis on a joint with a velocity drive. Its hub, 0.2 kg with a
+    ball of radius 0.015 m, carries 12 rollers (barrels), each on a joint about the tangent of the wheel's rim, with
+    no drive: so the wheel also rolls along its axis. OMNI_ROLLERS gives their shape. A positive wheel speed rolls
+    the robot along axis x Z.
+
+    The robot is its own mirror image about X and about Y, so neither DRIVE nor STRAFE has a side to turn to. On three
+    wheels at 90, 210 and 330 deg, as LeKiwi's, it turned about 1 deg/s in DRIVE in Newton, more than DRIVE's 3 deg in
+    4 s, and STRAFE, along its mirror axis, went straight.
+    """
+    stage = new_stage(path, "omni")
+    UsdPhysics.ArticulationRootAPI.Apply(stage.GetDefaultPrim())
+    body(stage, "/omni/base", (0, 0, 0.05), 3.0)
+    box_collider(stage, "/omni/base/collider", (0, 0, 0.04), (0.07, 0.07, 0.03))
+    wheels = {}
+    for n, deg in enumerate((45, 135, 225, 315)):
+        c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+        turn = Gf.Quatf(math.cos(math.radians(deg) / 2), 0, 0, math.sin(math.radians(deg) / 2))  # about Z
+        centre, axis, roll = Gf.Vec3d(0.15 * c, 0.15 * s, 0.05), Gf.Vec3d(c, s, 0), Gf.Vec3d(s, -c, 0)
+        wheel = f"/omni/wheel_{n}"
+        body(stage, wheel, centre, 0.2)
+        hub = UsdGeom.Sphere.Define(stage, f"{wheel}/collider")
+        hub.CreateRadiusAttr(0.015)
+        UsdPhysics.CollisionAPI.Apply(hub.GetPrim())
+        hinge = joint(stage, UsdPhysics.RevoluteJoint, f"/omni/wheel_{n}_joint", "/omni/base", wheel,
+                      (0.15 * c, 0.15 * s, 0), "X")  # fmt: skip
+        hinge.GetAttribute("physics:localRot0").Set(turn)
+        hinge.GetAttribute("physics:localRot1").Set(turn)
+        drive(hinge, "angular", 0.0, 1.0)
+        _rollers(stage, wheel, centre, axis, roll)
+        wheels[f"wheel_{n}_joint"] = {
+            "side": "left" if s > 0 else "right",
+            "driven": True,
+            "radius": OMNI_ROLLERS["radius"],
+            "spin": 1,
+            "center": Vt.DoubleArray(list(centre)),
+            "roll": Vt.DoubleArray([s, -c]),  # (c, s, 0) x Z
+        }
+    stage.GetRootLayer().customLayerData = {
+        "SimReady_Metadata": {
+            "mobile": {
+                "drive": "omni",
+                "radius": OMNI_ROLLERS["radius"],
+                "track": 0.3,
+                "axle_center": Vt.DoubleArray([0.0, 0.0]),
+                "wheels": wheels,
+                "steering": {},
+            }
+        }
+    }
+    stage.Save()
+    return path
+
+
+# An omni wheel's rollers: two rows of `per_row`, `offset` m to each side of the wheel's plane, a row turned half a
+# step (30 deg) from the other. A roller is the rim's arc of +-`half_arc` turned about the rim's tangent at its
+# middle, `axle` m from the wheel's axis: a barrel 8 mm in radius whose outer edge is the rim. So the wheel touches
+# the floor at `radius` whatever its angle, and as half_arc is over 15 deg, a roller is always under it. The rollers
+# stay clear of each other: those of one row by 18 mm, the rows by 4 mm.
+OMNI_ROLLERS = {"radius": 0.05, "axle": 0.042, "per_row": 6, "half_arc": math.radians(16), "offset": 0.01,
+                "mass": 0.01}  # fmt: skip
+
+
+def _rollers(stage, wheel: str, centre, axis, roll) -> None:
+    """The rollers of the wheel whose hub body is `wheel`, at `centre`, turning about `axis`; `roll` = axis x Z."""
+    r, axle, per_row = OMNI_ROLLERS["radius"], OMNI_ROLLERS["axle"], OMNI_ROLLERS["per_row"]
+    arc = np.linspace(-OMNI_ROLLERS["half_arc"], OMNI_ROLLERS["half_arc"], 9)
+    around = np.linspace(0.0, 2 * math.pi, 16, endpoint=False)
+    up = Gf.Vec3d(0, 0, 1)
+    for row, side in enumerate((-1, 1)):
+        for k in range(per_row):
+            angle = 2 * math.pi * (k + row / 2) / per_row  # from straight down, toward `roll`
+            out = -math.cos(angle) * up + math.sin(angle) * roll  # from the wheel's axis to the roller
+            along = math.cos(angle) * roll + math.sin(angle) * up  # the rim's tangent: the roller's axis
+            middle = centre + side * OMNI_ROLLERS["offset"] * axis + axle * out
+            name = f"{wheel}_roller_{row}{k}"
+            body(stage, name, middle, OMNI_ROLLERS["mass"])
+            # rings about the roller's axis: at r sin(b) along it, with the rim's distance r cos(b) - axle from it
+            rings = [(r * math.sin(b) * along, r * math.cos(b) - axle) for b in arc]
+            spokes = [math.cos(p) * out + math.sin(p) * axis for p in around]
+            points = [Gf.Vec3f(*(at + size * spoke)) for at, size in rings for spoke in spokes]
+            m = len(around)
+            faces = [[i * m + j, i * m + (j + 1) % m, (i + 1) * m + (j + 1) % m, (i + 1) * m + j]
+                     for i in range(len(arc) - 1) for j in range(m)]  # fmt: skip
+            faces += [list(range(m))[::-1], [(len(arc) - 1) * m + j for j in range(m)]]  # the two ends
+            mesh = UsdGeom.Mesh.Define(stage, f"{name}/collider")
+            mesh.CreatePointsAttr(points)
+            mesh.CreateFaceVertexCountsAttr([len(f) for f in faces])
+            mesh.CreateFaceVertexIndicesAttr([i for f in faces for i in f])
+            UsdPhysics.CollisionAPI.Apply(mesh.GetPrim())
+            UsdPhysics.MeshCollisionAPI.Apply(mesh.GetPrim()).CreateApproximationAttr("convexHull")
+            spin = Gf.Quatf(Gf.Rotation(Gf.Vec3d(1, 0, 0), along).GetQuat())
+            free = joint(stage, UsdPhysics.RevoluteJoint, f"{name}_joint", wheel, name, middle - centre, "X")
+            free.GetAttribute("physics:localRot0").Set(spin)
+            free.GetAttribute("physics:localRot1").Set(spin)
 
 
 def car(path: Path, wheel_damping: float = 10.0) -> Path:

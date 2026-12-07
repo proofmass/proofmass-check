@@ -123,7 +123,7 @@ def _run_planned(engine: Engine, asset: Asset, plan: Plan, settings: Settings, f
         "GRIP": lambda: grip_and_shake(engine, asset, plan.site, settings),
         **{
             check_id: (lambda c=check_id: [wheeled(engine, asset, c)])
-            for check_id in ("STAND", "DRIVE", "TURN", "STEER")
+            for check_id in ("STAND", "DRIVE", "STRAFE", "TURN", "STEER")
         },
     }
     results: dict[str, CheckResult] = {}
@@ -155,6 +155,7 @@ def _operations(check_id: str, plan: Plan, settings: Settings) -> int | None:
         "SPEED": len(plan.speed_limited),
         "STAND": 1,
         "DRIVE": 1,
+        "STRAFE": 1,
         "TURN": 1,
         "STEER": 1,
     }.get(check_id)

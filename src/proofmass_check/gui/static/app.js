@@ -10,8 +10,8 @@ const TOKEN = new URLSearchParams(location.search).get('token') || '';
 // setting of the GUI, not a rule of the spec, and it never changes a verdict (docs/gui.md, 6.4).
 const CLOSE = 0.8;
 const ORDER = ['LOAD', 'INERTIA', 'DROP', 'HOLD', 'TRACK', 'LIMIT', 'STABLE', 'SPEED', 'PASSIVE', 'GRIP', 'SHAKE',
-  'STAND', 'DRIVE', 'TURN', 'STEER'];
-const WHEELED = ['STAND', 'DRIVE', 'TURN', 'STEER'];
+  'STAND', 'DRIVE', 'STRAFE', 'TURN', 'STEER'];
+const WHEELED = ['STAND', 'DRIVE', 'STRAFE', 'TURN', 'STEER'];
 const SIGN = {PASS: '✓', FAIL: '✕', 'N/A': '·'};
 const NEWTON_NOTE = 'Newton is experimental: its results can differ from run to run (spec.md, section 5).';
 const SETTINGS_NOTE = 'The settings of this run differ from the spec. Its notes say which.';
@@ -77,7 +77,7 @@ function result(run, big) {
     `${gaps.length} not run`) : null,
     wheels.length ? h('span', {class: 'badge',
       title: `${wheels.join(', ')} look like wheels, but the asset has no SimReady_Metadata.mobile, `
-        + 'so STAND, DRIVE, TURN and STEER did not run (docs/wheeled-robots.md).'},
+        + 'so STAND, DRIVE, STRAFE, TURN and STEER did not run (docs/wheeled-robots.md).'},
     'wheels not checked') : null,
     fingers.length ? h('span', {class: 'badge',
       title: `${fingers.join(', ')} look like a gripper's fingers, but the asset has no gripper site `
@@ -320,7 +320,7 @@ function folderView(folderId, batch) {
       }});
     // A header says what its check does, as the spec's titles say it (/api/state gives them).
     const what = id => `${id}: ${(state && state.checks && state.checks[id]) || ''}`;
-    const wheeledHelp = `${WHEELED.map(what).join('\n')}\n\nClick to show or hide the four wheeled checks.`;
+    const wheeledHelp = `${WHEELED.map(what).join('\n')}\n\nClick to show or hide the five wheeled checks.`;
     const head = h('tr', {}, h('th', {class: 'c'}, all), h('th', {}, 'Asset'), h('th', {}, 'Engine'),
       cols.map(id => h('th', {class: 'c', title: id === 'WHEELED' ? wheeledHelp : what(id)},
         id === 'WHEELED' || (view.wheeledOpen && WHEELED.includes(id))
@@ -1038,7 +1038,7 @@ async function inspectView(spec) {
       + `wheel radius ${number(d.wheeled.radius * 1000)} mm · ${d.wheeled.wheels.map(w => `${w.name} (${w.side}${w.driven ? ', driven' : ''})`).join(', ')}`)] : null,
     // No description, but joints that look like wheels: what describe-wheels would propose, and how to write it.
     !d.wheeled && d.derived_mobile ? [h('h2', {}, 'Wheels', h('span', {class: 'muted'}, 'not described in the asset')),
-      banner('The asset has no SimReady_Metadata.mobile, so STAND, DRIVE, TURN and STEER do not run. '
+      banner('The asset has no SimReady_Metadata.mobile, so STAND, DRIVE, STRAFE, TURN and STEER do not run. '
         + (d.derived_mobile.mobile ? 'proofmass-check proposes the description below from the wheel joints and colliders. '
           + 'Check it, then write it in a layer next to the asset and run the checks on that layer:' : 'It cannot propose one:'), true),
       d.derived_mobile.mobile ? [

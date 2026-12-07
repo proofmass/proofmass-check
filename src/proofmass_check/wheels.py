@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """A wheeled robot's description (SimReady_Metadata.mobile), derived from its wheel joints and colliders.
 
-proofmass-check runs STAND, DRIVE, TURN and STEER only on an asset that has the description, and
+proofmass-check runs STAND, DRIVE, STRAFE, TURN and STEER only on an asset that has the description, and
 other makers do not write it (docs/wheeled-robots.md). This module proposes one from what the USD
 gives. It is a proposal: a person checks it, above all the spin of each wheel and that the robot's
 front faces +X, because a wheel whose axis is the wrong way round would get spin -1 and look right.
 
-Differential and skid-steer robots only. An Ackermann robot needs its steering range and the sign
+Differential, skid-steer and omni robots. An Ackermann robot needs its steering range and the sign
 of each steering joint from its maker.
 """
 
@@ -25,15 +25,20 @@ WHEEL_AXIS_TILT = 0.3
 STEERING_AXIS = 0.7  # a steering joint's axis is closer to vertical: the z of its unit vector is above this
 SIDE_TOL = 0.01  # m: a wheel this close to y = 0 is in the centre
 GROUND_TOL = 0.001  # m: the lowest wheel point may be this far from z = 0 before a note says so
+# Two driven wheels whose axes are more than about 25 deg apart (the cosine is below this) make an omni robot.
+# A differential or skid-steer robot has all its wheel axes along Y.
+OMNI_AXES = 0.9
 
 
 def is_wheel_joint(joint: Joint) -> bool:
-    """A revolute joint without limits about a near horizontal axis. Driven or not: a caster is a wheel too."""
+    """A revolute joint without limits about a near horizontal axis, without a position drive. Driven or not: a
+    caster is a wheel too. A position drive holds a joint at an angle, as in an arm, and a wheel's never does."""
     return (
         joint.revolute
         and not joint.limited
         and joint.direction is not None
         and abs(joint.direction[2]) < WHEEL_AXIS_TILT
+        and joint.drive_kind != "position"
     )
 
 
@@ -60,19 +65,24 @@ def collider_points(body: Body) -> np.ndarray:
 def derive(asset: Asset) -> tuple[dict | None, list[str]]:
     """The description in the form of SimReady_Metadata.mobile, or None, and notes for a person.
 
-    A wheel's radius and centre come from a cylinder about its joint axis that holds its body's colliders.
+    A wheel's radius and centre come from a cylinder about its joint axis that holds the colliders of the bodies
+    the joint turns. A wheel joint on a body that a wheel turns is a roller, not a wheel.
     """
     notes = []
-    steering = [j.name for j in asset.joints if _is_steering_joint(j)]
+    # a steering joint carries a wheel: an arm's joint about a vertical axis does not
+    under = [j.body0 for j in asset.joints if is_wheel_joint(j)]
+    steering = [j.name for j in asset.joints if _is_steering_joint(j) and set(asset.carried(j.body1)) & set(under)]
     if steering:
         return None, [f"{', '.join(steering)} look like steering joints: an Ackermann description needs the steering "
                       "range and the sign of each joint from the robot's maker (docs/wheeled-robots.md)"]  # fmt: skip
-    wheels = {}
+    wheels, axes = {}, {}
+    turned = {path for j in asset.joints if is_wheel_joint(j) for path in asset.carried(j.body1)}
     for joint in asset.joints:
-        if not is_wheel_joint(joint):
+        if not is_wheel_joint(joint) or joint.body0 in turned:  # a roller turns on an omni wheel
             continue
-        body = asset.bodies.get(joint.body1)
-        pts = collider_points(body) if body else np.zeros((0, 3))
+        # the colliders of the bodies the joint turns: an omni wheel's rollers are bodies of their own
+        bodies = [asset.bodies[path] for path in asset.carried(joint.body1) if path in asset.bodies]
+        pts = np.vstack([collider_points(b) for b in bodies]) if bodies else np.zeros((0, 3))
         if len(pts) == 0:
             notes.append(f"{joint.name} looks like a wheel, but its body has no collider: it is left out")
             continue
@@ -91,8 +101,11 @@ def derive(asset: Asset) -> tuple[dict | None, list[str]]:
         }
         if math.isfinite(joint.max_speed):
             wheel["max_speed"] = float(joint.max_speed)
-        wheels[joint.name] = wheel
+        wheels[joint.name], axes[joint.name] = wheel, axis
     driven = [w for w in wheels.values() if w["driven"]]
+    driven_axes = [axes[name] for name, w in wheels.items() if w["driven"]]
+    if any(abs(a @ b) < OMNI_AXES for a in driven_axes for b in driven_axes):
+        return _omni(wheels, axes, notes)
     left = [w for w in driven if w["side"] == "left"]
     right = [w for w in driven if w["side"] == "right"]
     if not left or not right:
@@ -108,14 +121,48 @@ def derive(asset: Asset) -> tuple[dict | None, list[str]]:
     }
     notes.append("a proposal: check that a positive speed of each wheel with spin +1 rolls the robot forward, and "
                  "that the robot's front faces +X")  # fmt: skip
+    return mobile, [*notes, *_ground_notes(wheels)]
+
+
+def _omni(wheels: dict, axes: dict, notes: list[str]) -> tuple[dict | None, list[str]]:
+    """The description of a robot on omni wheels: driven wheels whose axes point different ways.
+
+    A positive speed of a joint about the axis a rolls the robot along a x Z, which is each wheel's roll, with
+    spin +1. The robot turns about the centre of its driven wheels, and its track is twice their mean distance
+    from it.
+    """
+    driven = {name: w for name, w in wheels.items() if w["driven"]}
+    if len(driven) < 3:
+        return None, [*notes, "driven wheels whose axes point different ways, as omni wheels do, but fewer than 3"]
+    for name, wheel in wheels.items():
+        roll = np.cross(axes[name], [0.0, 0.0, 1.0])[:2]
+        wheel["roll"] = [float(v) for v in roll / np.linalg.norm(roll)]
+        wheel["spin"] = 1
+    centres = np.array([w["center"][:2] for w in driven.values()])
+    centre = centres.mean(axis=0)
+    mobile = {
+        "drive": "omni",
+        "radius": float(np.mean([w["radius"] for w in driven.values()])),
+        "track": float(2 * np.linalg.norm(centres - centre, axis=1).mean()),
+        "axle_center": [float(v) for v in centre],
+        "wheels": wheels,
+        "steering": {},
+    }
+    notes.append("a proposal for omni wheels: check that each wheel has rollers, and that a positive speed of each "
+                 "wheel rolls the robot along its roll")  # fmt: skip
+    return mobile, [*notes, *_ground_notes(wheels)]
+
+
+def _ground_notes(wheels: dict) -> list[str]:
     lowest = min(w["center"][2] - w["radius"] for w in wheels.values())
-    if abs(lowest) > GROUND_TOL:
-        notes.append(f"the lowest wheel point is at z = {lowest * 1000:.1f} mm: the convention puts wheels on z = 0")
-    return mobile, notes
+    if abs(lowest) <= GROUND_TOL:
+        return []
+    return [f"the lowest wheel point is at z = {lowest * 1000:.1f} mm: the convention puts wheels on z = 0"]
 
 
 def _is_steering_joint(joint: Joint) -> bool:
-    """A revolute joint with a position drive about a near vertical axis, as an Ackermann robot steers."""
+    """A revolute joint with a position drive about a near vertical axis, as an Ackermann robot steers. derive
+    also wants a wheel below it."""
     return (
         joint.revolute
         and joint.drive_kind == "position"

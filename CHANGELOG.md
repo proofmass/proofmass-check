@@ -8,14 +8,42 @@ and the spec version.
 
 ## [Unreleased]
 
-The checks follow docs/spec.md, version 0.11. Spec 0.11 adds a note on masses of one density and
-its numbers; no check's rule or number changed. Newton now runs the
+The checks follow docs/spec.md, version 0.12. Spec 0.11 adds a note on masses of one density and
+its numbers; no check's rule or number changed. Spec 0.12 adds robots on omni wheels: the drive
+`omni`, and STRAFE, which drives such a robot sideways. DRIVE and TURN run on them too; their
+rules and numbers do not change. Newton now runs the
 wheeled checks, which it reported as N/A before. PhysX's floor is now one plane, so PhysX results
 of the checks on the floor can differ: Isaac Sim's TurtleBot3 now fails DRIVE in PhysX, and Limo
 fails TURN (Fixed).
 
 ### Added
 
+- STRAFE (spec 0.12): a robot on omni wheels drives sideways along +Y at the test speed for
+  `DRIVE_SECONDS`, and must pass DRIVE's rule turned to +Y: it moves toward +Y, at the commanded
+  speed within `DRIVE_SPEED_TOL`, with a drift along X under tan(`DRIVE_YAW_TOL_DEG`) of the
+  distance and a heading change under `DRIVE_YAW_TOL_DEG`. No new number. It is N/A for the other
+  drives, and STEER is N/A for an omni robot. An omni wheel rolls across its rim only when its
+  rollers turn, and STRAFE needs the rollers of other wheels than DRIVE does: on LeKiwi, DRIVE
+  turns those of its two front wheels only, STRAFE those of all three. LeKiwi's URDF makes each
+  omni wheel one body, rollers and all. In Newton, with drives of our own (the URDF has none), it
+  drives sideways at 0.028 m/s of the 0.120 m/s commanded and fails STRAFE and DRIVE, but turns
+  in place within TURN's rule. With the rollers of the same wheel mesh as bodies of their own, it
+  passes all three: sideways at 0.110 m/s (docs/spec.md, section 4.2).
+- A robot on four omni wheels in an X among the test assets, with barrel rollers on free joints,
+  so the GPU tests run STRAFE. It passes STAND, DRIVE, STRAFE and TURN in Newton. On three wheels,
+  as LeKiwi's, it turned about 1 deg/s in DRIVE in Newton, more than DRIVE allows; it is its own
+  mirror image about X and about Y, so neither DRIVE nor STRAFE has a side to turn to.
+- The drive `omni` in `SimReady_Metadata.mobile`, and an optional `roll` for each wheel: the
+  direction, (x, y), in which a positive speed of the wheel (with its `spin`) rolls the robot. It
+  is (1, 0), forward, when the description does not give it. DRIVE, STRAFE and TURN give each
+  driven wheel of an omni robot the speed that rolls the robot as the check wants: the robot's
+  velocity at the wheel, along its roll, over its radius, times its spin. Its track is twice the
+  mean distance of the driven wheels from `axle_center`, and TURN expects 2 × speed / track, as
+  for a differential robot (docs/wheeled-robots.md). An omni robot that DRIVE sends the wrong
+  way gets no hint to turn the model: its wheels' rolls, not its front, decide where it goes.
+- `describe-wheels` proposes an omni description when the axes of two driven wheels are more than
+  about 25 deg apart (`OMNI_AXES`), with at least three driven wheels. Each wheel's roll is its
+  axis × Z.
 - "mass not checked" (spec 0.11): a note, `bodies_of_one_density` in `results.json` (a new optional
   field) and a mark next to the verdict in the GUI and the HTML report, when at least 3 different
   parts of one density hold at least 80 % of the mass the USD gives, as when a CAD tool gives every
@@ -41,6 +69,20 @@ fails TURN (Fixed).
   (docs/spec.md, section 5).
 - A small Ackermann car among the test assets, so the GPU tests run STEER, and a GPU test of a car
   whose wheels have Isaac Sim's damping.
+
+### Changed
+
+- `describe-wheels` on robots with an arm or omni wheels. A joint with a position drive is not a
+  wheel: an arm's joint about a horizontal axis was one before. A wheel joint on a body that
+  another wheel joint turns is a roller, not a wheel. A joint about a vertical axis with a
+  position drive is a steering joint only when a wheel is below it: an arm's pan joint stopped
+  the proposal before. A wheel's radius and centre come from the colliders of every body that
+  its joint turns, not only the body on the joint, so a wheel whose rollers are bodies of their
+  own gets their rim. On Isaac Sim's TurtleBot3, Create 3, Jackal, Jetbot, Limo and Leatherback,
+  it gives the same as before.
+- The titles of DRIVE and TURN fit omni robots too: "drives straight along +X at the commanded
+  speed" (it began "all driven wheels forward") and "turns in place at the expected rate". `results.schema.json` has STRAFE in its lists of checks, and the GUI shows five wheeled
+  checks.
 
 ### Fixed
 

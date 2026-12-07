@@ -20,6 +20,7 @@ def test_the_rover_is_planned_as_a_wheeled_robot(rover):
     assert [c for c in TITLES if plan.runs(c)] == ["LOAD", "STAND", "DRIVE", "TURN"]
     assert plan.skip["DROP"] == "a wheeled robot: STAND drops it instead"
     assert plan.skip["STEER"] == "a differential robot does not steer: see TURN"
+    assert plan.skip["STRAFE"] == "a differential robot does not drive sideways: only omni wheels do"
     assert make_plan(rover, "fake", frozenset(TITLES), Settings(floor=False)).skip["STAND"] == (
         "the run has no floor (--no-floor)"
     )
@@ -113,10 +114,68 @@ def test_a_full_run_on_the_rover(rover):
     run = run_checks(engine, rover, Settings())
     assert engine.hold_base == BASE_LIFT
     verdicts = {r.id: r.verdict for r in run.results}
-    assert {c: verdicts[c] for c in ("LOAD", "STAND", "DRIVE", "TURN", "STEER")} == {
+    assert {c: verdicts[c] for c in ("LOAD", "STAND", "DRIVE", "STRAFE", "TURN", "STEER")} == {
         "LOAD": "PASS",
         "STAND": "PASS",
         "DRIVE": "PASS",
+        "STRAFE": "N/A",
         "TURN": "PASS",
         "STEER": "N/A",
     }
+
+
+def test_an_omni_robot_is_planned_to_drive_sideways(omni):
+    plan = make_plan(omni, "fake", frozenset(TITLES), Settings())
+    assert [c for c in TITLES if plan.runs(c)] == ["LOAD", "STAND", "DRIVE", "STRAFE", "TURN"]
+    assert plan.skip["STEER"] == "an omni robot does not steer: see TURN"
+
+
+def test_omni_wheel_commands(omni):
+    """Wheels at 45, 135, 225 and 315 deg, 0.15 m from the centre, roll the robot along (1, -1), (1, 1), (-1, 1)
+    and (-1, -1), over the square root of 2. Each rolls its rim at the speed, along its roll, of the robot's point
+    above it: 0.5 m/s over the root of 2, at a radius of 0.05 m, is 7.07 rad/s."""
+    drive, strafe, turn = (commands(omni.wheeled, c) for c in ("DRIVE", "STRAFE", "TURN"))
+    names = ("wheel_0_joint", "wheel_1_joint", "wheel_2_joint", "wheel_3_joint")
+    assert [drive.wheels[n] for n in names] == pytest.approx([7.071068, 7.071068, -7.071068, -7.071068])
+    assert [strafe.wheels[n] for n in names] == pytest.approx([-7.071068, 7.071068, 7.071068, -7.071068])
+    assert sorted(drive.wheels) == sorted(strafe.wheels) == list(names)
+    # to the left at 0.5 / 0.15 rad/s: each wheel, 0.15 m out, rolls its rim back along its roll at 0.5 m/s
+    assert turn.yaw_rate == pytest.approx(0.5 / 0.15)
+    assert turn.wheels == dict.fromkeys(names, pytest.approx(-10.0))
+    assert (drive.speed, strafe.seconds, turn.seconds) == (0.5, 4.0, 4.0)
+
+
+def sideways(speed=0.5, drift=0.0, seconds=4.0):
+    t = np.arange(0, seconds + 1e-9, 0.02)
+    return path(np.c_[t, drift * t, speed * t, np.zeros_like(t), np.zeros_like(t)])
+
+
+def test_evaluate_strafe(omni):
+    sent = Commands({}, seconds=4.0, speed=0.5)
+    ok, detail, found = evaluate(omni.wheeled, "STRAFE", sent, sideways())
+    assert ok and detail == "speed 0.500 m/s (commanded 0.500), drift along X 0 mm over 1.25 m, heading change 0.0 deg"
+    assert [m.quantity for m in found] == ["distance along +Y", "speed error", "drift along X", "heading change"]
+    assert not evaluate(omni.wheeled, "STRAFE", sent, sideways(drift=0.1))[0]  # 20 % along X
+    # omni wheels without rollers barely move sideways: LeKiwi's URDF went 0.6 % of the speed in Newton
+    stuck = evaluate(omni.wheeled, "STRAFE", sent, sideways(speed=0.003))
+    assert not stuck[0] and [m.quantity for m in stuck[2] if not m.ok] == ["speed error"]
+    ahead = evaluate(omni.wheeled, "STRAFE", sent, straight())
+    assert not ahead[0] and ahead[1].endswith("; the robot moved toward +X")
+    # omni wheels send the robot whichever way its front faces: no hint to turn the model
+    wrong_way = evaluate(omni.wheeled, "DRIVE", sent, sideways())
+    assert not wrong_way[0] and wrong_way[1].endswith("sideways drift 1250 mm over 0.00 m, heading change 0.0 deg; "
+                                                      "the robot moved toward +Y")  # fmt: skip
+
+
+def test_a_full_run_on_the_omni_robot(omni):
+    run = run_checks(IdealEngine(), omni, Settings())
+    verdicts = {r.id: r.verdict for r in run.results}
+    assert {c: verdicts[c] for c in ("STAND", "DRIVE", "STRAFE", "TURN", "STEER")} == {
+        "STAND": "PASS",
+        "DRIVE": "PASS",
+        "STRAFE": "PASS",
+        "TURN": "PASS",
+        "STEER": "N/A",
+    }
+    strafe = next(r for r in run.results if r.id == "STRAFE")
+    assert strafe.detail.startswith("speed 0.500 m/s (commanded 0.500), drift along X 0 mm")

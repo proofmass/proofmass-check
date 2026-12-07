@@ -266,7 +266,7 @@ without starting an engine. `--out FILE` writes the JSON to a file.
   `engines/physx.py` imports isaacsim at the top. So what depends only on the asset is in
   `engines/capabilities.py`, which imports no engine, and the engines take it from there: PhysX
   runs only LOAD, INERTIA, DROP and PASSIVE on an asset without PhysicsArticulationRootAPI, and Newton does
-  not run SPEED, STAND, DRIVE, TURN and STEER. The variant sets each engine reads, and whether it
+  not run SPEED. The variant sets each engine reads, and whether it
   reads MjcActuator, are there too.
 - **In the GUI:** the server runs inspect as a process of its own, never in its own process: in
   the GUI's Python when it has pxr, else in Newton's Python. It keeps the last 8 inspections.
@@ -498,8 +498,8 @@ the matrix of a folder.
 
 ### 6.3 Batch view (phase 1; live in phase 2, built)
 
-- **Matrix:** one row per asset and engine, one column per check. The four wheeled checks share one
-  column that opens into four. A cell shows PASS, FAIL, `N/A`, error, running or waiting, as a
+- **Matrix:** one row per asset and engine, one column per check. The five wheeled checks share one
+  column that opens into five. A cell shows PASS, FAIL, `N/A`, error, running or waiting, as a
   colour and a sign, never as a colour only.
 - **Each row:** the run's verdict, its seconds, and its highest margin. A run with
   `engine_cannot_run` carries "N not run" next to its verdict, and a banner above the matrix says

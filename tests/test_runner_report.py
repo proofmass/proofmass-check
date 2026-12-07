@@ -21,7 +21,7 @@ def test_a_full_run_on_the_gripper(gripper, tmp_path):
     assert [(r.id, r.verdict) for r in run.results] == [
         ("LOAD", "PASS"), ("INERTIA", "N/A"), ("DROP", "N/A"), ("HOLD", "PASS"), ("TRACK", "PASS"), ("LIMIT", "PASS"),
         ("STABLE", "PASS"), ("SPEED", "N/A"), ("PASSIVE", "N/A"), ("GRIP", "PASS"), ("SHAKE", "PASS"),
-        ("STAND", "N/A"), ("DRIVE", "N/A"), ("TURN", "N/A"), ("STEER", "N/A"),
+        ("STAND", "N/A"), ("DRIVE", "N/A"), ("STRAFE", "N/A"), ("TURN", "N/A"), ("STEER", "N/A"),
     ]  # fmt: skip
     data = report.to_dict(run)
     jsonschema.validate(data, SCHEMA)
