@@ -1,10 +1,10 @@
 # SPDX-FileCopyrightText: 2026 Paweł Kikta
 # SPDX-License-Identifier: Apache-2.0
-"""STAND, DRIVE, TURN and STEER: a wheeled robot stands, drives straight and turns.
+"""STAND, DRIVE, STRAFE, TURN and STEER: a wheeled robot stands, drives straight and sideways, and turns.
 
 The robot is described by SimReady_Metadata.mobile (docs/wheeled-robots.md). Every engine gets the
 same wheel speeds and steering angles, and the result is judged on the path of one point: the
-centre of the driven axle, which the robot turns about.
+centre of the driven axle, which the robot turns about (of an omni robot, the centre of its driven wheels).
 """
 
 import math
@@ -41,6 +41,8 @@ def commands(base: WheeledBase, check_id: str) -> Commands:
     v = drive_speed(base)
     if check_id == "STAND":  # wheels braked
         return Commands(wheels={w.name: 0.0 for w in driven}, speed=v)
+    if base.drive == "omni":
+        return _omni_commands(base, driven, v, check_id)
     if check_id == "DRIVE":
         return Commands({w.name: v / w.radius * w.spin for w in driven}, seconds=rules.DRIVE_SECONDS, speed=v)
     if check_id == "TURN":  # left wheels back, right wheels forward: the robot turns left
@@ -72,6 +74,27 @@ def _steer_commands(base: WheeledBase, driven, v: float) -> Commands:
     wheels = {w.name: v * (radius - (w.centre[1] - base.axle_centre[1])) / radius / w.radius * w.spin for w in driven}
     seconds = min(rules.STEER_MAX_SECONDS, 0.5 * math.pi * radius / v + 1.0)  # a quarter circle and 1 s
     return Commands(wheels, steer, seconds, v, radius=radius)
+
+
+def _omni_commands(base: WheeledBase, driven, v: float, check_id: str) -> Commands:
+    """DRIVE along +X, STRAFE along +Y, or TURN in place to the left, on omni wheels.
+
+    An omni wheel rolls the robot along its roll direction and slides freely across it, on its rollers. Each
+    driven wheel gets the speed that rolls its rim at the speed, along its roll direction, of the point of the
+    robot above it: the velocity v plus the yaw rate times the point's lever about the centre. TURN's yaw rate,
+    2 x speed / track, rolls a wheel at the mean distance from the centre at the test speed.
+    """
+    velocity, rate, seconds = {
+        "DRIVE": ((v, 0.0), 0.0, rules.DRIVE_SECONDS),
+        "STRAFE": ((0.0, v), 0.0, rules.DRIVE_SECONDS),
+        "TURN": ((0.0, 0.0), 2 * v / base.track, rules.TURN_SECONDS),
+    }[check_id]
+    wheels = {}
+    for w in driven:
+        dx, dy = w.centre[0] - base.axle_centre[0], w.centre[1] - base.axle_centre[1]
+        point = (velocity[0] - rate * dy, velocity[1] + rate * dx)
+        wheels[w.name] = (w.roll[0] * point[0] + w.roll[1] * point[1]) / w.radius * w.spin
+    return Commands(wheels, seconds=seconds, speed=v, yaw_rate=rate if check_id == "TURN" else None)
 
 
 def axle_path(asset: Asset, trace: BaseTrace) -> np.ndarray:
@@ -107,29 +130,8 @@ def evaluate(base: WheeledBase, check_id: str, sent: Commands, path: np.ndarray)
             _asset("speed", speed, rules.STAND_SPEED, "m/s", speed < rules.STAND_SPEED),
         ]
         return _all_ok(found), f"tilt {tilt_deg:.2f} deg, speed {speed * 1000:.1f} mm/s after the drop", found
-    if check_id == "DRIVE":
-        dx, dy = x[after][-1] - x[after][0], y[after][-1] - y[after][0]
-        speed = math.hypot(dx, dy) / span
-        turn = math.degrees(abs(yaw[-1] - yaw[0]))
-        detail = (
-            f"speed {speed:.3f} m/s (commanded {sent.speed:.3f}), sideways drift {abs(dy) * 1000:.0f} mm "
-            f"over {abs(dx):.2f} m, heading change {turn:.1f} deg"
-        )
-        forward = dx > 0 and abs(dy) <= abs(dx)
-        error, allowed = abs(speed - sent.speed), rules.DRIVE_SPEED_TOL * sent.speed
-        # The drift may be as large as the heading turn: one angle, DRIVE_YAW_TOL_DEG, for where it points and goes.
-        drift, most_drift = abs(dy), math.tan(math.radians(rules.DRIVE_YAW_TOL_DEG)) * abs(dx)
-        found = [
-            _asset("distance along +X", dx, 0.0, "m", forward, "min"),
-            _asset("speed error", error, allowed, "m/s", error <= allowed),
-            _asset("sideways drift", drift, most_drift, "m", drift <= most_drift),
-            _asset("heading change", math.radians(turn), math.radians(rules.DRIVE_YAW_TOL_DEG), "rad",
-                   turn <= rules.DRIVE_YAW_TOL_DEG),
-        ]  # fmt: skip
-        if not forward:
-            side = "-X" if abs(dx) >= abs(dy) else ("+Y" if dy > 0 else "-Y")
-            return False, detail + f"; the robot drove toward {side}: turn the model so its front faces +X", found
-        return _all_ok(found), detail, found
+    if check_id in ("DRIVE", "STRAFE"):
+        return _straight(check_id, base.drive == "omni", sent, x[after], y[after], yaw, span)
     if check_id == "TURN":
         rate = (yaw[after][-1] - yaw[after][0]) / span
         drift = float(np.max(np.hypot(x - x[0], y - y[0])))
@@ -168,6 +170,44 @@ def evaluate(base: WheeledBase, check_id: str, sent: Commands, path: np.ndarray)
         ]
         return _all_ok(found), detail, found
     raise ValueError(check_id)
+
+
+def _straight(check_id: str, omni: bool, sent: Commands, x: np.ndarray, y: np.ndarray, yaw: np.ndarray, span: float):
+    """DRIVE along +X, or STRAFE along +Y: the speed, the drift across the way, and the heading change.
+
+    x and y are the path after the start-up. A robot that goes the wrong way gets a hint: turn the model, unless it
+    is on omni wheels, whose rolls send it whichever way its front faces.
+    """
+    sideways = check_id == "STRAFE"
+    ahead, across = (y, -x) if sideways else (x, y)  # STRAFE's way is DRIVE's turned 90 deg to the left
+    da, dc = ahead[-1] - ahead[0], across[-1] - across[0]
+    speed = math.hypot(da, dc) / span
+    turn = math.degrees(abs(yaw[-1] - yaw[0]))
+    drift_name = "drift along X" if sideways else "sideways drift"
+    detail = (
+        f"speed {speed:.3f} m/s (commanded {sent.speed:.3f}), {drift_name} {abs(dc) * 1000:.0f} mm "
+        f"over {abs(da):.2f} m, heading change {turn:.1f} deg"
+    )
+    forward = da > 0 and abs(dc) <= abs(da)
+    error, allowed = abs(speed - sent.speed), rules.DRIVE_SPEED_TOL * sent.speed
+    # The drift may be as large as the heading turn: one angle, DRIVE_YAW_TOL_DEG, for where it points and goes.
+    drift, most_drift = abs(dc), math.tan(math.radians(rules.DRIVE_YAW_TOL_DEG)) * abs(da)
+    found = [
+        _asset(f"distance along {'+Y' if sideways else '+X'}", da, 0.0, "m", forward, "min"),
+        _asset("speed error", error, allowed, "m/s", error <= allowed),
+        _asset(drift_name, drift, most_drift, "m", drift <= most_drift),
+        _asset("heading change", math.radians(turn), math.radians(rules.DRIVE_YAW_TOL_DEG), "rad",
+               turn <= rules.DRIVE_YAW_TOL_DEG),
+    ]  # fmt: skip
+    if forward:
+        return _all_ok(found), detail, found
+    if sideways:
+        toward = "-Y" if abs(da) >= abs(dc) else ("-X" if dc > 0 else "+X")
+    else:
+        toward = "-X" if abs(da) >= abs(dc) else ("+Y" if dc > 0 else "-Y")
+    if omni:
+        return False, detail + f"; the robot moved toward {toward}", found
+    return False, detail + f"; the robot drove toward {toward}: turn the model so its front faces +X", found
 
 
 def _asset(quantity: str, value: float, limit: float, unit: str, ok, bound="max") -> Measurement:

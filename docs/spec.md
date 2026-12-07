@@ -1,6 +1,8 @@
 # proofmass-check specification
 
-Version 0.11 (draft). Version 0.11 reads the volume of a body's colliders (section 2) and gives a
+Version 0.12 (draft). Version 0.12 adds robots on omni wheels: STRAFE drives them sideways, and DRIVE
+and TURN give each wheel the speed that its roll direction needs (sections 3 and 4.2).
+Version 0.11 reads the volume of a body's colliders (section 2) and gives a
 note when most of the mass is in parts of one density, as when a CAD tool gives every part its
 default material (section 3).
 Version 0.10 reads a joint's speed limit for its axis from
@@ -123,7 +125,8 @@ Missing data is not a failure of a check. A check that needs it reports `N/A`.
 | PASSIVE | a joint without a position drive has both limits, and follows no other joint | no such joint, or its damper holds each one (section 4.1) |
 | GRIP, SHAKE | a gripper site has `gripper_maxPayload`, sits on a body, and the gripper is fixed to the world or held | the reason for each site |
 | STAND, DRIVE | the asset is a wheeled robot and the run has a floor | not a wheeled robot |
-| TURN | a wheeled robot with differential or skid-steer drive | an Ackermann robot steers instead |
+| STRAFE | a wheeled robot with omni drive | other robots do not drive sideways |
+| TURN | a wheeled robot with differential, skid-steer or omni drive | an Ackermann robot steers instead |
 | STEER | a wheeled robot with Ackermann drive | other robots turn instead |
 
 "Fixed to the world" means a fixed joint with one side empty. A wheeled robot is an asset whose
@@ -302,11 +305,21 @@ limits, so PASSIVE does not push it.
 ### 4.2 Wheeled robots
 
 The robot's front faces +X, left is +Y and up is +Z (ROS REP-103). Every check follows one point:
-the centre of the driven axle, which the robot turns about. Its pose is recorded every
+the centre of the driven axle, which the robot turns about (on omni wheels, the centre of the driven
+wheels). Its pose is recorded every
 `BASE_SAMPLE_DT` = 0.02 s. The robot drives at `WHEEL_SPEED` = 0.5 m/s, or at
 `WHEEL_LIMIT_FRACTION` = 0.5 of the slowest driven wheel's speed limit when that is lower.
 Speeds and rates are measured after a start-up of `STARTUP_S` = 1.5 s, or of
 `STARTUP_FRACTION` = 0.4 of the run when that is shorter.
+
+**Omni wheels.** An omni wheel has rollers around its rim. It rolls the robot along one direction,
+its roll ([wheeled-robots.md](wheeled-robots.md)), and slides across it on its rollers, so a robot
+on three or more of them can drive in any direction and turn at the same time. Each driven wheel
+gets the speed that rolls its rim, along its roll, at the speed of the robot's point above it:
+the robot's velocity plus the yaw rate times that point's lever about the centre. DRIVE asks for the
+test speed along +X, STRAFE for the test speed along +Y, and TURN for a turn in place at
+2 × speed / track. An omni robot's track is twice the mean distance of its driven wheels from their
+centre, so in TURN a wheel at that distance rolls at the test speed.
 
 #### STAND: it stands upright and still
 
@@ -317,18 +330,37 @@ Speeds and rates are measured after a start-up of `STARTUP_S` = 1.5 s, or of
 
 #### DRIVE: it drives straight at the commanded speed
 
-- **Setup:** every driven wheel forward at the test speed, for `DRIVE_SECONDS` = 4.0 s.
+- **Setup:** every driven wheel forward at the test speed (on omni wheels, the speeds that drive
+  the robot along +X), for `DRIVE_SECONDS` = 4.0 s.
 - **Rule:** it moves toward +X; its speed is within `DRIVE_SPEED_TOL` = 0.1 of the command; it
   drifts sideways less than tan(`DRIVE_YAW_TOL_DEG`) of the distance, and its heading changes less than
   `DRIVE_YAW_TOL_DEG` = 3.0 degrees. One angle bounds both where the robot points and where it goes. A
   robot that turns 2.6 deg as it starts and then drives straight drifts 4.5 % of the distance: it
   passes both. A robot that drives a curve turns more than 3 deg on the way and fails the heading.
 
-#### TURN: it turns in place (differential and skid-steer drive)
+#### STRAFE: it drives sideways at the commanded speed (omni drive)
 
-- **Setup:** left wheels backward and right wheels forward at the test speed, for
-  `TURN_SECONDS` = 4.0 s. The expected yaw rate is 2 × speed / track.
-- **Rule (differential):** the yaw rate is within `TURN_TOL` = 0.15 of the expected rate, and the
+- **Why:** a robot on omni wheels is built to drive in any direction, and it can only if the
+  rollers of its wheels turn. DRIVE tests one direction. STRAFE tests the direction across it,
+  which needs the rollers of other wheels: on LeKiwi, a robot on three omni wheels, DRIVE turns
+  the rollers of its two front wheels only, and STRAFE those of all three. A model that makes each
+  wheel one rigid body, rollers and all, looks right and turns in place, as each wheel then rolls
+  along its rim, but its wheels can only skid across. LeKiwi's URDF makes its wheels so. In
+  Newton, with drives of our own (the URDF has none), it drove sideways at 0.028 m/s of the
+  0.120 m/s commanded. With the rollers of the same wheel mesh as bodies of their own, it drove
+  at 0.110 m/s.
+- **Setup:** the wheel speeds that drive the robot along +Y at the test speed, without turning,
+  for `DRIVE_SECONDS`.
+- **Rule:** as DRIVE, turned to +Y: it moves toward +Y; its speed is within `DRIVE_SPEED_TOL` of
+  the command; it drifts along X less than tan(`DRIVE_YAW_TOL_DEG`) of the distance, and its
+  heading changes less than `DRIVE_YAW_TOL_DEG`.
+
+#### TURN: it turns in place (differential, skid-steer and omni drive)
+
+- **Setup:** left wheels backward and right wheels forward at the test speed (on omni wheels, the
+  speeds of a turn in place to the left), for `TURN_SECONDS` = 4.0 s. The expected yaw rate is
+  2 × speed / track.
+- **Rule (differential and omni):** the yaw rate is within `TURN_TOL` = 0.15 of the expected rate, and the
   axle centre moves less than `TURN_DRIFT` = 0.05 m.
 - **Rule (skid steer):** a skid-steer robot turns by sliding its wheels, so its rate depends on the
   engine's friction model. It must turn left faster than `SKID_TURN_MIN` = 0.1 of the expected rate,
@@ -485,11 +517,14 @@ site, or empty for the whole asset), a case, a quantity, a value and a limit in 
 | SHAKE | site | slip along the pads: `GRIP_SLIP` |
 | STAND | asset | tilt: `STAND_TILT_DEG`; speed: `STAND_SPEED` |
 | DRIVE | asset | distance along +X (`min`): 0, and the sideways drift no larger; speed error: `DRIVE_SPEED_TOL` of the command; sideways drift: tan(`DRIVE_YAW_TOL_DEG`) of the distance; heading change: `DRIVE_YAW_TOL_DEG` |
-| TURN | asset | differential: yaw rate error, `TURN_TOL` of the expected rate, and centre drift, `TURN_DRIFT`. Skid steer: yaw rate (`min`), `SKID_TURN_MIN` of the expected rate, and centre drift, one track width |
+| STRAFE | asset | as DRIVE, along +Y: distance along +Y (`min`): 0, and the drift along X no larger; speed error; drift along X; heading change |
+| TURN | asset | differential and omni: yaw rate error, `TURN_TOL` of the expected rate, and centre drift, `TURN_DRIFT`. Skid steer: yaw rate (`min`), `SKID_TURN_MIN` of the expected rate, and centre drift, one track width |
 | STEER | asset | turning radius error: `TURN_TOL` of the Ackermann radius; yaw rate (`min`): 0 |
 
 ## 7. Not in this version
 
+- Mecanum wheels, whose rollers turn at 45 deg to the wheel's axis: the checks know omni wheels,
+  whose rollers turn across it.
 - Wheeled robots without `SimReady_Metadata.mobile`: the checks do not find their wheels yet.
 - Visual and material checks. NVIDIA's validator covers them.
 - Speed of the simulation.

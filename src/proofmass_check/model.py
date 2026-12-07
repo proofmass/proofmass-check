@@ -189,6 +189,9 @@ class Wheel:
     spin: int  # +1 or -1: the sign of the joint speed that rolls the robot forward
     centre: np.ndarray  # m, in the file pose
     max_speed: float | None = None  # rad/s
+    # (x, y): the direction in which the speed `spin` rolls the robot. Forward (+X) unless the description gives
+    # another: an omni wheel rolls the robot across its axis, whichever way that points.
+    roll: tuple[float, float] = (1.0, 0.0)
 
 
 @dataclass(frozen=True)
@@ -208,10 +211,10 @@ class SteeringJoint:
 class WheeledBase:
     """The base of a wheeled robot. The front faces +X, left is +Y, up is +Z (ROS REP-103)."""
 
-    drive: str  # "differential", "skid_steer" or "ackermann"
+    drive: str  # "differential", "skid_steer", "ackermann" or "omni"
     radius: float  # m, mean radius of the driven wheels
-    track: float  # m, between the left and the right driven wheels
-    axle_centre: np.ndarray  # (x, y) of the driven axle's centre, m. The robot turns about it.
+    track: float  # m, between the left and the right driven wheels; omni: twice their mean distance from the centre
+    axle_centre: np.ndarray  # (x, y) of the driven axle's centre, m (omni: of the driven wheels). It turns about it.
     wheels: tuple[Wheel, ...]
     steering: tuple[SteeringJoint, ...] = ()
     wheelbase: float | None = None  # m, Ackermann only: from the driven axle to the steering joints

@@ -178,7 +178,7 @@ def _result(d: dict) -> str:
     if wheels:
         why = (
             f"{', '.join(wheels)} look like wheels, but the asset has no SimReady_Metadata.mobile, so STAND, "
-            "DRIVE, TURN and STEER did not run."
+            "DRIVE, STRAFE, TURN and STEER did not run."
         )
         marks.append(f'<span class=badge title="{escape(why)}">wheels not checked</span>')
     fingers = d.get("gripper_without_site", [])

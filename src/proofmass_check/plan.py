@@ -82,7 +82,7 @@ def make_plan(
     if wheels:  # a robot on wheels without its description would pass on LOAD and DROP alone
         notes.append(
             f"{', '.join(wheels)} look like wheels (no limits, a horizontal axis, a velocity drive), but the asset "
-            "has no SimReady_Metadata.mobile, so STAND, DRIVE, TURN and STEER do not run: proofmass-check "
+            "has no SimReady_Metadata.mobile, so STAND, DRIVE, STRAFE, TURN and STEER do not run: proofmass-check "
             "describe-wheels proposes one (docs/wheeled-robots.md)"
         )
     fingers = _fingers(asset) if not asset.sites else []
@@ -95,7 +95,7 @@ def make_plan(
     if unlimited:  # an ideal motor gives any torque, so DRIVE passes however weak the real motor is
         notes.append(
             f"{', '.join(unlimited)} have no force limit (maxForce), so their motors give any torque: STAND, DRIVE, "
-            "TURN and STEER do not test whether the motors can move the robot (docs/spec.md, section 3)"
+            "STRAFE, TURN and STEER do not test whether the motors can move the robot (docs/spec.md, section 3)"
         )
     uniform, density, share = _one_density(asset)
     notes += _one_density_note(uniform, density, share)
@@ -272,11 +272,15 @@ def _drive_skips(driven, limited, speed_limited) -> dict[str, str]:
 
 
 def _wheel_skips(asset: Asset, settings: Settings) -> dict[str, str]:
-    wheel_checks = ("STAND", "DRIVE", "TURN", "STEER")
+    wheel_checks = ("STAND", "DRIVE", "STRAFE", "TURN", "STEER")
     if asset.wheeled is None:
         return dict.fromkeys(wheel_checks, "not a wheeled robot (no SimReady_Metadata.mobile)")
     if not settings.floor:
         return dict.fromkeys(wheel_checks, "the run has no floor (--no-floor)")
-    if asset.wheeled.drive == "ackermann":
-        return {"TURN": "an Ackermann robot turns by steering: see STEER"}
-    return {"STEER": f"a {asset.wheeled.drive} robot does not steer: see TURN"}
+    drive = asset.wheeled.drive
+    sideways = f"a {drive} robot does not drive sideways: only omni wheels do"
+    if drive == "ackermann":
+        return {"TURN": "an Ackermann robot turns by steering: see STEER", "STRAFE": sideways}
+    if drive == "omni":
+        return {"STEER": "an omni robot does not steer: see TURN"}
+    return {"STEER": f"a {drive} robot does not steer: see TURN", "STRAFE": sideways}

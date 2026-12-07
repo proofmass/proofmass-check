@@ -6,7 +6,7 @@ import math
 import numpy as np
 import pytest
 import usd_assets
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, Vt
 
 from proofmass_check.usd_reader import (
     CUBE_CORNERS,
@@ -390,6 +390,23 @@ def test_physx_friction_efforts_per_axis(tmp_path):
     assert (door.physx_static_friction_effort, door.physx_dynamic_friction_effort) == (3.5, 2.0)
     assert (drawer.physx_static_friction_effort, drawer.physx_dynamic_friction_effort) == (20.0, 15.0)
     assert door.physx_friction == 0.0  # the coefficient of physxJoint:jointFriction stays apart
+
+
+def test_a_wheel_rolls_forward_unless_its_description_says_otherwise(rover, omni, tmp_path):
+    assert [w.roll for w in rover.wheeled.wheels] == [(1.0, 0.0), (1.0, 0.0)]
+    assert omni.wheeled.drive == "omni" and omni.wheeled.wheels[0].roll == pytest.approx((0.7071068, -0.7071068))
+    path = usd_assets.omni(tmp_path / "omni.usda")
+    layer = Sdf.Layer.FindOrOpen(str(path))
+    data = dict(layer.customLayerData)
+    data["SimReady_Metadata"]["mobile"]["wheels"]["wheel_0_joint"]["roll"] = Vt.DoubleArray([0.0, 2.0])
+    layer.customLayerData = data
+    layer.Save()
+    assert read_asset(path).wheeled.wheels[0].roll == (0.0, 1.0)  # a unit vector
+    data["SimReady_Metadata"]["mobile"]["wheels"]["wheel_0_joint"]["roll"] = Vt.DoubleArray([0.0, 0.0])
+    layer.customLayerData = data
+    layer.Save()
+    with pytest.raises(AssetError, match="roll"):
+        read_asset(path)
 
 
 def test_the_root_body_with_joints_written_from_the_outer_links_in(rover, arm, loose_arm):

@@ -95,7 +95,8 @@ class IdealEngine:
         return IdealGrip(setup, self)
 
     def drive(self, wheels, steer, seconds, lift, sample):
-        """A robot on wheels that never slip: the left and right wheel speeds set its speed and yaw rate."""
+        """A robot on wheels that never slip: the left and right wheel speeds set its speed and yaw rate. Omni
+        wheels set its velocity and yaw rate, as least squares fits them to what each wheel rolls along its roll."""
         record(self.recorder, self.asset, seconds)
         base = self.asset.wheeled
         by_name = {w.name: w for w in base.wheels}
@@ -104,18 +105,28 @@ class IdealEngine:
             speeds = [v * by_name[n].radius * by_name[n].spin for n, v in wheels.items() if by_name[n].side == side]
             return sum(speeds) / len(speeds) if speeds else 0.0
 
-        left, right = side_speed("left"), side_speed("right")
-        speed, rate = (left + right) / 2, (right - left) / base.track
+        if base.drive == "omni":
+            rows, rolled = [], []
+            for name, v in wheels.items():
+                w = by_name[name]
+                dx, dy = w.centre[0] - base.axle_centre[0], w.centre[1] - base.axle_centre[1]
+                rows.append([w.roll[0], w.roll[1], w.roll[1] * dx - w.roll[0] * dy])
+                rolled.append(v * w.radius * w.spin)
+            vx, vy, rate = np.linalg.lstsq(np.array(rows), np.array(rolled), rcond=None)[0]
+        else:
+            left, right = side_speed("left"), side_speed("right")
+            vx, vy, rate = (left + right) / 2, 0.0, (right - left) / base.track
         root = self.asset.bodies[self.asset.root_body].pose[:3, 3]
         axle0 = np.array([base.axle_centre[0], base.axle_centre[1], root[2]])
         times, positions, rotations = [], [], []
         for k in range(round(seconds / sample) + 1):
             t = k * sample
             yaw = rate * t
-            if rate:
-                x, y = speed / rate * math.sin(yaw), speed / rate * (1 - math.cos(yaw))
+            if rate:  # the body's velocity (vx, vy) turns with it
+                ahead, aside = math.sin(yaw), 1 - math.cos(yaw)
+                x, y = (vx * ahead - vy * aside) / rate, (vx * aside + vy * ahead) / rate
             else:
-                x, y = speed * t, 0.0
+                x, y = vx * t, vy * t
             r = np.array([[math.cos(yaw), -math.sin(yaw), 0], [math.sin(yaw), math.cos(yaw), 0], [0, 0, 1]])
             times.append(t)
             positions.append(axle0 + np.array([x, y, 0.0]) - r @ (axle0 - root))

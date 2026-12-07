@@ -653,6 +653,7 @@ def _read_wheeled(layer) -> WheeledBase | None:
                 spin=int(w["spin"]),
                 centre=np.array(list(w["center"]), float),
                 max_speed=float(w["max_speed"]) if "max_speed" in w else None,
+                **({"roll": _unit_xy(w["roll"])} if "roll" in w else {}),
             )
             for name, w in dict(data["wheels"]).items()
         )
@@ -680,3 +681,11 @@ def _read_wheeled(layer) -> WheeledBase | None:
         )
     except (KeyError, TypeError, ValueError) as e:
         raise AssetError(f"SimReady_Metadata.mobile is not complete: {e!r}") from e
+
+
+def _unit_xy(value) -> tuple[float, float]:
+    x, y = (float(v) for v in list(value)[:2])
+    length = math.hypot(x, y)
+    if not length:
+        raise ValueError("a wheel's roll is (0, 0)")
+    return x / length, y / length

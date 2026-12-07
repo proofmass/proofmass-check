@@ -164,6 +164,15 @@ def test_a_rover_stands_drives_and_turns(engine, rover):
     for check_id in ("LOAD", "STAND", "DRIVE", "TURN"):
         expect(results, check_id)
     expect(results, "STEER", "N/A")  # a differential robot
+    expect(results, "STRAFE", "N/A")  # it has no omni wheels
+
+
+def test_a_robot_on_omni_wheels_drives_sideways(engine, omni):
+    """Its wheels' rollers turn, so it drives along +X and +Y and turns in place."""
+    results = verdicts(engine, omni)
+    for check_id in ("LOAD", "STAND", "DRIVE", "STRAFE", "TURN"):
+        expect(results, check_id)
+    expect(results, "STEER", "N/A")
 
 
 def test_a_car_with_ideal_motors_drives_and_steers(engine, tmp_path):
@@ -184,6 +193,7 @@ def test_a_car_steers(engine, car):
     for check_id in ("LOAD", "HOLD", "TRACK", "LIMIT", "STABLE", "STAND", "DRIVE", "STEER"):
         expect(results, check_id)
     expect(results, "TURN", "N/A")  # an Ackermann robot
+    expect(results, "STRAFE", "N/A")
 
 
 def test_a_reset_puts_a_mimic_follower_at_its_rest_position(engine, mimic_gripper):

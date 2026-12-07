@@ -27,8 +27,9 @@ TITLES = {
     "GRIP": f"holds {rules.GRIP_LOAD:.0%} of gripper_maxPayload pulled two ways",
     "SHAKE": f"holds {rules.GRIP_LOAD:.0%} of gripper_maxPayload shaken at up to 2 g",
     "STAND": f"dropped from {rules.DROP_HEIGHT * 100:g} cm with its wheels braked, stands upright and still",
-    "DRIVE": "all driven wheels forward: drives straight along +X at the commanded speed",
-    "TURN": "wheels in opposite directions: turns in place at the expected rate",
+    "DRIVE": "drives straight along +X at the commanded speed",
+    "STRAFE": "omni wheels: drives sideways along +Y at the commanded speed, without turning",
+    "TURN": "turns in place at the expected rate",
     "STEER": f"steered to {rules.STEER_FRACTION:.0%} of its range: drives a circle of the Ackermann radius",
 }
 

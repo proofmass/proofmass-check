@@ -55,12 +55,15 @@ def test_no_description_without_a_driven_wheel_on_each_side(rover):
     assert mobile is None and "no driven wheel on each side" in notes[-1]
 
 
-def test_steering_joints_need_their_maker(rover):
+def test_steering_joints_need_their_maker(car, rover):
+    mobile, notes = wheels.derive(dataclasses.replace(car, wheeled=None))
+    assert mobile is None and notes[0].startswith("left_steer_joint, right_steer_joint look like steering joints")
+    # a joint about a vertical axis with a position drive and no wheel below it, as an arm's, does not steer
     left = next(j for j in rover.joints if j.name == "left_wheel_joint")
-    knuckle = dataclasses.replace(left, name="knuckle", direction=np.array([0.0, 0.0, 1.0]), drive=dataclasses.replace(
+    pan = dataclasses.replace(left, name="pan", direction=np.array([0.0, 0.0, 1.0]), drive=dataclasses.replace(
         left.drive, stiffness=100.0))  # fmt: skip
-    mobile, notes = wheels.derive(dataclasses.replace(rover, wheeled=None, joints=(*rover.joints, knuckle)))
-    assert mobile is None and notes[0].startswith("knuckle look like steering joints")
+    mobile, _ = wheels.derive(dataclasses.replace(rover, wheeled=None, joints=(*rover.joints, pan)))
+    assert mobile["drive"] == "differential" and sorted(mobile["wheels"]) == ["left_wheel_joint", "right_wheel_joint"]
 
 
 def test_describe_wheels_prints_and_writes(tmp_path, capsys):
@@ -81,3 +84,17 @@ def test_inspect_proposes_a_description(tmp_path):
     assert data["derived_mobile"]["mobile"]["drive"] == "differential"
     described = inspect_asset(usd_assets.rover(tmp_path / "described.usda"), "physx", [], Settings(), geometry=False)
     assert described["derived_mobile"] is None
+
+
+def test_the_derived_description_of_an_omni_robot(omni):
+    """Driven wheels whose axes point different ways are omni wheels. A wheel's rollers are not wheels, and the
+    wheel's radius reaches over them."""
+    mobile, notes = wheels.derive(dataclasses.replace(omni, wheeled=None))
+    assert mobile["drive"] == "omni" and sorted(mobile["wheels"]) == [f"wheel_{n}_joint" for n in range(4)]
+    assert mobile["radius"] == pytest.approx(0.05) and mobile["track"] == pytest.approx(0.3)
+    assert mobile["axle_center"] == pytest.approx([0.0, 0.0], abs=1e-9)
+    for wheel in omni.wheeled.wheels:
+        got = mobile["wheels"][wheel.name]
+        assert got["roll"] == pytest.approx(list(wheel.roll), abs=1e-6) and got["spin"] == 1
+        assert got["center"] == pytest.approx(list(wheel.centre), abs=1e-9)
+    assert any("check that each wheel has rollers" in n for n in notes)
