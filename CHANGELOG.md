@@ -8,17 +8,23 @@ and the spec version.
 
 ## [Unreleased]
 
-The checks follow docs/spec.md, version 0.14. Spec 0.14 gives a contact with the floor the same
-friction in every engine, so results of the checks on the floor can differ, most of all in Newton
-(Changed). Spec 0.13 adds scenarios, which run only with
-`--scenarios`: no check's rule or number changes, and a run without the option gives the results it
-gave. Spec 0.11 adds a note on masses of one density and
-its numbers; no check's rule or number changed. Spec 0.12 adds robots on omni wheels: the drive
-`omni`, and STRAFE, which drives such a robot sideways. DRIVE and TURN run on them too; their
-rules and numbers do not change. Newton now runs the
-wheeled checks, which it reported as N/A before. PhysX's floor is now one plane, so PhysX results
-of the checks on the floor can differ: Isaac Sim's TurtleBot3 now fails DRIVE in PhysX, and Limo
-fails TURN (Fixed).
+## [0.12.0] - 2026-12-07
+
+The checks follow docs/spec.md, version 0.14, so results of 0.11.0 (spec 0.10) and of this
+version are not compared.
+
+- Spec 0.11 adds a note on masses of one density, with its numbers. No check's rule or number
+  changes.
+- Spec 0.12 adds robots on omni wheels: the drive `omni`, and STRAFE, which drives such a robot
+  sideways. DRIVE and TURN run on them too; their rules and numbers do not change.
+- Spec 0.13 adds scenarios, which run only with `--scenarios`. No check's rule or number changes,
+  and a run without the option gives the results it gave.
+- Spec 0.14 gives a contact with the floor the same friction in every engine, so results of the
+  checks on the floor can differ, most of all in Newton (Changed).
+
+Newton now runs the wheeled checks, which it reported as N/A before. PhysX's floor is now one
+plane, so PhysX results of the checks on the floor can differ: Isaac Sim's TurtleBot3 now fails
+DRIVE in PhysX, and Limo fails TURN (Fixed).
 
 ### Added
 
@@ -714,7 +720,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/proofmass/proofmass-check/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/proofmass/proofmass-check/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/proofmass/proofmass-check/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/proofmass/proofmass-check/compare/v0.8.0...v0.9.0
