@@ -21,6 +21,7 @@ from proofmass_check import __version__, engines, replay, report
 from proofmass_check.checks import TITLES
 from proofmass_check.events import Events, asset_events
 from proofmass_check.rules import SETTLE_S, SPEC_VERSION, Settings
+from proofmass_check.scenarios import TITLES as SCENARIO_TITLES
 
 PASSED, FAILED, ERROR = 0, 1, 2
 
@@ -57,6 +58,11 @@ def _parser() -> argparse.ArgumentParser:
         help="folder for results.json, or with several assets for a folder per asset "
         "(default: ./proofmass-check-<asset name>)",
     )
+    run.add_argument(
+        "--scenarios",
+        action="store_true",
+        help="after the checks, run the scenarios: SLOPE for a wheeled robot (docs/spec.md, section 7)",
+    )
     run.add_argument("--events", type=Path, metavar="FILE", help="write the progress to FILE as JSON Lines")
     run.add_argument(
         "--replay",
@@ -92,7 +98,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     wheels.set_defaults(func=_describe_wheels)
 
-    listing = sub.add_parser("list-checks", help="list the checks and what each one tests")
+    listing = sub.add_parser("list-checks", help="list the checks and the scenarios, and what each one tests")
     listing.set_defaults(func=_list_checks)
 
     gui = sub.add_parser("gui", help="show results files in a page in the browser (docs/gui.md)")
@@ -115,6 +121,10 @@ def _parser() -> argparse.ArgumentParser:
 def _list_checks(_args) -> int:
     for check_id, title in TITLES.items():
         print(f"{check_id:8} {title}")
+    print()
+    print("Scenarios, with --scenarios:")
+    for scenario_id, title in SCENARIO_TITLES.items():
+        print(f"{scenario_id:8} {title}")
     return PASSED
 
 
@@ -267,7 +277,7 @@ def _run_in(engine, file: Path, args, settings: Settings, out: Path, events) -> 
         variants = usd_reader.choose_variants(file, engine.variant_sets, args.variant)
         asset = usd_reader.read_asset(file, variants)
         recorder = replay.Recorder.for_asset(asset) if args.replay else None
-        run = runner.run_checks(engine, asset, settings, events, recorder)
+        run = runner.run_checks(engine, asset, settings, events, recorder, args.scenarios)
     except (usd_reader.AssetError, engines.EngineBuildError) as e:  # about the asset: its message, no traceback
         print(f"proofmass-check: {e}", file=sys.stderr)
         return _stopped(file, args.engine, str(e), out, events, started, recorder)
@@ -278,11 +288,12 @@ def _run_in(engine, file: Path, args, settings: Settings, out: Path, events) -> 
     path = report.write(_with_replay(report.to_dict(run), recorder, out), out)
     for result in run.results:
         print(f"{result.verdict:4} {result.id:8} {result.detail}")
+    for scenario in run.scenarios or ():
+        print(f"scenario {scenario.id}: {scenario.verdict}, {scenario.detail}")
     for note in run.notes:
         print(f"note: {note}")
-    failed = sum(r.verdict == "FAIL" for r in run.results)
-    print(f"{'PASSED' if run.passed else f'FAILED ({failed})'} in {run.seconds} s; results in {path}")
-    events("end", passed=run.passed, failed=failed, results=str(path), seconds=run.seconds)
+    print(f"{'PASSED' if run.passed else f'FAILED ({run.failed})'} in {run.seconds} s; results in {path}")
+    events("end", passed=run.passed, failed=run.failed, results=str(path), seconds=run.seconds)
     return PASSED if run.passed else FAILED
 
 

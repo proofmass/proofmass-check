@@ -23,17 +23,19 @@ from proofmass_check import replay
 from proofmass_check.engines.base import (
     BaseTrace,
     DropOutcome,
+    EngineBuildError,
     GripOutcome,
     GripSetup,
     JointState,
     LoadOutcome,
     Motion,
+    World,
 )
 from proofmass_check.engines.capabilities import CAPABILITIES, supported
 from proofmass_check.geometry import matrix_to_quat, quat_to_matrix
 from proofmass_check.model import Asset, Joint
 from proofmass_check.replay import Recorder
-from proofmass_check.rules import GRAVITY
+from proofmass_check.rules import GRAVITY, MIN_FRICTION
 
 STEP = 1 / 240  # s
 ROOT = "/World/asset"  # where the asset is referenced on the test stage
@@ -113,15 +115,16 @@ class PhysxEngine:
 
     # --- scenes
 
-    def scene(self, step: float = STEP, box=None, held: bool = True):
-        """The current stage, or a new one when the asset, the step, the grip box or the base hold changes.
+    def scene(self, step: float = STEP, box=None, held: bool = True, world: World | None = None):
+        """The current stage, or a new one when the asset, the step, the grip box, the base hold or the world
+        changes. PhysX reads the gravity and the materials when the stage starts, so a world gets a stage of its own.
 
         held: hold the base as open's hold_base says. Only drop and drive leave it free.
         """
         hold = self.hold_base if held else None
-        key = (id(self.asset), step, id(box), hold)
+        key = (id(self.asset), step, id(box), hold, world)
         if self._scene_key != key:
-            self._scene = _Scene(self.asset, self.floor, step, box, hold)
+            self._scene = _Scene(self.asset, self.floor, step, box, hold, world)
             self._scene_key = key
         self._scene.recorder = self.recorder
         return self._scene
@@ -219,10 +222,10 @@ class PhysxEngine:
     def grip_scene(self, setup: GripSetup) -> "PhysxGrip":
         return PhysxGrip(self, setup)
 
-    def drive(self, wheels, steer, seconds, lift, sample) -> BaseTrace:
+    def drive(self, wheels, steer, seconds, lift, sample, world: World | None = None) -> BaseTrace:
         from isaacsim.core.utils.types import ArticulationAction
 
-        scene = self.scene(held=False)
+        scene = self.scene(held=False, world=world)
         scene.world.reset()
         if lift:
             position, rotation = scene.art.get_world_pose()
@@ -236,7 +239,8 @@ class PhysxEngine:
         if steer:
             actions.append(scene.action(steer))
         every = max(1, round(sample / scene.step))
-        times, positions, rotations = [], [], []
+        dofs = [scene.names.index(n) for n in wheels]
+        times, positions, rotations, angles = [], [], [], []
         scene.begin()
         for k in range(int(seconds / scene.step)):
             for action in actions:
@@ -248,14 +252,18 @@ class PhysxEngine:
                 positions.append(np.asarray(position, float))
                 # In double precision: the tilt is acos of a value close to 1, which single precision rounds.
                 rotations.append(quat_to_matrix(np.asarray(quat, float)))
+                angles.append(np.asarray(scene.art.get_joint_positions(), float).ravel()[dofs])
         scene.end()
-        return BaseTrace(np.array(times), np.array(positions), np.array(rotations))
+        # PhysX can wrap a revolute joint's angle; a wheel turns less than pi between two samples.
+        wheel_angles = np.unwrap(np.array(angles, float).reshape(len(times), len(dofs)), axis=0)
+        return BaseTrace(np.array(times), np.array(positions), np.array(rotations), wheel_angles)
 
 
 class _Scene:
-    """A new stage with the floor and the asset, stepped at `step`. It also has the grip box when box is given."""
+    """A new stage with the floor and the asset, stepped at `step`. It also has the grip box when box is given, and
+    a scenario's gravity and friction when world is given."""
 
-    def __init__(self, asset: Asset, floor: float | None, step: float, box=None, hold: float | None = None):
+    def __init__(self, asset: Asset, floor: float | None, step: float, box=None, hold: float | None = None, world=None):
         from isaacsim.core.api import World
         from isaacsim.core.prims import RigidPrim, SingleArticulation, SingleRigidPrim
         from isaacsim.core.utils.stage import add_reference_to_stage, create_new_stage, get_current_stage
@@ -269,12 +277,15 @@ class _Scene:
         create_new_stage()
         self.world = World(stage_units_in_meters=1.0, physics_dt=step, rendering_dt=step)
         if floor is not None:
-            _add_floor(floor)
+            _add_floor(floor, world)
         prim = add_reference_to_stage(asset.file, ROOT)
         for name, value in asset.variants.items():
             prim.GetVariantSets().GetVariantSet(name).SetVariantSelection(value)
         for path in asset.free_roots:  # left out by the reader: the checks hold the base instead
             UsdPhysics.Joint(get_current_stage().GetPrimAtPath(self.stage_path(path))).CreateJointEnabledAttr(False)
+        if world is not None:
+            _set_gravity(self.world, world.gravity)
+            _bind_robot_friction(world.friction)
         if hold is not None:
             self._hold_base(hold)
         self.box = _add_box(self.world, box, asset) if box else None
@@ -394,8 +405,12 @@ class _Scene:
         }
 
 
-def _add_floor(z: float) -> None:
+def _add_floor(z: float, world: World | None = None) -> None:
     """The floor at height z (m): one analytic plane, with the floor's physics material.
+
+    With a scenario's world, the material has MIN_FRICTION and the friction combine mode "max", which wins over
+    any mode of the robot's own materials: a contact then gets the robot collider's friction, which
+    _bind_robot_friction sets.
 
     Isaac Sim 6.1's GroundPlane (isaacsim.core.api) puts two colliders at the same place: the Plane that
     PhysicsSchemaTools.addGroundPlane makes, and the Mesh "geom", which GroundPlane makes a collider too. A robot's
@@ -409,12 +424,18 @@ def _add_floor(z: float) -> None:
     from isaacsim.core.utils.stage import get_current_stage
     from pxr import UsdGeom, UsdPhysics, UsdShade
 
+    friction = FLOOR_FRICTION if world is None else MIN_FRICTION
     material = PhysicsMaterial(
         prim_path=f"{FLOOR}_material",
-        static_friction=FLOOR_FRICTION,
-        dynamic_friction=FLOOR_FRICTION,
+        static_friction=friction,
+        dynamic_friction=friction,
         restitution=FLOOR_RESTITUTION,
     )
+    if world is not None:
+        from pxr import PhysxSchema
+
+        prim = get_current_stage().GetPrimAtPath(f"{FLOOR}_material")
+        PhysxSchema.PhysxMaterialAPI.Apply(prim).CreateFrictionCombineModeAttr().Set("max")
     # Given a material, GroundPlane binds it to the Mesh and makes none of its own.
     GroundPlane(prim_path=FLOOR, z_position=z, physics_material=material)
     for prim in get_current_stage().GetPrimAtPath(FLOOR).GetChildren():
@@ -423,6 +444,48 @@ def _add_floor(z: float) -> None:
         elif prim.IsA(UsdGeom.Plane):
             binding = UsdShade.MaterialBindingAPI.Apply(prim)
             binding.Bind(material.material, UsdShade.Tokens.weakerThanDescendants, "physics")
+
+
+def _set_gravity(world, gravity) -> None:
+    """A scenario's gravity (m/s2) on the stage's physics scene, before the simulation starts."""
+    from pxr import Gf, UsdPhysics
+
+    g = np.asarray(gravity, float)
+    magnitude = float(np.linalg.norm(g))
+    scene = UsdPhysics.Scene(world.get_physics_context().get_current_physics_scene_prim())
+    scene.CreateGravityDirectionAttr().Set(Gf.Vec3f(*(g / magnitude)))
+    scene.CreateGravityMagnitudeAttr().Set(magnitude)
+
+
+def _bind_robot_friction(friction: float) -> None:
+    """Each collider of the asset gets a material with min(its own friction, friction), at least MIN_FRICTION, and no
+    restitution, bound for physics over any binding below it.
+
+    Its own friction: the dynamic friction of the material bound to it, or PhysX's default, FLOOR_FRICTION.
+    """
+    from isaacsim.core.utils.stage import get_current_stage
+    from pxr import Usd, UsdPhysics, UsdShade
+
+    stage = get_current_stage()
+    made = {}
+    for prim in Usd.PrimRange(stage.GetPrimAtPath(ROOT), Usd.TraverseInstanceProxies()):
+        if not prim.HasAPI(UsdPhysics.CollisionAPI):
+            continue
+        if prim.IsInstanceProxy():  # an instance proxy cannot take a binding of its own
+            raise EngineBuildError(
+                f"the collider {prim.GetPath()} is inside an instance, so a scenario cannot set its friction in PhysX"
+            )
+        material, _ = UsdShade.MaterialBindingAPI(prim).ComputeBoundMaterial("physics")
+        attribute = material.GetPrim().GetAttribute("physics:dynamicFriction") if material else None
+        own = float(attribute.Get()) if attribute and attribute.HasAuthoredValue() else FLOOR_FRICTION
+        mu = max(MIN_FRICTION, min(own, friction))
+        if mu not in made:
+            made[mu] = UsdShade.Material.Define(stage, f"/World/scenario_material_{len(made)}")
+            api = UsdPhysics.MaterialAPI.Apply(made[mu].GetPrim())
+            api.CreateStaticFrictionAttr(mu)
+            api.CreateDynamicFrictionAttr(mu)
+            api.CreateRestitutionAttr(0.0)
+        UsdShade.MaterialBindingAPI.Apply(prim).Bind(made[mu], UsdShade.Tokens.strongerThanDescendants, "physics")
 
 
 def _add_box(world, box, asset):

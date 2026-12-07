@@ -175,6 +175,46 @@ def test_a_robot_on_omni_wheels_drives_sideways(engine, omni):
     expect(results, "STEER", "N/A")
 
 
+def test_a_rover_on_slopes_passes_none_steeper_than_its_friction(engine, rover):
+    """SLOPE gives each contact of the robot at most SLOPE_FRICTION, in both engines: Newton's own is 1.0. So no case
+    holds or climbs a slope steeper than atan(0.5) = 26.6 deg. In Newton the rover holds 5 deg facing up and down (at
+    10 deg it rocks on its wheels, leaning up to 30 deg), 20 deg sideways, and climbs 20 deg."""
+    from proofmass_check.rules import SLOPE_FRICTION, Settings
+    from proofmass_check.runner import run_checks
+
+    run = run_checks(engine, rover, Settings(), scenarios=True)
+    [slope] = run.scenarios
+    assert slope.verdict == "MEASURED", slope.detail
+    steepest = {m.case: math.degrees(m.value) for m in slope.measurements}
+    assert len(steepest) == 4, slope.detail
+    assert all(5.0 <= angle < math.degrees(math.atan(SLOPE_FRICTION)) for angle in steepest.values()), slope.detail
+
+
+def test_a_drive_without_a_world_after_a_slope_is_the_checks_drive(engine, rover):
+    """A scenario's world lasts for its own drive only. In Newton, numbers can differ from run to run, so the two
+    drives on the level floor must end within 1 cm of each other."""
+    import numpy as np
+
+    from proofmass_check import rules
+    from proofmass_check.checks.wheeled import commands
+    from proofmass_check.engines.base import World
+    from proofmass_check.geometry import run_floor
+    from proofmass_check.scenarios import gravity
+
+    engine.open(rover, run_floor(rover, rules.Settings()), rules.BASE_LIFT)
+    engine.load()
+    sent = commands(rover.wheeled, "DRIVE")
+
+    def drive(world=None):
+        return engine.drive(sent.wheels, sent.steer, sent.seconds, 0.0, rules.BASE_SAMPLE_DT, world).positions[-1]
+
+    before = drive()
+    steep = drive(World(gravity(30.0, (-1.0, 0.0)), rules.SLOPE_FRICTION))  # too steep to climb: it goes down
+    after = drive()
+    assert steep[0] < before[0] - 1.0
+    np.testing.assert_allclose(after, before, atol=0.01)
+
+
 def test_a_car_with_ideal_motors_drives_and_steers(engine, tmp_path):
     """Isaac Sim gives a wheel's drive 1e7 N m s per degree. In Newton, such damping on a light wheel pushed the
     robot off the floor or spun it in place, until the engine capped it (newton.VELOCITY_DAMPING)."""

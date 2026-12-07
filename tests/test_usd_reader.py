@@ -467,3 +467,19 @@ def test_a_mesh_is_closed_when_its_holes_have_no_area():
     flipped[0] = flipped[0, ::-1]
     assert _closed_volume(cube, flipped) is None
     assert _closed_volume(cube, CUBE_TRIANGLES[:0]) is None
+
+
+def test_a_rated_slope_is_read_in_degrees(rover, tmp_path):
+    assert rover.wheeled.max_slope is None
+    path = usd_assets.rover(tmp_path / "rated.usda")
+    layer = Sdf.Layer.FindOrOpen(str(path))
+    data = dict(layer.customLayerData)
+    data["SimReady_Metadata"]["mobile"]["max_slope"] = 12.5
+    layer.customLayerData = data
+    layer.Save()
+    assert read_asset(path).wheeled.max_slope == 12.5
+    data["SimReady_Metadata"]["mobile"]["max_slope"] = 90.0
+    layer.customLayerData = data
+    layer.Save()
+    with pytest.raises(AssetError, match="max_slope"):
+        read_asset(path)

@@ -1,6 +1,9 @@
 # proofmass-check specification
 
-Version 0.12 (draft). Version 0.12 adds robots on omni wheels: STRAFE drives them sideways, and DRIVE
+Version 0.13 (draft). Version 0.13 adds scenarios, which run only when asked (`run --scenarios`):
+SLOPE puts a wheeled robot on slopes and measures the steepest it holds braked and climbs (section 7).
+A wheeled robot can give the slope it is rated for, `max_slope` ([wheeled-robots.md](wheeled-robots.md)).
+Version 0.12 adds robots on omni wheels: STRAFE drives them sideways, and DRIVE
 and TURN give each wheel the speed that its roll direction needs (sections 3 and 4.2).
 Version 0.11 reads the volume of a body's colliders (section 2) and gives a
 note when most of the mass is in parts of one density, as when a CAD tool gives every part its
@@ -487,7 +490,8 @@ the engine cannot run yet (section 5). Results of tool 0.3.0 and older do not ha
 look like a gripper's fingers on an asset with no gripper site (section 3). Results of tool 0.3.3 and
 older do not have it. `wheels_without_force_limit` lists the driven wheels with no force limit (section 3).
 Results of tool 0.6.0 and older do not have it. `bodies_of_one_density` lists the bodies whose masses share
-one density (section 3). Results of tool 0.11.0 and older do not have it.
+one density (section 3). Results of tool 0.11.0 and older do not have it. `scenarios` lists the
+verdicts of the scenarios, in the form of the checks', only in a run with `--scenarios` (section 7).
 
 **Measurements.** Each check that ran also lists the numbers it compared with its rule, so that a
 program can read them without the detail text. A measurement has a subject (a joint, a gripper
@@ -520,8 +524,74 @@ site, or empty for the whole asset), a case, a quantity, a value and a limit in 
 | STRAFE | asset | as DRIVE, along +Y: distance along +Y (`min`): 0, and the drift along X no larger; speed error; drift along X; heading change |
 | TURN | asset | differential and omni: yaw rate error, `TURN_TOL` of the expected rate, and centre drift, `TURN_DRIFT`. Skid steer: yaw rate (`min`), `SKID_TURN_MIN` of the expected rate, and centre drift, one track width |
 | STEER | asset | turning radius error: `TURN_TOL` of the Ackermann radius; yaw rate (`min`): 0 |
+| SLOPE (scenario) | asset, one case each: `braked, facing up`, `braked, facing down`, `braked, sideways`, `climbing` | steepest slope held, or climbed (rad, `min`): `max_slope`, or no limit when the asset gives none |
 
-## 7. Not in this version
+## 7. Scenarios
+
+A scenario puts the robot in surroundings harder than the checks' and measures what it does there.
+It runs only when asked (`run --scenarios`), after the checks, in the same start of the engine. It
+changes the world of the run, never the asset. A scenario gives numbers, and it judges them only
+against a rating that the asset gives:
+
+- **MEASURED:** the asset gives no rating. The scenario reports its numbers and judges nothing.
+  MEASURED does not fail the run.
+- **PASS:** the robot meets the asset's rating.
+- **FAIL:** the robot misses the asset's rating, or the simulation went wrong (a fault, below),
+  rated or not. A scenario that fails fails the run, as a check does.
+- **N/A:** the scenario does not apply, with the reason.
+
+**Faults.** A simulation must never do these, so each one fails the scenario: a value of the
+robot's pose or of its wheels' angles is not finite (NaN); the robot goes through the floor, as a
+collider of its root body or the rim of a wheel (its centre less its radius) goes more than
+`FAULT_DEPTH` = 0.02 m below it; or the root body rises more than `FAULT_RISE` = 1.0 m. The detail
+text names each fault with its case and angle.
+
+**Friction.** Engines mix the frictions of two colliders in contact in different ways: PhysX by
+its combine mode (the mean by default), Newton by the larger of the two. So that a scenario means the
+same in each engine, each contact of the robot gets the friction of the robot's collider, at most
+`SLOPE_FRICTION` = 0.5 and at least `MIN_FRICTION` = 0.01: the floor gets `MIN_FRICTION`, and in
+PhysX it takes the larger of the two frictions. A collider with no material has its engine's
+default friction, 0.5 in PhysX and 1.0 in Newton, so 0.5 in both. The checks keep the friction of
+section 5. In PhysX, a collider inside an instance (an instance proxy) cannot get a material of its
+own: the scenario is N/A, and the detail says why.
+
+### SLOPE: the steepest slope the robot holds braked and climbs (wheeled robots)
+
+- **Why:** a robot that stands and drives on a level floor can still roll or slide down a ramp
+  with its wheels braked, or fail to climb it: its motors are too weak, its wheels slip, or it tips
+  over. A rating such as "climbs 15 deg" is a claim that a simulation can test.
+- **Applies to:** a wheeled robot, in a run with a floor. The braked cases run only when STAND
+  passes on the level floor, and climbing only when DRIVE passes: a robot that does not stand or
+  drive there tells nothing more on a slope. The detail says which cases did not run, and why.
+- **Setup:** gravity tilts by the slope's angle toward the downhill direction, and the floor stays
+  level: in the robot's frame, it is the same as a tilted floor. The robot starts in its rest pose on
+  the floor. The angles are `SLOPE_ANGLES` = (5.0, 10.0, 15.0, 20.0, 25.0, 30.0) degrees, and the
+  asset's `max_slope` when it gives one. Each case starts at the gentlest angle and stops at the first
+  angle where the robot does not hold or climb. Four cases:
+  - **braked, facing up**, **braked, facing down** and **braked, sideways** (downhill toward -X,
+    +X and -Y): every driven wheel braked (speed 0), as in STAND, for
+    `SLOPE_HOLD_SECONDS` = 4.0 s;
+  - **climbing** (downhill toward -X): DRIVE's command, for `DRIVE_SECONDS`.
+- **Rule, braked:** it holds when its axle centre never gets farther than `SLOPE_HOLD_MOVE` = 0.05 m
+  from where it started, and it never leans more than `SLOPE_TIPPED_DEG` = 45.0 degrees. So a robot
+  that creeps slower than 0.05 m in the case's 4 s holds, and so does one that rocks in place,
+  wherever it is in a swing when the case ends. When it does not hold, the detail says how: it tips
+  over; the wheels turn, when their rims turned on their joints at least half the robot's farthest
+  distance (the drives do not hold them); it rocks, when the wheels hold on their joints but the
+  robot rolls on them as one body and leans more than `STAND_TILT_DEG`; or it slides on its wheels.
+  A test rover whose base hangs below its axle, with no caster, rocks so in Newton: braked on a slope
+  of 10 deg, it swings between 0 and 30 deg of pitch for the whole case and moves 0.07 m back and
+  forth, but never down the slope.
+- **Rule, climbing:** it climbs when its speed up the slope (+X), after the start-up of section 4.2,
+  is at least `SLOPE_CLIMB` = 0.9 of the command, and it never leans more than `SLOPE_TIPPED_DEG`.
+  When it does not climb, the detail says why: it tips over; the wheels slip, when they turn at
+  `SLOPE_CLIMB` of their command or faster; or the wheels turn at a smaller part of their command
+  (the drives cannot give the torque).
+- **Verdict:** each case measures the steepest angle it held or climbed (0 when it failed the
+  gentlest). With `max_slope`, SLOPE passes when every case that ran reaches it. Without it, SLOPE is
+  MEASURED. A fault fails SLOPE either way.
+
+## 8. Not in this version
 
 - Mecanum wheels, whose rollers turn at 45 deg to the wheel's axis: the checks know omni wheels,
   whose rollers turn across it.

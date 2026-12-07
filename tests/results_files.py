@@ -22,22 +22,29 @@ def results(
     gripper_without_site=None,
     wheels_without_force_limit=None,
     bodies_of_one_density=None,
+    scenarios=None,
 ) -> dict:
-    """A results file. verdicts: {check ID: verdict}. measurements: {check ID: [measurement, ...]}.
+    """A results file. verdicts: {check ID: verdict}. measurements: {check or scenario ID: [measurement, ...]}.
 
+    scenarios: {scenario ID: verdict}, of a run with --scenarios; None leaves the field out.
     engine_cannot_run: left out by default, as tool 0.3.0 and older leave it out."""
     verdicts = verdicts or {"LOAD": "PASS", "HOLD": "PASS"}
-    checks = []
-    for check_id, verdict in verdicts.items():
-        check = {
-            "id": check_id,
-            "title": f"the title of {check_id}",
-            "verdict": verdict,
-            "detail": (details or {}).get(check_id, f"the detail of {check_id}"),
-        }
-        if measurements and check_id in measurements:
-            check["measurements"] = measurements[check_id]
-        checks.append(check)
+
+    def listed(found):
+        out = []
+        for check_id, verdict in found.items():
+            check = {
+                "id": check_id,
+                "title": f"the title of {check_id}",
+                "verdict": verdict,
+                "detail": (details or {}).get(check_id, f"the detail of {check_id}"),
+            }
+            if measurements and check_id in measurements:
+                check["measurements"] = measurements[check_id]
+            out.append(check)
+        return out
+
+    checks = listed(verdicts)
     data = {
         "schema_version": 1,
         "tool": {"name": "proofmass-check", "version": tool},
@@ -47,9 +54,11 @@ def results(
         "settings": {"settle_s": 1.5, "linear_tol": 0.002, "angular_tol": 0.0087, "random_poses": 50, "floor": 0.0},
         "notes": list(notes),
         "checks": checks,
-        "passed": all(v != "FAIL" for v in verdicts.values()),
+        "passed": all(v != "FAIL" for v in [*verdicts.values(), *(scenarios or {}).values()]),
         "seconds": 12.5,
     }
+    if scenarios is not None:
+        data["scenarios"] = listed(scenarios)
     if engine_cannot_run is not None:
         data["engine_cannot_run"] = list(engine_cannot_run)
     if gripper_without_site is not None:

@@ -10,9 +10,10 @@ const TOKEN = new URLSearchParams(location.search).get('token') || '';
 // setting of the GUI, not a rule of the spec, and it never changes a verdict (docs/gui.md, 6.4).
 const CLOSE = 0.8;
 const ORDER = ['LOAD', 'INERTIA', 'DROP', 'HOLD', 'TRACK', 'LIMIT', 'STABLE', 'SPEED', 'PASSIVE', 'GRIP', 'SHAKE',
-  'STAND', 'DRIVE', 'STRAFE', 'TURN', 'STEER'];
+  'STAND', 'DRIVE', 'STRAFE', 'TURN', 'STEER', 'SLOPE'];  // the checks, then the scenarios (spec.md, section 7)
 const WHEELED = ['STAND', 'DRIVE', 'STRAFE', 'TURN', 'STEER'];
-const SIGN = {PASS: '✓', FAIL: '✕', 'N/A': '·'};
+// MEASURED: a scenario's numbers, with no rating to judge them against (spec.md, section 7).
+const SIGN = {PASS: '✓', FAIL: '✕', 'N/A': '·', MEASURED: '○'};
 const NEWTON_NOTE = 'Newton is experimental: its results can differ from run to run (spec.md, section 5).';
 const SETTINGS_NOTE = 'The settings of this run differ from the spec. Its notes say which.';
 
@@ -48,7 +49,7 @@ function fill(el, ...children) {
 const key = (folderId, runId) => `${folderId}\n${runId}`;
 const refOf = k => k.split('\n');
 const saveSelection = () => sessionStorage.setItem('selected', JSON.stringify([...selected]));
-const cls = v => ({PASS: 'pass', FAIL: 'fail', 'N/A': 'na'})[v] || 'na';
+const cls = v => ({PASS: 'pass', FAIL: 'fail', 'N/A': 'na', MEASURED: 'measured'})[v] || 'na';
 const runHref = (folderId, runId) => `#/f/${encodeURIComponent(folderId)}/r/${encodeURIComponent(runId)}`;
 const compareHref = refs => `#/compare/${encodeURIComponent(JSON.stringify(refs))}`;
 
@@ -310,7 +311,10 @@ function folderView(folderId, batch) {
   function draw() {
     const shown = visible();
     const hasWheeled = ids.some(i => WHEELED.includes(i));
-    const cols = view.wheeledOpen || !hasWheeled ? ids : [...ids.filter(i => !WHEELED.includes(i)), 'WHEELED'];
+    // Folded, the wheeled checks' column takes the place of the first of them: the scenarios come after it.
+    const folded = ids.filter(i => !WHEELED.includes(i));
+    folded.splice(ids.findIndex(i => WHEELED.includes(i)), 0, 'WHEELED');
+    const cols = view.wheeledOpen || !hasWheeled ? ids : folded;
     const toggleWheeled = () => { view.wheeledOpen = !view.wheeledOpen; draw(); };
     const all = h('input', {type: 'checkbox', 'aria-label': 'Tick every run shown',
       checked: shown.length > 0 && shown.every(r => selected.has(key(folderId, r.id))),
@@ -453,11 +457,18 @@ async function runView(folderId, runId) {
   // The inspector of this run's asset, with its engine, variants and floor (docs/gui.md, section 6.5).
   const inspected = {file: d.file, engine: ['physx', 'newton'].includes(d.engine) ? d.engine : 'physx',
     variants: Object.entries(d.variants).map(([k, v]) => `${k}=${v}`), floor: d.settings.floor !== null, run: [folderId, runId]};
-  // LOAD and INERTIA run no step, so they have no clip in a replay (docs/gui.md, section 5.5).
-  const playable = m => d.replay && !['LOAD', 'INERTIA'].includes(m.check);
+  // LOAD and INERTIA run no step, so they have no clip in a replay, and scenarios record none (docs/gui.md, 5.5).
+  const scenarioIds = new Set(d.scenarios.map(s => s.id));
+  const playable = m => d.replay && !['LOAD', 'INERTIA'].includes(m.check) && !scenarioIds.has(m.check);
+  // A scenario's number with no rating to judge it has no pass or fail.
+  const judged = m => scenarioIds.has(m.check) && m.limit === null ? 'MEASURED' : m.ok ? 'PASS' : 'FAIL';
   const playLink = m => h('a', {class: 'play', href: inspectHref({...inspected, play: {check: m.check, subject: m.subject, case: m.case}}),
     title: 'Play the clips of this measurement in the inspector', 'aria-label': `Play ${[m.check, m.subject, m.case].filter(Boolean).join(' ')}`}, '▶');
-  const checks = [...d.checks.filter(c => c.verdict !== 'N/A'), ...d.checks.filter(c => c.verdict === 'N/A')];
+  const ranFirst = found => [...found.filter(c => c.verdict !== 'N/A'), ...found.filter(c => c.verdict === 'N/A')];
+  const checkList = found => h('div', {}, ranFirst(found).map(c => h('div', {class: `check ${cls(c.verdict)}`},
+    h('div', {class: 'id'}, c.id), h('div', {}, sign(c.verdict, c.verdict), ' '),
+    h('div', {class: 'title'}, c.title),
+    h('div', {class: 'detail'}, c.verdict === 'N/A' ? c.detail : detailLines(c.detail)))));
   const measured = d.measurements.length
     ? [h('h2', {}, 'Measurements', h('span', {class: 'muted'}, 'of each joint, body and site, the ones that failed first, then by margin')),
       h('div', {class: 'scroll'}, h('table', {},
@@ -469,7 +480,7 @@ async function runView(folderId, runId) {
           h('td', {class: 'num'}, `${m.shown_value} ${m.shown_unit}`),
           h('td', {class: 'num'}, m.shown_limit === '' ? '' : `${m.bound === 'min' ? '≥' : '≤'} ${m.shown_limit} ${m.shown_unit}`),
           h('td', {}, marginBar(m.margin)),
-          h('td', {class: 'c'}, sign(m.ok ? 'PASS' : 'FAIL')),
+          h('td', {class: 'c'}, sign(judged(m), judged(m))),
           d.replay ? h('td', {class: 'c'}, playable(m) ? playLink(m) : null) : null))))),
     ]
     : [banner('This results file has no measurements, so the page shows the detail text of each check only. '
@@ -488,11 +499,11 @@ async function runView(folderId, runId) {
     h('dl', {class: 'facts'}, facts.flatMap(([name, value]) => [h('dt', {}, name), h('dd', {}, value)])),
     d.error ? [h('h2', {}, 'The run stopped with an error'), h('pre', {class: 'error'}, d.error)] : null,
     measured,
-    checks.length ? h('h2', {}, 'Checks', h('span', {class: 'muted'}, 'the ones that ran first, then N/A with the reason')) : null,
-    h('div', {}, checks.map(c => h('div', {class: `check ${cls(c.verdict)}`},
-      h('div', {class: 'id'}, c.id), h('div', {}, sign(c.verdict), ' '),
-      h('div', {class: 'title'}, c.title),
-      h('div', {class: 'detail'}, c.verdict === 'N/A' ? c.detail : detailLines(c.detail))))));
+    d.checks.length ? h('h2', {}, 'Checks', h('span', {class: 'muted'}, 'the ones that ran first, then N/A with the reason')) : null,
+    checkList(d.checks),
+    d.scenarios.length ? [h('h2', {}, 'Scenarios', h('span', {class: 'muted'},
+      'the robot in other surroundings: numbers, judged only against a rating the asset gives (spec.md, section 7)')),
+    checkList(d.scenarios)] : null);
 }
 
 async function compareView(refs) {
@@ -653,7 +664,7 @@ function drawPanel(panel, b, refresh) {
   const other = b.runs.filter(r => r.version && r.version.split(' ')[1] !== state.version);
   fill(panel,
     h('h2', {}, 'Runs', h('span', {class: 'muted'}, `${b.created} · settle ${b.settle_s} s · `
-      + `${b.floor ? 'floor' : 'no floor'}${b.variants.length ? ` · ${b.variants.join(' ')}` : ''}${b.replay ? ' · replay' : ''}`),
+      + `${b.floor ? 'floor' : 'no floor'}${b.variants.length ? ` · ${b.variants.join(' ')}` : ''}${b.replay ? ' · replay' : ''}${b.scenarios ? ' · scenarios' : ''}`),
       busy ? h('button', {onclick: () => cancelRun(b, null, refresh)}, 'Cancel the batch') : null),
     b.runs.filter(r => r.error).map(r => banner(`${r.id}: the engine did not start: ${r.error}. Its log says more.`)),
     other.map(r => banner(`${r.id} ran ${r.version}, and this page is ${state.version}.`)),
@@ -752,6 +763,7 @@ async function newBatchView() {
   const settle = h('input', {type: 'number', min: 0.1, max: 60, step: 0.1, value: 1.5, 'aria-label': 'Settle time in s'});
   const floor = h('input', {type: 'checkbox', checked: true});
   const replayBox = h('input', {type: 'checkbox'});  // not ticked: recording makes a run longer (docs/gui.md, 5.5)
+  const scenariosBox = h('input', {type: 'checkbox'});  // not ticked: the scenarios make a run longer (docs/gui.md, 6.2)
   const variants = h('input', {type: 'text', size: 40, placeholder: 'Physics=PhysX', 'aria-label': 'Variants, SET=VALUE'});
   const preview = h('div');
   const visible = () => files.filter(f => !filter.value || f.name.toLowerCase().includes(filter.value.toLowerCase()));
@@ -762,6 +774,7 @@ async function newBatchView() {
       engines: engineBoxes.filter(e => e.box.checked).map(e => e.name),
       repeats: Number(repeats.value), settle_s: Number(settle.value), floor: floor.checked,
       variants: variants.value.split(/[\s,]+/).filter(Boolean), replay: replayBox.checked,
+      scenarios: scenariosBox.checked,
     };
   }
 
@@ -819,7 +832,7 @@ async function newBatchView() {
       say.say(e.message, true);
     }
   };
-  for (const input of [name, repeats, settle, floor, replayBox, variants, ...engineBoxes.map(e => e.box)]) input.addEventListener('input', update);
+  for (const input of [name, repeats, settle, floor, replayBox, scenariosBox, variants, ...engineBoxes.map(e => e.box)]) input.addEventListener('input', update);
   fill(main, h('h1', {}, 'New batch'),
     h('p', {class: 'sub'}, 'Every asset runs in each engine you choose. The engine starts once for all the assets of a run, ',
       'and one run goes at a time. The results go to the workspace: ', h('span', {class: 'mono'}, s.workspace), '.'),
@@ -843,6 +856,9 @@ async function newBatchView() {
     h('div', {class: 'toolbar'}, h('label', {}, replayBox, 'Replay'), h('span', {class: 'muted'},
       'record the motion of each check and the force at each joint, to play it in the inspector (--replay). '
       + 'It made runs in Newton about 20 % longer')),
+    h('div', {class: 'toolbar'}, h('label', {}, scenariosBox, 'Scenarios'), h('span', {class: 'muted'},
+      'after the checks, put each wheeled robot on slopes of 5 to 30 deg: the steepest it holds braked and climbs '
+      + '(--scenarios). Numbers, judged only against a max_slope the asset gives. Up to 28 more drives of each robot')),
     h('h2', {}, 'Commands', h('span', {class: 'muted'}, 'what each run will start')),
     preview,
     h('div', {class: 'toolbar'}, h('button', {class: 'primary', onclick: start}, 'Start the batch')),

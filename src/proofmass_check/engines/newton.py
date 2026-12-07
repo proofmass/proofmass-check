@@ -50,12 +50,13 @@ from proofmass_check.engines.base import (
     JointState,
     LoadOutcome,
     Motion,
+    World,
 )
 from proofmass_check.engines.capabilities import CAPABILITIES, supported
 from proofmass_check.geometry import quat_to_matrix
 from proofmass_check.model import Asset
 from proofmass_check.replay import Recorder
-from proofmass_check.rules import GRAVITY
+from proofmass_check.rules import GRAVITY, MIN_FRICTION
 
 STEP = 0.0005  # s: 2000 Hz. At 0.002 s, stiff drives on light links missed their targets (docs/spec.md, section 5)
 CHUNK = 50  # steps in one CUDA graph. An even number, so the two states end in their first order.
@@ -212,12 +213,13 @@ class NewtonEngine:
             max_speed=float(np.max(np.abs(sim.s0.joint_qd.numpy()), initial=0.0)),
         )
 
-    def drive(self, wheels, steer, seconds, lift, sample) -> BaseTrace:
+    def drive(self, wheels, steer, seconds, lift, sample, world: World | None = None) -> BaseTrace:
         """The wheels get speed targets: Newton's importer makes a drive with damping and no stiffness a velocity
         drive. The steering joints get position targets.
 
         The robot's own model holds its base when open() got a hold_base, so the first drive builds a second
         model without the hold. The pose is read every `sample` seconds, to the nearest even number of steps.
+        A world changes that model's gravity and friction in place (_set_world), until a drive without one.
         """
         if self._free is None:
             free = self.sim if self.hold_base is None else _Sim(self.asset, self.floor, recorder=self.recorder)
@@ -225,6 +227,7 @@ class NewtonEngine:
                 raise EngineBuildError("Newton built no free joint for this wheeled robot, so it cannot drive it")
             self._free = free
         sim = self._free
+        _set_world(sim, world)
         trace = _drive(sim, self.asset.root_body, wheels, steer, seconds, lift, sample)
         while sim.grow():
             trace = _drive(sim, self.asset.root_body, wheels, steer, seconds, lift, sample)
@@ -324,6 +327,8 @@ class _Sim:
         self._forces_at = [self.qd_at.get(name) for name in recorder.joints] if recorder is not None else []
         self.init = model.state()
         self.s0, self.s1 = model.state(), model.state()
+        self.world: World | None = None  # what _set_world gave the model
+        self.own_world: tuple[np.ndarray, np.ndarray] | None = None  # the model's gravity and shape friction
 
     def _new_solver(self, sizes):
         try:
@@ -475,15 +480,44 @@ class _Sim:
         self.control.joint_target_qd.assign(target)
 
 
+def _set_world(sim: _Sim, world: World | None) -> None:
+    """A scenario's gravity and friction on the model, or its own again when world is None.
+
+    MuJoCo gives a contact the larger friction of its two shapes. So the floor gets MIN_FRICTION, and each shape
+    of the robot min(its own, world.friction), at least MIN_FRICTION: a contact then gets the robot shape's.
+    The solver keeps the model's values when grow() builds a new one.
+    """
+    if sim.world == world:
+        return
+    model = sim.model
+    if sim.own_world is None:
+        sim.own_world = (model.gravity.numpy()[0].copy(), model.shape_material_mu.numpy().copy())
+    gravity, mu = sim.own_world
+    if world is not None:
+        gravity = np.asarray(world.gravity, float)
+        static = model.shape_body.numpy() == -1  # the floor
+        mu = mu.copy()
+        mu[~static] = np.clip(mu[~static], MIN_FRICTION, max(world.friction, MIN_FRICTION))
+        mu[static] = MIN_FRICTION
+    model.set_gravity(tuple(float(g) for g in gravity))
+    model.shape_material_mu.assign(np.asarray(mu, np.float32))
+    sim.solver.notify_model_changed(newton.ModelFlags.MODEL_PROPERTIES)
+    sim.solver.notify_model_changed(newton.ModelFlags.SHAPE_PROPERTIES)
+    sim.graphs = {}  # graphs recorded before may hold the old values
+    sim.world = world
+
+
 def _drive(sim: _Sim, root: str, wheels, steer, seconds: float, lift: float, sample: float) -> BaseTrace:
-    """Engine.drive on a model whose robot is free: the root body's pose every `sample` seconds."""
+    """Engine.drive on a model whose robot is free: the root body's pose, and the wheels' angles, every `sample`
+    seconds."""
     sim.reset(lift=lift)
     sim.targets(steer)
     sim.speeds(wheels)
     every = max(2, 2 * round(sample / STEP / 2))  # steps between two poses: an even number, as the graphs run
     total = 2 * round(seconds / STEP / 2)
     body = sim.bodies[root]
-    times, positions, rotations = [], [], []
+    coordinates = [sim.q_at[name] for name in wheels]
+    times, positions, rotations, angles = [], [], [], []
     sim.begin()
     done = 0
     while done < total:
@@ -495,8 +529,10 @@ def _drive(sim: _Sim, root: str, wheels, steer, seconds: float, lift: float, sam
         positions.append(np.array((x, y, z)))
         # In double precision: the tilt is acos of a value close to 1, which single precision rounds.
         rotations.append(quat_to_matrix((qw, qx, qy, qz)))
+        angles.append(np.asarray(sim.s0.joint_q.numpy()[coordinates], float))
     sim.end()
-    return BaseTrace(np.array(times), np.array(positions), np.array(rotations))
+    wheel_angles = np.unwrap(np.array(angles, float).reshape(len(times), len(coordinates)), axis=0)
+    return BaseTrace(np.array(times), np.array(positions), np.array(rotations), wheel_angles)
 
 
 def _hard_limits(stage: Usd.Stage) -> None:

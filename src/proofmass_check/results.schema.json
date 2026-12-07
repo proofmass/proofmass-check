@@ -100,7 +100,23 @@
         }
       }
     },
-    "passed": {"type": "boolean", "description": "True when no check failed and the run did not stop with an error."},
+    "scenarios": {
+      "type": "array",
+      "description": "Only in a run with --scenarios: what the robot did in a harder world than the checks' (docs/spec.md, section 7).",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "verdict", "detail"],
+        "properties": {
+          "id": {"enum": ["SLOPE"]},
+          "title": {"type": "string"},
+          "verdict": {"enum": ["PASS", "FAIL", "MEASURED", "N/A"],
+                      "description": "FAIL: a simulation fault, or the robot misses a rating the asset gives. PASS: it meets the rating. MEASURED: no rating, so nothing is judged. N/A: does not apply."},
+          "detail": {"type": "string", "description": "The measured numbers, or why the scenario does not apply."},
+          "measurements": {"$ref": "#/properties/checks/items/properties/measurements"}
+        }
+      }
+    },
+    "passed": {"type": "boolean", "description": "True when no check or scenario failed and the run did not stop with an error."},
     "seconds": {"type": "number"},
     "error": {"type": "string", "description": "Present when the run stopped with an error."},
     "replay": {

@@ -86,6 +86,7 @@ class Request:
     floor: bool
     variants: tuple[str, ...]  # SET=VALUE
     replay: bool = False  # run --replay: each run also records the motion and forces of each check (docs/gui.md, 5.5)
+    scenarios: bool = False  # run --scenarios: each run also runs the scenarios, after the checks (docs/spec.md, 8)
 
     def runs(self) -> list[tuple[str, str]]:
         """(run ID, engine) of each run. PhysX gives the same numbers in every run, so it runs once."""
@@ -108,6 +109,7 @@ def parse_request(body: dict, settings: GuiSettings) -> Request:
         floor=bool(body.get("floor", True)),
         variants=_variants(body.get("variants", [])),
         replay=body.get("replay") is True,
+        scenarios=body.get("scenarios") is True,
     )
 
 
@@ -167,6 +169,7 @@ def command(
     floor: bool,
     variants,
     replay: bool = False,
+    scenarios: bool = False,
 ) -> list[str]:
     """The command of one worker. Each asset's results go to <run_dir>/<file name>/results.json."""
     out = run_dir / Path(assets[0]).stem if len(assets) == 1 else run_dir
@@ -180,6 +183,8 @@ def command(
         line += ["--variant", variant]
     if replay:
         line.append("--replay")
+    if scenarios:
+        line.append("--scenarios")
     return line
 
 
@@ -198,7 +203,7 @@ def preview(request: Request, settings: GuiSettings) -> list[dict]:
                 command(
                     settings.python(engine), engine, list(request.assets), folder / run_id,
                     folder / run_id / "events-1.jsonl", request.settle_s, request.floor, request.variants,
-                    request.replay,
+                    request.replay, request.scenarios,
                 )
             ),
         }
@@ -413,6 +418,7 @@ class Manager:
             "floor": request.floor,
             "variants": list(request.variants),
             "replay": request.replay,
+            "scenarios": request.scenarios,
             "runs": [
                 {"id": run_id, "engine": engine, "python": settings.python(engine), "version": versions[engine]}
                 for run_id, engine in request.runs()
@@ -468,7 +474,7 @@ class Manager:
             line = command(
                 run["python"], run["engine"], data["assets"], folder / run["id"],
                 folder / run["id"] / "events-1.jsonl", data["settle_s"], data["floor"], data["variants"],
-                data.get("replay", False),
+                data.get("replay", False), data.get("scenarios", False),
             )  # fmt: skip
             runs.append(run_state(folder, run, data["assets"], live, started) | {"command": shown(line)})
         busy = any(r["state"] in ("running", "queued") for r in runs)
@@ -482,6 +488,7 @@ class Manager:
             "floor": data["floor"],
             "variants": data["variants"],
             "replay": data.get("replay", False),  # a batch.json from before the replay has none
+            "scenarios": data.get("scenarios", False),  # nor one from before the scenarios
             "assets": [{"file": a, "name": Path(a).stem} for a in data["assets"]],
             "runs": runs,
             "state": "running" if busy else "done" if all(r["state"] == "done" for r in runs) else "stopped",
@@ -555,6 +562,7 @@ class Manager:
                 data["floor"],
                 data["variants"],
                 data.get("replay", False),
+                data.get("scenarios", False),
             )
             self._work(line, run_dir / f"log-{number}.txt", run_dir, folder, run_id)
             if not any(e.get("event") == "asset" for e in read_events(events)):

@@ -54,6 +54,7 @@ own files do not change: run the checks on it. The GUI's inspector shows the sam
 | `steering` | dictionary | Ackermann only: one entry per steering joint, by joint name (below) |
 | `wheelbase` | float | Ackermann only: from the driven axle to the steering joints along X, m |
 | `front_track` | float | Ackermann only: distance between the two steering joints, m |
+| `max_slope` | float | optional: the steepest slope the robot is rated to hold braked and to climb, degrees, more than 0 and less than 90. SLOPE (`run --scenarios`, [spec.md](spec.md), section 7) judges the robot against it; without it, SLOPE only measures |
 
 A wheel:
 
