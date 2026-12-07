@@ -8,7 +8,9 @@ and the spec version.
 
 ## [Unreleased]
 
-The checks follow docs/spec.md, version 0.12. Spec 0.11 adds a note on masses of one density and
+The checks follow docs/spec.md, version 0.13. Spec 0.13 adds scenarios, which run only with
+`--scenarios`: no check's rule or number changes, and a run without the option gives the results it
+gave. Spec 0.11 adds a note on masses of one density and
 its numbers; no check's rule or number changed. Spec 0.12 adds robots on omni wheels: the drive
 `omni`, and STRAFE, which drives such a robot sideways. DRIVE and TURN run on them too; their
 rules and numbers do not change. Newton now runs the
@@ -18,6 +20,26 @@ fails TURN (Fixed).
 
 ### Added
 
+- Scenarios (spec 0.13, section 7): `run --scenarios` runs them after the checks, in the same start
+  of the engine. A scenario changes the world, never the asset, and gives numbers. Its verdict is
+  MEASURED when the asset gives no rating to judge them, PASS or FAIL against the rating, FAIL on a
+  simulation fault (NaN, the robot `FAULT_DEPTH` = 0.02 m through the floor, or `FAULT_RISE` = 1.0 m
+  up), or N/A with the reason. A FAIL fails the run. `results.json` gets an optional `scenarios`
+  field, in the form of `checks`, so `schema_version` stays 1.
+- SLOPE, the first scenario: gravity tilts by `SLOPE_ANGLES` = 5 to 30 deg, in steps of 5, and the
+  floor stays level. Four cases each find the steepest slope the robot passes: braked facing up,
+  facing down and sideways (in `SLOPE_HOLD_SECONDS` = 4.0 s, it never gets farther than
+  `SLOPE_HOLD_MOVE` = 0.05 m from its start, and never leans more than `SLOPE_TIPPED_DEG` = 45 deg),
+  and climbing with DRIVE's command (at least `SLOPE_CLIMB` = 0.9 of the commanded speed). The
+  detail says why a case stops: it tips over, the wheels turn, it rocks, it slides, the wheels slip,
+  or the wheels turn at a part of their command. Each contact of the robot gets min(own,
+  `SLOPE_FRICTION` = 0.5) and at least `MIN_FRICTION` = 0.01 in both engines: the floor gets
+  `MIN_FRICTION`, and PhysX takes the larger friction of two, as Newton does.
+- `max_slope` in `SimReady_Metadata.mobile` (docs/wheeled-robots.md): the slope a robot is rated
+  for, in degrees. SLOPE judges every case against it.
+- The GUI: a Scenarios tick box in New batch, the scenarios below the checks in the asset view, a
+  column for each in the matrix, rows in Compare, and both in the HTML and CSV report. MEASURED has
+  its own sign, ○.
 - STRAFE (spec 0.12): a robot on omni wheels drives sideways along +Y at the test speed for
   `DRIVE_SECONDS`, and must pass DRIVE's rule turned to +Y: it moves toward +Y, at the commanded
   speed within `DRIVE_SPEED_TOL`, with a drift along X under tan(`DRIVE_YAW_TOL_DEG`) of the

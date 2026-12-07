@@ -15,15 +15,15 @@ from datetime import datetime
 from html import escape
 
 from proofmass_check import __version__
-from proofmass_check.checks import TITLES
 from proofmass_check.gui import brand
-from proofmass_check.gui.runs import Run, check_order, details
+from proofmass_check.gui.runs import TITLES, Run, check_order, details
 
 CSV_FIELDS = (
     "run", "asset", "file", "sha256", "engine", "engine_versions", "tool_version", "spec_version", "passed",
     "error", "check", "verdict", "detail", "subject", "case", "quantity", "value", "limit", "bound", "unit", "ok",
 )  # fmt: skip
-SIGNS = {"PASS": "✓", "FAIL": "✕", "N/A": "·"}
+SIGNS = {"PASS": "✓", "FAIL": "✕", "N/A": "·", "MEASURED": "○"}
+CSS = {"PASS": "pass", "FAIL": "fail", "N/A": "na", "MEASURED": "measured"}
 ASSET = "<span class=na>asset</span>"  # a measurement with no subject is of the whole asset
 NEWTON_NOTE = "Newton is experimental: its results can differ from run to run (spec.md, section 5)."
 
@@ -36,7 +36,7 @@ def file_name(file: str, full_paths: bool) -> str:
 
 
 def to_csv(runs: list[Run], full_paths: bool = False) -> str:
-    """One row for each check of each run, and one more for each measurement. Values in SI units."""
+    """One row for each check and scenario of each run, and one more for each measurement. Values in SI units."""
     out = io.StringIO()
     writer = csv.DictWriter(out, CSV_FIELDS, lineterminator="\n")
     writer.writeheader()
@@ -54,8 +54,8 @@ def to_csv(runs: list[Run], full_paths: bool = False) -> str:
             "passed": d["passed"],
             "error": d["error"] or "",
         }
-        rows = [base] if not d["checks"] else []
-        for check in d["checks"]:
+        rows = [base] if not d["checks"] + d["scenarios"] else []
+        for check in d["checks"] + d["scenarios"]:
             row = base | {"check": check["id"], "verdict": check["verdict"]}
             rows.append(row | {"detail": check["detail"]})
             rows += [row | {k: m[k] for k in CSV_FIELDS[13:]} for m in check["measurements"]]
@@ -100,11 +100,13 @@ def to_html(runs: list[Run], title: str = "proofmass-check results", full_paths:
         f"<h1>{escape(title)}</h1>",
         "<ul class=meta>" + "".join(f"<li>{escape(m)}</li>" for m in meta) + "</ul>",
         "<p class=lead>Each check follows docs/spec.md of the version its run gives. A check that does not "
-        "apply to an asset is N/A, with the reason, and does not fail the run.</p></section>",
+        "apply to an asset is N/A, with the reason, and does not fail the run. A scenario (run --scenarios, spec "
+        "section 7) gives numbers: it is MEASURED, or judged when the asset gives a rating.</p></section>",
         "<div class=stats>"
         + "".join(f'<div class="stat {kind}"><b>{n}</b><span>{label}</span></div>' for n, label, kind in stats)
         + "</div>",
-        "<h2>Runs</h2><p class=sub>A column for each check: ✓ passed, ✕ failed, · N/A.</p>",
+        "<h2>Runs</h2><p class=sub>A column for each check and scenario: ✓ passed, ✕ failed, · N/A, "
+        "○ measured with no rating to judge it.</p>",
         _matrix(runs_details),
     ]
     incomplete = sum(bool(d.get("engine_cannot_run")) for d in runs_details)
@@ -152,12 +154,11 @@ def to_html(runs: list[Run], title: str = "proofmass-check results", full_paths:
 
 
 def _verdict(verdict: str) -> str:
-    css = {"PASS": "pass", "FAIL": "fail"}.get(verdict, "na")
-    return f'<span class="v {css}">{SIGNS.get(verdict, "?")} {escape(verdict)}</span>'
+    return f'<span class="v {CSS.get(verdict, "na")}">{SIGNS.get(verdict, "?")} {escape(verdict)}</span>'
 
 
 def _result(d: dict) -> str:
-    """The result of a run: passed, failed with the number of failed checks, or stopped with an error.
+    """The result of a run: passed, failed with the number of failed checks and scenarios, or stopped with an error.
 
     A run whose engine could not run every check its asset needs carries "N not run" next to it, and an asset
     whose joints look like wheels but that has no mobile description carries "wheels not checked".
@@ -226,7 +227,7 @@ def _matrix(runs_details: list[dict]) -> str:
 
 
 def _css(verdict: str | None) -> str:
-    return {"PASS": "pass", "FAIL": "fail", "N/A": "na"}.get(verdict, "")
+    return CSS.get(verdict, "")
 
 
 def _run_section(n: int, d: dict, full_paths: bool) -> str:
@@ -252,22 +253,25 @@ def _run_section(n: int, d: dict, full_paths: bool) -> str:
         out.append("<ul class=notes>" + "".join(f"<li>{escape(str(note))}</li>" for note in d["notes"]) + "</ul>")
     if d["error"]:
         out.append(f"<p>The run stopped with an error:</p><pre>{escape(d['error'])}</pre>")
-    checks = sorted(d["checks"], key=lambda c: c["verdict"] == "N/A")  # N/A last, each with its reason
-    if checks:
+    for name, found in (("Check", d["checks"]), ("Scenario", d["scenarios"])):
+        found = sorted(found, key=lambda c: c["verdict"] == "N/A")  # N/A last, each with its reason
+        if not found:
+            continue
         rows = "".join(
             f"<tr><td><span class=mono>{escape(c['id'])}</span><br><span class=na>{escape(c['title'])}</span></td>"
             f"<td>{_verdict(c['verdict'])}</td><td class=detail>{_detail(c['detail'])}</td></tr>"
-            for c in checks
+            for c in found
         )
-        out.append(f"<div class=scroll><table class=checks><thead><tr><th>Check</th><th>Verdict</th><th>Detail</th>"
+        out.append(f"<div class=scroll><table class=checks><thead><tr><th>{name}</th><th>Verdict</th><th>Detail</th>"
                    f"</tr></thead><tbody>{rows}</tbody></table></div>")  # fmt: skip
+    scenarios = {c["id"] for c in d["scenarios"]}
     if d["measurements"]:
         rows = "".join(
             f"<tr><td class=mono>{escape(m['subject']) or ASSET}</td><td class=mono>{escape(m['check'])}</td>"
             f"<td>{escape(m['case'])}</td><td>{escape(m['quantity'])}</td>"
             f"<td class=num>{escape(m['shown_value'])}</td><td class=num>{_limit(m)}</td>"
             f"<td class=mono>{escape(m['shown_unit'])}</td><td class=num>{_margin(m['margin'])}</td>"
-            f"<td>{_verdict('PASS' if m['ok'] else 'FAIL')}</td></tr>"
+            f"<td>{_verdict(_judged(m, scenarios))}</td></tr>"
             for m in d["measurements"]
         )
         out.append(
@@ -278,6 +282,13 @@ def _run_section(n: int, d: dict, full_paths: bool) -> str:
         )
     out.append("</section>")
     return "\n".join(out)
+
+
+def _judged(m: dict, scenarios: set[str]) -> str:
+    """PASS or FAIL. A scenario's number with no rating to judge it is MEASURED."""
+    if m["check"] in scenarios and m["limit"] is None:
+        return "MEASURED"
+    return "PASS" if m["ok"] else "FAIL"
 
 
 def _settings(settings: dict) -> str:
@@ -390,9 +401,10 @@ td.detail{font:12.5px/1.6 var(--f-mono);overflow-wrap:anywhere}
 white-space:nowrap}
 .v.pass{color:var(--ok);background:var(--ok-bg)}.v.fail,.v.err{color:var(--bad);background:var(--bad-bg)}
 .v.na{color:var(--dim);padding-left:0}
+.v.measured{color:var(--fg);background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}
 .badge{display:inline-block;font:500 11px/18px var(--f-mono);padding:0 6px;border:1px solid var(--accent);
 color:var(--accent);white-space:nowrap}
-.pass{color:var(--ok)}.fail{color:var(--bad)}.na{color:var(--dim)}
+.pass{color:var(--ok)}.fail{color:var(--bad)}.na,.measured{color:var(--dim)}
 dl.facts{display:grid;grid-template-columns:max-content 1fr;gap:4px 18px;margin:16px 0;font-size:14px}
 dt{color:var(--dim)}dd{margin:0;font:13px var(--f-mono);overflow-wrap:anywhere}
 .callout{border-left:3px solid var(--fill);background:var(--raised);padding:12px 16px;margin:16px 0}

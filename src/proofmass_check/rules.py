@@ -11,7 +11,7 @@ Values are in SI units (m, kg, s, N) unless the name says otherwise.
 import math
 from dataclasses import dataclass
 
-SPEC_VERSION = "0.12"
+SPEC_VERSION = "0.13"
 SEED = 0  # every random choice uses numpy.random.default_rng(SEED)
 GRAVITY = 9.81  # m/s2, along -Z
 
@@ -97,6 +97,17 @@ TURN_DRIFT = 0.05  # m: the centre may move this far while the robot turns in pl
 SKID_TURN_MIN = 0.1  # skid steer: the yaw rate must be above this fraction of the no-slip rate
 STEER_FRACTION = 0.5  # STEER: the inner front wheel turns this fraction of its steering range
 STEER_MAX_SECONDS = 8.0
+
+# Scenarios (run --scenarios): SLOPE. Gravity tilts by each angle in turn; the floor stays level.
+SLOPE_ANGLES = (5.0, 10.0, 15.0, 20.0, 25.0, 30.0)  # deg, and the asset's max_slope when it gives one
+SLOPE_FRICTION = 0.5  # each contact of the robot: min(its collider's own friction, this). PhysX's default.
+MIN_FRICTION = 0.01  # at least this: in MuJoCo a friction near 0 gives NaN
+SLOPE_HOLD_SECONDS = 4.0  # braked on the slope this long
+SLOPE_HOLD_MOVE = 0.05  # m: a braked robot that moved further does not hold
+SLOPE_CLIMB = 0.9  # climbing: at least this fraction of the commanded speed
+SLOPE_TIPPED_DEG = 45.0  # leaning further, the robot tipped over
+FAULT_DEPTH = 0.02  # m: the robot's colliders this far below the floor went through it
+FAULT_RISE = 1.0  # m: the robot rose this far above its start: the simulation blew up
 
 
 @dataclass(frozen=True)

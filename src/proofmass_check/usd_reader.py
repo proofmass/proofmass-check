@@ -678,9 +678,17 @@ def _read_wheeled(layer) -> WheeledBase | None:
             steering=steering,
             wheelbase=float(data["wheelbase"]) if "wheelbase" in data else None,
             front_track=float(data["front_track"]) if "front_track" in data else None,
+            max_slope=_slope(data["max_slope"]) if "max_slope" in data else None,
         )
     except (KeyError, TypeError, ValueError) as e:
         raise AssetError(f"SimReady_Metadata.mobile is not complete: {e!r}") from e
+
+
+def _slope(value) -> float:
+    angle = float(value)
+    if not 0.0 < angle < 90.0:
+        raise ValueError(f"max_slope is {angle} deg, not between 0 and 90")
+    return angle
 
 
 def _unit_xy(value) -> tuple[float, float]:

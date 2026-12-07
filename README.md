@@ -45,6 +45,13 @@ A check that does not apply to an asset reports `N/A` with the reason. `N/A` doe
 A wheeled robot needs a short description of its wheels in the USD: see
 [docs/wheeled-robots.md](docs/wheeled-robots.md).
 
+**Scenarios** run only when asked (`--scenarios`), after the checks. They put the robot in harder
+surroundings and give numbers. `SLOPE` puts a wheeled robot on slopes of 5 to 30 deg, with the same
+friction in PhysX and Newton, and measures the steepest slope it holds braked (facing up, facing
+down, sideways) and the steepest it climbs. A scenario judges the numbers only against a rating that
+the asset gives, here `max_slope`; without one it reports `MEASURED`. A simulation fault (NaN, the
+robot through the floor) fails it either way. See [docs/spec.md, section 7](docs/spec.md#7-scenarios).
+
 ## Engines
 
 | Engine | Status | Runs in | Not yet |
@@ -100,9 +107,10 @@ proofmass-check list-checks
 | `--out DIR` | where to write `results.json` (default `./proofmass-check-<asset name>`). With several assets, a folder per asset in it |
 | `--events FILE` | write the progress to FILE as JSON Lines, for a program that follows the run |
 | `--replay` | also write `replay.bin` next to `results.json`: the motion of every body and the force at each joint in each check ([docs/gui.md, section 5.5](docs/gui.md#55-the-replay)) |
+| `--scenarios` | after the checks, run the scenarios: `SLOPE` for a wheeled robot. Up to 28 more drives of each robot |
 
 Several assets run in one start of the engine, which saves the start of Isaac Sim for each. The
-exit status is 0 when no check failed, 1 when a check failed, and 2 when the run could not
+exit status is 0 when no check or scenario failed, 1 when one failed, and 2 when the run could not
 finish. With several assets, it is the highest of theirs. `results.json` holds every verdict and
 number, the versions of the tool, the spec and the engine, and the SHA-256 of the asset file. When
 the engine cannot run a check the asset needs, `engine_cannot_run` and a note name it: a pass does

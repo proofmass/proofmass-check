@@ -238,6 +238,9 @@ also have `asset`, its file as the command line gave it.
 - `step` comes from a wrapper around the engine that counts its operations (settle, move, push).
   The checks do not change. When the plan cannot know the count, `step` has no total: PASSIVE, for
   example, pushes again when a push does not reach the limit.
+- A scenario (`--scenarios`, spec.md section 7) gives `check` with its ID and no total, and a `step`
+  after each drive, with no total either: a case ends at the first slope it fails. It gives no
+  `result`: its verdict is in `results.json`, under `scenarios`.
 - The events go to a file, not to stdout. stdout stays for people, and the GUI does not depend on
   what an engine prints.
 
@@ -491,6 +494,9 @@ the matrix of a folder.
   ticked by default yet. In Newton, recording adds under 1 % to a run of the test assets, but the
   G2 and PhysX are not measured yet (section 11).
   `batch.json` records the choice, and the batch's page says "replay".
+- **Scenarios:** after the checks, run the scenarios (`--scenarios`, spec.md section 7): SLOPE
+  puts each wheeled robot on slopes of 5 to 30 deg. Not ticked by default: it adds up to 28 drives
+  of each robot. `batch.json` records the choice, and the batch's page says "scenarios".
 - **The command:** the command line each worker will run, to copy, so a run from the GUI can be
   repeated without it.
 - **Start:** the GUI tests each engine's Python again, writes `batch.json`, and queues the runs.
@@ -498,8 +504,8 @@ the matrix of a folder.
 
 ### 6.3 Batch view (phase 1; live in phase 2, built)
 
-- **Matrix:** one row per asset and engine, one column per check. The five wheeled checks share one
-  column that opens into five. A cell shows PASS, FAIL, `N/A`, error, running or waiting, as a
+- **Matrix:** one row per asset and engine, one column per check, and one per scenario after them
+  when a run has scenarios. The five wheeled checks share one column that opens into five. A cell shows PASS, FAIL, `N/A`, error, running or waiting, as a
   colour and a sign, never as a colour only.
 - **Each row:** the run's verdict, its seconds, and its highest margin. A run with
   `engine_cannot_run` carries "N not run" next to its verdict, and a banner above the matrix says
@@ -529,20 +535,26 @@ folded away.
 
 - One row for each measurement, grouped by subject: the joint, the site, or the whole asset.
 - Sorted with failed measurements first, then by margin, highest first.
-- Columns: subject, check, case, value (deg or mm for a joint), limit, a margin bar, `ok`.
+- Columns: subject, check, case, value (deg or mm for a joint), limit, a margin bar, `ok`. A
+  scenario's number with no rating to judge it shows MEASURED in place of `ok`.
 - A margin above the "close" level gets a mark: it passes, but a small change in the asset or the
   engine can make it fail. The level is 0.8 by default. It is a GUI setting, not a rule of the spec,
   and it never changes a verdict. In Newton it matters most, because its results can differ from
   run to run (spec.md section 5).
 - When the run has a replay (phase 4, built), each row has a play button. It opens the inspector
   and plays the clips of that measurement (section 6.11). A row of LOAD or INERTIA has none: they
-  run no step, so they give no clip. The header says whether the run has a replay.
+  run no step, so they give no clip, and a scenario records none. The header says whether the run
+  has a replay.
 
 **Checks:** each check with its title, verdict, detail line as written (one part per line, and a
 part that ends with FAIL marked), measurements, and a link to
 its section of spec.md at the run's tool version:
 `https://github.com/proofmass/proofmass-check/blob/v<tool version>/docs/spec.md`. The `N/A` checks
 come last, each with its reason.
+
+**Scenarios**, in a run with `--scenarios`: below the checks, in the same form. A scenario's
+verdict can also be MEASURED: numbers, with no rating to judge them (spec.md section 7). It has a
+sign of its own, ○, and does not fail the run.
 
 **Results without measurements** (tool 0.2.0 and older): the screen shows the detail lines and says
 why there is no joints table.
@@ -606,12 +618,15 @@ Two or more runs side by side: verdicts, and with measurements, the values and t
   can differ from run to run".
 - **Newton repeats:** for each measurement, the lowest and highest value, and the verdicts counted
   ("PASS in 3 of 5"). A verdict that differs between repeats gets a mark.
+- **Scenarios:** a scenario is a row after the checks, and its measurements are rows of the
+  measurements, as a check's are. A run without `--scenarios` has an empty cell there, which is
+  marked as a difference.
 
 ### 6.8 Report (phase 1)
 
 - **Files:** one HTML file that holds its CSS and data, and opens without the GUI or a network. A
-  CSV with one row per run and check (verdict, detail), and one row per measurement when there are
-  measurements.
+  CSV with one row per run and check or scenario (verdict, detail), and one row per measurement when
+  there are measurements.
 - **Content:** versions, SHA-256, settings and their differences from the spec, notes, every
   verdict with its detail, every `N/A` with its reason. The report leaves out nothing from
   `results.json`, and adds no verdict of its own. A run with `engine_cannot_run` carries

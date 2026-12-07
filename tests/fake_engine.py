@@ -6,6 +6,11 @@ IdealEngine does what a perfect simulator would do: drives reach their targets, 
 a dropped asset lands flat on the floor, a gripper holds anything. A test that needs a bad engine
 overrides one method.
 
+On a scenario's slope (a World with gravity tilted by an angle), the robot holds or drives as commanded while
+tan(angle) <= the friction; steeper, its wheels slip and it slides down. A test can make its drives too weak
+above an angle (weak_above: braked wheels turn, and driving wheels turn at half their command), or the
+simulation give NaN above one (nan_above).
+
 With a recorder, each operation records frames as a real engine does: at the start, replay.FPS
 times per second, and at the end. Every body stays in its file pose, and the grip box at the origin.
 Every joint has no force, from the second frame on: the first comes before any step.
@@ -33,6 +38,18 @@ def record(recorder, asset, seconds, box=False):
         recorder.frame(t, np.array(rows), forces if t else None)
 
 
+def on_slope(world):
+    """The slope's angle (deg), the direction down it, and how fast the robot slides down it (m/s2): 0 while the
+    friction holds it."""
+    if world is None:
+        return 0.0, np.zeros(2), 0.0
+    gx, gy, gz = world.gravity
+    along = math.hypot(gx, gy)
+    downhill = np.array([gx, gy]) / along if along else np.zeros(2)
+    slip = max(along - world.friction * -gz, 0.0)  # steeper than the friction holds: m/s2 down the slope
+    return math.degrees(math.atan2(along, -gz)), downhill, slip
+
+
 class IdealEngine:
     name = "fake"
     variant_sets = ("PhysX",)
@@ -44,6 +61,9 @@ class IdealEngine:
         self.asset = None
         self.floor = None
         self.calls = []  # (operation, arguments), in order
+        self.weak_above = None  # deg: on a steeper slope the drives are too weak
+        self.nan_above = None  # deg: on a steeper slope the simulation gives NaN
+        self.worlds = []  # the World of each drive, None for the checks'
 
     def version(self):
         return {"fake": "1"}
@@ -94,10 +114,16 @@ class IdealEngine:
     def grip_scene(self, setup):
         return IdealGrip(setup, self)
 
-    def drive(self, wheels, steer, seconds, lift, sample):
+    def drive(self, wheels, steer, seconds, lift, sample, world=None):
         """A robot on wheels that never slip: the left and right wheel speeds set its speed and yaw rate. Omni
-        wheels set its velocity and yaw rate, as least squares fits them to what each wheel rolls along its roll."""
+        wheels set its velocity and yaw rate, as least squares fits them to what each wheel rolls along its roll.
+        On a slope, see the module's text."""
         record(self.recorder, self.asset, seconds)
+        self.worlds.append(world)
+        angle, downhill, slip = on_slope(world)
+        weak = self.weak_above is not None and angle > self.weak_above
+        turning = 0.5 if weak and any(wheels.values()) else 1.0
+        wheels = {name: v * turning for name, v in wheels.items()} if not slip else wheels
         base = self.asset.wheeled
         by_name = {w.name: w for w in base.wheels}
 
@@ -116,9 +142,12 @@ class IdealEngine:
         else:
             left, right = side_speed("left"), side_speed("right")
             vx, vy, rate = (left + right) / 2, 0.0, (right - left) / base.track
+        if slip:  # the wheels spin in place, and the robot slides down
+            vx = vy = rate = 0.0
+        braked_rolls = weak and not any(wheels.values()) and not slip  # the drives let the wheels turn
         root = self.asset.bodies[self.asset.root_body].pose[:3, 3]
         axle0 = np.array([base.axle_centre[0], base.axle_centre[1], root[2]])
-        times, positions, rotations = [], [], []
+        times, positions, rotations, angles = [], [], [], []
         for k in range(round(seconds / sample) + 1):
             t = k * sample
             yaw = rate * t
@@ -127,11 +156,20 @@ class IdealEngine:
                 x, y = (vx * ahead - vy * aside) / rate, (vx * aside + vy * ahead) / rate
             else:
                 x, y = vx * t, vy * t
+            down = 0.5 * slip * t**2 + (0.1 * t if braked_rolls else 0.0)
+            x, y = x + down * downhill[0], y + down * downhill[1]
             r = np.array([[math.cos(yaw), -math.sin(yaw), 0], [math.sin(yaw), math.cos(yaw), 0], [0, 0, 1]])
             times.append(t)
             positions.append(axle0 + np.array([x, y, 0.0]) - r @ (axle0 - root))
             rotations.append(r)
-        return BaseTrace(np.array(times), np.array(positions), np.array(rotations))
+            rolled = 0.1 * t / base.radius if braked_rolls else 0.0
+            angles.append([v * t + rolled for v in wheels.values()])
+        positions = np.array(positions)
+        if self.nan_above is not None and angle > self.nan_above:
+            positions[len(positions) // 2 :] = np.nan
+        return BaseTrace(
+            np.array(times), positions, np.array(rotations), np.array(angles, float).reshape(len(times), -1)
+        )
 
     def close(self, exit_code=0):
         self.closed_with = exit_code

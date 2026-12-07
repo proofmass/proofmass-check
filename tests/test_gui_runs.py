@@ -17,6 +17,7 @@ ONE_DEG = math.radians(1.0)
 def test_the_test_files_follow_the_schema():
     jsonschema.validate(results(), SCHEMA)
     jsonschema.validate(error_results(), SCHEMA)
+    jsonschema.validate(SLOPED, SCHEMA)
 
 
 def test_scan_finds_results_by_their_content_not_their_name(tmp_path):
@@ -91,6 +92,59 @@ def test_details_order_the_checks_and_put_the_worst_measurement_first():
     assert [c["id"] for c in d["checks"]] == ["LOAD", "HOLD", "PASSIVE"]
     assert [m["subject"] for m in d["measurements"]] == ["door", "wrist", "elbow", "arm"]
     assert d["worst_margin"] == pytest.approx(27.67)
+
+
+# A run with --scenarios: SLOPE has a rating of 20 deg, and the robot climbs only 15.
+SLOPED = results(
+    verdicts={"STAND": "PASS", "DRIVE": "PASS"},
+    scenarios={"SLOPE": "FAIL"},
+    measurements={
+        "SLOPE": [
+            measured(
+                "",
+                math.radians(25.0),
+                math.radians(20.0),
+                True,
+                "braked, facing up",
+                "steepest slope held",
+                bound="min",
+            ),
+            measured(
+                "", math.radians(15.0), math.radians(20.0), False, "climbing", "steepest slope climbed", bound="min"
+            ),
+        ]
+    },
+)
+
+
+def test_scenarios_count_as_checks_in_the_summary():
+    s = runs.summary(runs.Run("x.json", Path("x.json"), SLOPED))
+    assert s["verdicts"] == {"STAND": "PASS", "DRIVE": "PASS", "SLOPE": "FAIL"}
+    assert s["failed"] == 1 and not s["passed"]
+    assert s["worst_margin"] == pytest.approx(20 / 15)
+
+
+def test_details_list_the_scenarios_apart():
+    d = runs.details(runs.Run("x.json", Path("x.json"), SLOPED))
+    assert [c["id"] for c in d["checks"]] == ["STAND", "DRIVE"]
+    assert [(c["id"], c["verdict"]) for c in d["scenarios"]] == [("SLOPE", "FAIL")]
+    assert [(m["check"], m["case"]) for m in d["measurements"]] == [
+        ("SLOPE", "climbing"),
+        ("SLOPE", "braked, facing up"),
+    ]
+    assert d["measurements"][0]["shown_value"] == "15.000" and d["measurements"][0]["shown_limit"] == "20.000"
+    assert runs.details(_run("old.json"))["scenarios"] == []  # a run without --scenarios
+
+
+def test_runs_with_and_without_scenarios_compare():
+    c = runs.compare(
+        [runs.Run("x.json", Path("x.json"), SLOPED), _run("y.json", verdicts={"STAND": "PASS", "DRIVE": "PASS"})]
+    )
+    rows = {row["id"]: row for row in c["checks"]}
+    assert list(rows) == ["STAND", "DRIVE", "SLOPE"]
+    assert rows["SLOPE"]["scenario"] and not rows["STAND"]["scenario"]
+    assert rows["SLOPE"]["differs"] and rows["SLOPE"]["cells"][1] is None
+    assert rows["SLOPE"]["title"].startswith("on slopes of 5 to 30 deg")
 
 
 def test_margin():

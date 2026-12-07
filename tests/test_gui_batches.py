@@ -34,7 +34,7 @@ def manager(settings, monkeypatch):
     """A manager whose workers are fake_worker.py, and whose Pythons all pass their test."""
     monkeypatch.setattr(batches, "check_python", lambda python: (True, "proofmass-check 0.2.0 (spec 0.3)"))
 
-    def fake_command(python, engine, assets, run_dir, events, settle_s, floor, variants, replay=False):
+    def fake_command(python, engine, assets, run_dir, events, settle_s, floor, variants, replay=False, scenarios=False):
         return [sys.executable, str(FAKE_WORKER), str(events), str(run_dir), *assets]
 
     monkeypatch.setattr(batches, "command", fake_command)
@@ -94,6 +94,8 @@ def test_the_command_of_a_worker(tmp_path):
     assert two[-5:] == ["--settle", "3.0", "--no-floor", "--variant", "Physics=MuJoCo"]
     recorded = REAL_COMMAND("py", "physx", ["C:/a/arm.usda"], run_dir, events, SETTLE_S, True, (), replay=True)
     assert recorded == [*one, "--replay"]
+    both = REAL_COMMAND("py", "physx", ["C:/a/arm.usda"], run_dir, events, SETTLE_S, True, (), True, True)
+    assert both == [*one, "--replay", "--scenarios"]
 
 
 def test_a_request_for_a_replay(tmp_path, settings):
@@ -109,6 +111,22 @@ def test_a_batch_with_a_replay(tmp_path, manager):
     folder = manager.create(asked)
     assert json.loads((folder / "batch.json").read_text(encoding="utf-8"))["replay"] is True
     assert manager.state(folder)["replay"] is True
+
+
+def test_a_request_for_scenarios(tmp_path, settings):
+    body = {"assets": [str(usd(tmp_path, "rover.usda"))], "engines": ["newton"]}
+    assert batches.parse_request(body, settings).scenarios is False
+    assert batches.parse_request(body | {"scenarios": 1}, settings).scenarios is False  # only true is true
+    asked = batches.parse_request(body | {"scenarios": True}, settings)
+    assert batches.preview(asked, settings)[0]["command"].endswith("--scenarios")
+
+
+def test_a_batch_with_scenarios(tmp_path, manager):
+    asked = {"assets": [str(usd(tmp_path, "rover.usda"))], "engines": ["physx"], "scenarios": True}
+    folder = manager.create(asked)
+    assert json.loads((folder / "batch.json").read_text(encoding="utf-8"))["scenarios"] is True
+    assert manager.state(folder)["scenarios"] is True
+    assert manager.state(manager.create(asked | {"scenarios": False}))["scenarios"] is False
 
 
 def test_usd_files_of_a_folder(tmp_path):

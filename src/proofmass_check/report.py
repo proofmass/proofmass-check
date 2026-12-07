@@ -15,6 +15,7 @@ from proofmass_check import __version__
 from proofmass_check.checks import CheckResult, Measurement
 from proofmass_check.rules import SPEC_VERSION
 from proofmass_check.runner import Run
+from proofmass_check.scenarios import ScenarioResult
 
 SCHEMA_VERSION = 1
 
@@ -58,12 +59,14 @@ def to_dict(run: Run) -> dict:
     data["wheels_without_force_limit"] = list(run.wheels_without_force_limit)
     data["bodies_of_one_density"] = list(run.bodies_of_one_density)
     data["checks"] = [_check(r) for r in run.results]
+    if run.scenarios is not None:
+        data["scenarios"] = [_check(r) for r in run.scenarios]
     data["passed"] = run.passed
     data["seconds"] = run.seconds
     return data
 
 
-def _check(result: CheckResult) -> dict:
+def _check(result: CheckResult | ScenarioResult) -> dict:
     data = {"id": result.id, "title": result.title, "verdict": result.verdict, "detail": result.detail}
     if result.measurements:
         data["measurements"] = [_measurement(m) for m in result.measurements]

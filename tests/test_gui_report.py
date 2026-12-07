@@ -39,6 +39,25 @@ def test_csv_has_a_row_for_each_check_and_each_measurement():
     assert rows[4]["error"].endswith("the engine stopped")
 
 
+def test_the_report_has_the_scenarios():
+    scenario = measured("", math.radians(15.0), None, True, "climbing", "steepest slope climbed", bound="min")
+    data = results(
+        verdicts={"STAND": "PASS", "DRIVE": "PASS"},
+        scenarios={"SLOPE": "MEASURED"},
+        details={"SLOPE": "climbing: climbs up to 15 deg (20: the wheels slip, 0.10 of 0.50 m/s); friction 0.5"},
+        measurements={"SLOPE": [scenario]},
+    )
+    rows = _rows(report.to_csv([_run("rover.json", data)]))
+    assert [(r["check"], r["verdict"], r["case"]) for r in rows][-2:] == [
+        ("SLOPE", "MEASURED", ""),
+        ("SLOPE", "MEASURED", "climbing"),
+    ]
+    page = report.to_html([_run("rover.json", data)], made="2026-12-07 10:00")
+    assert "<th>Scenario</th>" in page and '<span class="v measured">○ MEASURED</span>' in page
+    assert "climbs up to 15 deg (20: the wheels slip, 0.10 of 0.50 m/s)<br>friction 0.5" in page
+    assert ">SLOPE</th>" in page  # a column of the matrix
+
+
 def test_csv_gives_the_file_name_unless_asked_for_the_path():
     run = _run("arm.json", results())
     assert _rows(report.to_csv([run]))[0]["file"] == "arm.usda"

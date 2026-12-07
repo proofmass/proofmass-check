@@ -219,6 +219,7 @@ class WheeledBase:
     steering: tuple[SteeringJoint, ...] = ()
     wheelbase: float | None = None  # m, Ackermann only: from the driven axle to the steering joints
     front_track: float | None = None  # m, Ackermann only: between the steering joints
+    max_slope: float | None = None  # deg: the maker's rating, the steepest slope it holds and climbs (SLOPE)
 
 
 @dataclass(frozen=True, eq=False)

@@ -115,6 +115,23 @@ class BaseTrace:
     times: np.ndarray  # (n,), s
     positions: np.ndarray  # (n, 3), m
     rotations: np.ndarray  # (n, 3, 3)
+    # (n, k), rad: the angle of each wheel joint drive() got, in the order of its wheels, unwrapped. None from an
+    # engine that does not read them.
+    wheel_angles: np.ndarray | None = None
+
+
+@dataclass(frozen=True)
+class World:
+    """The surroundings of a scenario's drive (scenarios.py), where they differ from the checks'.
+
+    gravity: m/s2, in the stage's frame. A slope tilts it; the floor stays level.
+    friction: each contact of the robot gets min(its collider's own friction, friction), and at least
+    rules.MIN_FRICTION, in every engine. A collider with no material has its engine's own friction:
+    PhysX's default is 0.5, Newton's 1.0.
+    """
+
+    gravity: tuple[float, float, float]
+    friction: float
 
 
 class GripScene(Protocol):
@@ -169,12 +186,19 @@ class Engine(Protocol):
     def grip_scene(self, setup: GripSetup) -> GripScene: ...
 
     def drive(
-        self, wheels: Mapping[str, float], steer: Mapping[str, float], seconds: float, lift: float, sample: float
+        self,
+        wheels: Mapping[str, float],
+        steer: Mapping[str, float],
+        seconds: float,
+        lift: float,
+        sample: float,
+        world: World | None = None,
     ) -> BaseTrace:
         """A wheeled robot, free on the floor, from its rest pose lifted by lift (m).
 
         Wheel joints get these speeds (rad/s) and steering joints these angles (rad). The root
-        body's pose is recorded every `sample` seconds.
+        body's pose, and the angle of each wheel joint, are recorded every `sample` seconds.
+        world: the gravity and friction of a scenario; None for the checks' own.
         """
         ...
 

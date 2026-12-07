@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Paweł Kikta
 # SPDX-License-Identifier: Apache-2.0
-"""One run: every check on one asset in one engine."""
+"""One run: every check on one asset in one engine, and the scenarios when asked for."""
 
 import time
 from collections.abc import Callable
@@ -21,6 +21,8 @@ from proofmass_check.model import Asset
 from proofmass_check.plan import Plan, make_plan
 from proofmass_check.replay import Recorder
 from proofmass_check.rules import BASE_LIFT, TRACK_AT, Settings
+from proofmass_check.scenarios import TITLES as SCENARIOS
+from proofmass_check.scenarios import ScenarioResult, run_scenarios
 
 STATIC = ("INERTIA",)  # checks that read the file and run nothing
 
@@ -40,24 +42,37 @@ class Run:
     wheels_without_mobile: tuple[str, ...] = ()  # joints that look like wheels, with no mobile description
     wheels_without_force_limit: tuple[str, ...] = ()  # driven wheels whose drive has no maxForce
     bodies_of_one_density: tuple[str, ...] = ()  # bodies whose masses share one density, as from a CAD default
+    scenarios: tuple[ScenarioResult, ...] | None = None  # None: the run was not asked for scenarios
 
     @property
     def passed(self) -> bool:
-        """True when no check failed. A check that does not apply does not fail the run."""
-        return all(r.verdict != "FAIL" for r in self.results)
+        """True when no check and no scenario failed. One that does not apply, or only measures, does not fail
+        the run."""
+        return all(r.verdict != "FAIL" for r in self.results + (self.scenarios or ()))
+
+    @property
+    def failed(self) -> int:
+        """How many checks and scenarios failed."""
+        return sum(r.verdict == "FAIL" for r in self.results + (self.scenarios or ()))
 
 
 def run_checks(
-    engine: Engine, asset: Asset, settings: Settings, events: Callable | None = None, recorder: Recorder | None = None
+    engine: Engine,
+    asset: Asset,
+    settings: Settings,
+    events: Callable | None = None,
+    recorder: Recorder | None = None,
+    scenarios: bool = False,
 ) -> Run:
-    """Run every check in the order of TITLES. The engine must be started and not yet opened.
+    """Run every check in the order of TITLES, then with scenarios every scenario (scenarios.py). The engine must
+    be started and not yet opened.
 
     events, when given, is called as events(name, **fields) for the progress of the run: "check"
     when a check starts, "step" after each engine operation, "result" with each verdict, and "plan"
     once LOAD is done (events.py).
 
     recorder, when given, gets a clip for each engine operation, with the frames the engine records
-    and the label the check gives (replay.py). It changes no result.
+    and the label the check gives (replay.py). It changes no result. The scenarios are not recorded.
     """
     emit = events or (lambda name, **fields: None)
     start = time.monotonic()
@@ -86,6 +101,13 @@ def run_checks(
     for check_id in TITLES:
         if check_id not in results:
             results[check_id] = not_applicable(check_id, plan.skip.get(check_id, not_built))
+    found = None
+    if scenarios:
+        if built(outcome):
+            # The engine itself, not _Watched: a scenario's drives are not clips of the replay.
+            found = run_scenarios(engine, asset, results, floor, emit)
+        else:
+            found = tuple(ScenarioResult(s, "N/A", not_built) for s in SCENARIOS)
     notes = list(plan.notes) + [f"settings differ from the spec: {change}" for change in settings.changes()]
     if outcome.not_addressable:
         names = ", ".join(outcome.not_addressable)
@@ -107,6 +129,7 @@ def run_checks(
         wheels_without_mobile=plan.wheels_without_mobile,
         wheels_without_force_limit=plan.wheels_without_force_limit,
         bodies_of_one_density=plan.bodies_of_one_density,
+        scenarios=found,
     )
 
 

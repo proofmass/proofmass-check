@@ -8,6 +8,9 @@ Its file name does not matter, because people rename them (physx_results.json, f
 The GUI never reads numbers from the detail text of a check. That text is for people, and its
 wording changes between versions. Numbers come only from `measurements` (docs/gui.md, section 5.1),
 and a run without them shows its detail text only.
+
+A run with --scenarios also has `scenarios` (spec.md, section 7). Their verdicts and measurements count as a
+check's do: in the matrix, the number of failures and the comparisons. The page of a run shows them apart.
 """
 
 import json
@@ -19,7 +22,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from proofmass_check import replay
-from proofmass_check.checks import TITLES
+from proofmass_check.checks import TITLES as CHECK_TITLES
+from proofmass_check.scenarios import TITLES as SCENARIO_TITLES
 
 SCHEMA_VERSION = 1  # the version of results.json this GUI reads
 MAX_BYTES = 2_000_000  # a results file has a few kB to about 100 kB, so a larger JSON file is something else
@@ -27,6 +31,7 @@ MAX_REPLAY_BYTES = 512_000_000  # a replay of the G2 has about 18 MB (docs/gui.m
 MAX_FILES = 5000  # the most JSON files read in one folder, so that opening a large folder by mistake ends
 SETTINGS_NOTE = "settings differ from the spec"  # runner.py starts each note about a changed setting so
 SPEC_URL = "https://github.com/proofmass/proofmass-check/blob/v{version}/docs/spec.md"
+TITLES = CHECK_TITLES | SCENARIO_TITLES  # what each check and scenario does, in the order a run reports them
 
 
 @dataclass(frozen=True)
@@ -122,10 +127,16 @@ def _missing_fields(data: dict) -> str | None:
         for name in names:
             if name not in data[parent]:
                 return f"{parent}.{name}"
-    for check in data.get("checks", []):
-        if not isinstance(check, dict) or not {"id", "verdict", "detail"} <= check.keys():
-            return "id, verdict or detail in a check"
+    for name in ("checks", "scenarios"):
+        for check in data.get(name) or []:
+            if not isinstance(check, dict) or not {"id", "verdict", "detail"} <= check.keys():
+                return f"id, verdict or detail in {name}"
     return None
+
+
+def results(data: dict) -> list[dict]:
+    """The checks of a run, then its scenarios: a run without --scenarios has none."""
+    return [*data.get("checks", []), *(data.get("scenarios") or [])]
 
 
 # --- what the page shows
@@ -138,7 +149,7 @@ def asset_label(file: str) -> str:
 
 
 def check_order(ids) -> list[str]:
-    """Check IDs in the order a run reports them. An ID this version does not know comes last."""
+    """Check and scenario IDs in the order a run reports them. An ID this version does not know comes last."""
     ids = list(dict.fromkeys(ids))
     return [i for i in TITLES if i in ids] + [i for i in ids if i not in TITLES]
 
@@ -146,7 +157,7 @@ def check_order(ids) -> list[str]:
 def summary(run: Run) -> dict:
     """What the list of runs and the matrix need from a run."""
     data = run.data
-    checks = data.get("checks", [])
+    checks = results(data)
     found = [measurement(m, c["id"]) for c in checks for m in c.get("measurements", [])]
     margins = [m["margin"] for m in found if m["margin"] is not None]
     return {
@@ -179,29 +190,34 @@ def summary(run: Run) -> dict:
 
 
 def details(run: Run) -> dict:
-    """Everything the page of one run shows: the summary, settings, notes, checks and measurements."""
+    """Everything the page of one run shows: the summary, settings, notes, checks, scenarios and measurements."""
     data = run.data
-    by_id = {c["id"]: c for c in data.get("checks", [])}
-    checks = []
-    for check_id in check_order(by_id):
-        check = by_id[check_id]
-        checks.append(
-            {
-                "id": check_id,
-                "title": check.get("title") or TITLES.get(check_id, ""),
-                "verdict": check["verdict"],
-                "detail": check["detail"],
-                "measurements": [measurement(m, check_id) for m in check.get("measurements", [])],
-            }
-        )
-    measured = [m for c in checks for m in c["measurements"]]
+    checks = _listed(data.get("checks", []))
+    scenarios = _listed(data.get("scenarios") or [])
+    measured = [m for c in checks + scenarios for m in c["measurements"]]
     return summary(run) | {
         "settings": data.get("settings", {}),
         "notes": list(data.get("notes", [])),
         "checks": checks,
+        "scenarios": scenarios,
         "measurements": sorted(measured, key=_worst_first),
         "replay": replay_path(run) is not None,
     }
+
+
+def _listed(found: list[dict]) -> list[dict]:
+    """Checks or scenarios as the page of a run lists them, in the order a run reports them."""
+    by_id = {c["id"]: c for c in found}
+    return [
+        {
+            "id": check_id,
+            "title": by_id[check_id].get("title") or TITLES.get(check_id, ""),
+            "verdict": by_id[check_id]["verdict"],
+            "detail": by_id[check_id]["detail"],
+            "measurements": [measurement(m, check_id) for m in by_id[check_id].get("measurements", [])],
+        }
+        for check_id in check_order(by_id)
+    ]
 
 
 def replay_path(run: Run) -> Path | None:
@@ -315,13 +331,13 @@ def _finite(x) -> bool:
 
 
 def compare(runs: list[Run]) -> dict:
-    """Two or more runs side by side: their verdicts and their measurements.
+    """Two or more runs side by side: the verdicts of their checks and scenarios, and their measurements.
 
     Differences are marked only between runs of one spec version: spec.md says that results of
     different spec versions are not compared.
     """
     same_spec = len({r.data["spec_version"] for r in runs}) == 1
-    by_run = [{c["id"]: c for c in r.data.get("checks", [])} for r in runs]
+    by_run = [{c["id"]: c for c in results(r.data)} for r in runs]
     rows = []
     for check_id in check_order(i for checks in by_run for i in checks):
         cells = [checks.get(check_id) for checks in by_run]
@@ -330,6 +346,7 @@ def compare(runs: list[Run]) -> dict:
             {
                 "id": check_id,
                 "title": TITLES.get(check_id, ""),
+                "scenario": check_id in SCENARIO_TITLES,
                 "cells": [{"verdict": c["verdict"], "detail": c["detail"]} if c else None for c in cells],
                 "counts": dict(Counter(v for v in verdicts if v)),
                 "differs": same_spec and len(set(verdicts)) > 1,
