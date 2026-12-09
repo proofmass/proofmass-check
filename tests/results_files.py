@@ -23,11 +23,13 @@ def results(
     wheels_without_force_limit=None,
     bodies_of_one_density=None,
     scenarios=None,
+    layers_sha=None,
 ) -> dict:
     """A results file. verdicts: {check ID: verdict}. measurements: {check or scenario ID: [measurement, ...]}.
 
     scenarios: {scenario ID: verdict}, of a run with --scenarios; None leaves the field out.
-    engine_cannot_run: left out by default, as tool 0.3.0 and older leave it out."""
+    engine_cannot_run: left out by default, as tool 0.3.0 and older leave it out.
+    layers_sha: asset.layers_sha256, of one layer; None leaves it out, as tool 0.12.0 and older leave it out."""
     verdicts = verdicts or {"LOAD": "PASS", "HOLD": "PASS"}
 
     def listed(found):
@@ -49,7 +51,8 @@ def results(
         "schema_version": 1,
         "tool": {"name": "proofmass-check", "version": tool},
         "spec_version": spec,
-        "asset": {"file": file or f"C:\\Users\\someone\\assets\\{asset}.usda", "sha256": sha, "name": "root"},
+        "asset": {"file": file or f"C:\\Users\\someone\\assets\\{asset}.usda", "sha256": sha, "name": "root"}
+        | _layers(asset, sha, layers_sha),
         "engine": {"name": engine, "versions": {"isaacsim": "6.1.0.0"} if engine == "physx" else {}},
         "settings": {"settle_s": 1.5, "linear_tol": 0.002, "angular_tol": 0.0087, "random_poses": 50, "floor": 0.0},
         "notes": list(notes),
@@ -70,6 +73,13 @@ def results(
     if bodies_of_one_density is not None:
         data["bodies_of_one_density"] = list(bodies_of_one_density)
     return data
+
+
+def _layers(asset: str, sha: str, layers_sha: str | None) -> dict:
+    """asset.layers_sha256 and asset.layers of an asset of one layer, or nothing, as tool 0.12.0 and older."""
+    if layers_sha is None:
+        return {}
+    return {"layers_sha256": layers_sha, "layers": [{"path": f"{asset}.usda", "sha256": sha}]}
 
 
 def error_results(asset="arm", engine="physx", sha="b" * 64) -> dict:

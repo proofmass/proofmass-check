@@ -439,12 +439,18 @@ async function runView(folderId, runId) {
     tick.textContent = selected.has(k) ? 'Untick for compare' : 'Tick for compare';
     say.say(`${selected.size} runs ticked. Compare them from a folder's page.`);
   }}, selected.has(k) ? 'Untick for compare' : 'Tick for compare');
-  const copy = h('button', {onclick: async () => {
-    try { await navigator.clipboard.writeText(d.sha256); say.say('SHA-256 copied.'); } catch (e) { say.say(e.message, true); }
+  const copy = text => h('button', {onclick: async () => {
+    try { await navigator.clipboard.writeText(text); say.say('SHA-256 copied.'); } catch (e) { say.say(e.message, true); }
   }}, 'Copy');
+  // The SHA-256 of the layers tells apart versions of an asset whose root files are the same (spec.md, section 6).
+  const layers = d.layers_sha256
+    ? h('span', {title: d.layers.map(f => `${f.sha256.slice(0, 16)}  ${f.path}`).join('\n')},
+      d.layers_sha256, ` (${d.layers.length} file${d.layers.length === 1 ? '' : 's'}) `, copy(d.layers_sha256))
+    : 'not in the results (proofmass-check 0.12.0 and older)';
   const facts = [
     ['File', d.file],
-    ['SHA-256', h('span', {}, d.sha256, ' ', copy)],
+    ['SHA-256 of the file', h('span', {}, d.sha256, ' ', copy(d.sha256))],
+    ['SHA-256 of its layers', layers],
     ['Variants', Object.entries(d.variants).map(([n, v]) => `${n}=${v}`).join(', ') || 'none'],
     ['Engine', [d.engine, ...Object.entries(d.engine_versions).map(([n, v]) => `${n} ${v}`)].join(' · ')],
     ['proofmass-check', h('span', {}, `${d.tool_version}, spec ${d.spec_version} `,
@@ -517,7 +523,8 @@ async function compareView(refs) {
     h('thead', {}, h('tr', {}, ['', 'Asset', 'Engine', 'proofmass-check', 'Results file', 'Result', ''].map(t => h('th', {}, t)))),
     h('tbody', {}, c.runs.map((r, i) => h('tr', {},
       h('td', {class: 'mono'}, `${i + 1}`),
-      h('td', {}, h('a', {href: runHref(refs[i][0], refs[i][1])}, r.asset), h('div', {class: 'mono muted'}, r.sha256.slice(0, 16))),
+      h('td', {}, h('a', {href: runHref(refs[i][0], refs[i][1])}, r.asset),
+        h('div', {class: 'mono muted'}, r.layers_sha256 ? `layers ${r.layers_sha256.slice(0, 16)}` : `file ${r.sha256.slice(0, 16)}`)),
       h('td', {}, r.engine, ' ', r.engine === 'newton' ? h('span', {class: 'badge', title: NEWTON_NOTE}, 'experimental') : null),
       h('td', {class: 'mono'}, `${r.tool_version} · spec ${r.spec_version}`),
       h('td', {class: 'mono'}, r.id),
@@ -547,9 +554,10 @@ async function compareView(refs) {
   }
   fill(main,
     h('h1', {}, `Compare ${c.runs.length} runs`),
-    c.same_asset
-      ? banner('All runs are of the same root file (SHA-256). The hash does not cover the layers the root file references.', true)
-      : banner('The runs are of different files: their root files have different SHA-256 values.'),
+    !c.same_asset ? banner('The runs are of different assets: their SHA-256 values differ.')
+      : c.by_layers ? banner('All runs are of the same asset: its layers have the same SHA-256.', true)
+      : banner('All runs are of the same root file (SHA-256). Results of proofmass-check 0.12.0 and older have no '
+        + 'SHA-256 of the layers, so the layers the root file references can differ.', true),
     c.same_spec ? null
       : banner('The runs follow different spec versions. spec.md says that their results are not compared, so the page marks no differences.'),
     c.runs.some(r => r.engine === 'newton') ? banner(NEWTON_NOTE, true) : null,
@@ -584,7 +592,8 @@ async function pairView(a, b) {
   const alone = (folder, list) => list.length ? h('p', {class: 'sub'}, `Only in ${folder.name}: `, list.join(', ')) : null;
   fill(main,
     h('h1', {}, `${folderA.name} and ${folderB.name}`),
-    h('p', {class: 'sub'}, 'Runs are paired by the SHA-256 of the asset\'s root file, with the same engine first. ',
+    h('p', {class: 'sub'}, 'Runs are paired by the SHA-256 of the asset\'s layers (of its root file for results of '
+      + 'proofmass-check 0.12.0 and older), with the same engine first. ',
       'In each cell, the upper sign is ', h('b', {}, folderA.name), ' and the lower one ', h('b', {}, folderB.name), '.'),
     p.pairs.length ? h('div', {class: 'scroll'}, h('table', {},
       h('thead', {}, h('tr', {}, h('th', {}, 'Asset'), h('th', {}, 'Engine and version'), ids.map(id => h('th', {class: 'c'}, id)), h('th', {}, ''))),

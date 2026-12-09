@@ -502,9 +502,27 @@ What a reader of Newton's results must know:
 ## 6. Results
 
 `results.json` follows `src/proofmass_check/results.schema.json`. It records the spec version,
-the tool and engine versions, the SHA-256 of the asset's root file, the variants, the settings,
-every verdict with its detail, and notes. `engine_cannot_run` lists the checks the asset needs that
-the engine cannot run yet (section 5). Results of tool 0.3.0 and older do not have it.
+the tool and engine versions, the SHA-256 of the asset, the variants, the settings, every verdict
+with its detail, and notes.
+
+**The asset's SHA-256.** `asset.sha256` is the SHA-256 of the root file only. An asset whose
+physics is in its payloads or sublayers can change while its root file stays the same: two versions
+of one robot with different masses can have the same `asset.sha256`. So `asset.layers` lists each
+file of the asset's layers with its SHA-256: the root file, and every sublayer, reference and
+payload under it, in every variant, as `UsdUtils.ComputeAllDependencies` finds them. A path is
+relative to the folder of the root file, with `/`. The list is sorted by path, character by
+character in Unicode order (`Z` before `a`). A layer in a USDZ package gives the package's file.
+Textures and materials are not in the list: no check reads them, and a material such as
+`@OmniPBR.mdl@` can resolve to a file in one engine's Python and to none in another's, which would
+give one asset two SHA-256s. `asset.layers_sha256` is the SHA-256 of the lines `<sha256>  <path>`,
+one for each file in the order of the list, each with a line feed: the lines that
+`sha256sum --text` prints for these paths. So `sha256sum --text <the paths in order> | sha256sum`,
+in the folder of the root file, gives it. It is the SHA-256 that tells two versions of an asset
+apart. When the layers cannot be read, as for a file that is not USD, `results.json` has neither
+field. Results of tool 0.12.0 and older do not have them.
+
+`engine_cannot_run` lists the checks the asset needs that the engine cannot run yet (section 5).
+Results of tool 0.3.0 and older do not have it.
 `wheels_without_mobile` lists the joints that look like wheels on an asset with no mobile description
 (section 3). Results of tool 0.3.2 and older do not have it. `gripper_without_site` lists the joints that
 look like a gripper's fingers on an asset with no gripper site (section 3). Results of tool 0.3.3 and

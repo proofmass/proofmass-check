@@ -19,6 +19,7 @@ import os
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from itertools import combinations
 from pathlib import Path
 
 from proofmass_check import replay
@@ -166,6 +167,7 @@ def summary(run: Run) -> dict:
         "asset_name": data["asset"].get("name"),
         "file": data["asset"]["file"],
         "sha256": data["asset"]["sha256"],
+        "layers_sha256": data["asset"].get("layers_sha256"),  # tool 0.12.0 and older do not write it
         "variants": data["asset"].get("variants", {}),
         "engine": data["engine"]["name"],
         "engine_versions": data["engine"].get("versions", {}),
@@ -196,6 +198,7 @@ def details(run: Run) -> dict:
     scenarios = _listed(data.get("scenarios") or [])
     measured = [m for c in checks + scenarios for m in c["measurements"]]
     return summary(run) | {
+        "layers": list(data["asset"].get("layers", [])),
         "settings": data.get("settings", {}),
         "notes": list(data.get("notes", [])),
         "checks": checks,
@@ -330,6 +333,17 @@ def _finite(x) -> bool:
 # --- comparing
 
 
+def same_asset(a: dict, b: dict) -> bool:
+    """Whether two results files are of one asset: the same SHA-256 of all its layers (spec.md, section 6).
+
+    Results of tool 0.12.0 and older have only the SHA-256 of the root file: a pair with one of
+    them is matched by that, which does not tell apart versions whose payloads differ.
+    """
+    if "layers_sha256" in a["asset"] and "layers_sha256" in b["asset"]:
+        return a["asset"]["layers_sha256"] == b["asset"]["layers_sha256"]
+    return a["asset"]["sha256"] == b["asset"]["sha256"]
+
+
 def compare(runs: list[Run]) -> dict:
     """Two or more runs side by side: the verdicts of their checks and scenarios, and their measurements.
 
@@ -354,7 +368,8 @@ def compare(runs: list[Run]) -> dict:
         )
     return {
         "runs": [summary(r) for r in runs],
-        "same_asset": len({r.data["asset"]["sha256"] for r in runs}) == 1,
+        "same_asset": all(same_asset(a.data, b.data) for a, b in combinations(runs, 2)),
+        "by_layers": all("layers_sha256" in r.data["asset"] for r in runs),  # else some by the root file
         "same_spec": same_spec,
         "checks": rows,
         "measurements": _compare_measurements(by_run, same_spec),
@@ -392,7 +407,7 @@ def _compare_measurements(by_run: list[dict], same_spec: bool) -> list[dict]:
 
 
 def pair_folders(a: Folder, b: Folder) -> dict:
-    """The runs of two folders, paired by asset: the same SHA-256 of the root file.
+    """The runs of two folders, paired by asset (same_asset).
 
     A run pairs with a run of the same engine first. When the other folder has one run of that asset
     only, it pairs with that one, whatever its engine, so that a PhysX folder pairs with a Newton one.
@@ -400,7 +415,7 @@ def pair_folders(a: Folder, b: Folder) -> dict:
     left = list(b.runs)
     pairs, alone_a = [], []
     for run in a.runs:
-        same = [r for r in left if r.data["asset"]["sha256"] == run.data["asset"]["sha256"]]
+        same = [r for r in left if same_asset(r.data, run.data)]
         engine = [r for r in same if r.data["engine"]["name"] == run.data["engine"]["name"]]
         match = engine[0] if engine else same[0] if len(same) == 1 else None
         if match is None:

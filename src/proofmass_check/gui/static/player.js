@@ -472,9 +472,12 @@ function makePlayer(options) {
 
   const notes = [];
   if (header.engine === 'newton') notes.push(banner(NEWTON_NOTE, true));
-  if (header.sha256 && inspect.sha256 && header.sha256 !== inspect.sha256) {
-    notes.push(banner('The asset file changed after this run: its SHA-256 is not the one in the results. '
-      + 'The colliders drawn can differ from those the engine moved.'));
+  // The SHA-256 of the layers when both have it: a replay of proofmass-check 0.12.0 and older has only the file's.
+  const byLayers = Boolean(header.layers_sha256 && inspect.layers_sha256);
+  const [ofRun, ofAsset] = byLayers ? [header.layers_sha256, inspect.layers_sha256] : [header.sha256, inspect.sha256];
+  if (ofRun && ofAsset && ofRun !== ofAsset) {
+    notes.push(banner(`The asset changed after this run: the SHA-256 of its ${byLayers ? 'layers' : 'file'} is not `
+      + 'the one in the results. The colliders drawn can differ from those the engine moved.'));
   }
   if (missing.length) {
     notes.push(banner(`${missing.length} bodies of the replay are not in the asset now, so the view does not draw them: `

@@ -42,7 +42,7 @@ def test_a_replay_file_reads_back(tmp_path):
     clip.ok = False
     recorder.frame(0.0, [POSE, POSE, POSE])
     recorder.end()
-    path = replay.write(recorder, tmp_path, "physx", "ab" * 32)
+    path = replay.write(recorder, tmp_path, "physx", "ab" * 32, "cd" * 32)
     assert path == tmp_path / "replay.bin"
 
     data = path.read_bytes()
@@ -51,7 +51,7 @@ def test_a_replay_file_reads_back(tmp_path):
 
     header, frames = replay.read(path)
     assert header["id"] == recorder.id and len(recorder.id) == 32
-    assert header["engine"] == "physx" and header["sha256"] == "ab" * 32
+    assert header["engine"] == "physx" and header["sha256"] == "ab" * 32 and header["layers_sha256"] == "cd" * 32
     assert header["bodies"] == ["/a/base", "/a/arm"] and header["joints"] == ["j", "k"]
     first, grip = header["clips"]
     assert first == {
@@ -194,6 +194,7 @@ def test_run_with_replay(tmp_path, monkeypatch):
     jsonschema.validate(data, SCHEMA)
     header, frames = replay.read(tmp_path / "out" / data["replay"]["file"])
     assert data["replay"]["id"] == header["id"] and header["sha256"] == data["asset"]["sha256"]
+    assert header["layers_sha256"] == data["asset"]["layers_sha256"]
     assert header["engine"] == "fake" and len(frames) == len(header["clips"]) > 0
 
     assert cli.main(["run", str(asset), "--out", str(tmp_path / "plain")]) == cli.PASSED
