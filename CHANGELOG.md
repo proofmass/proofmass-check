@@ -24,6 +24,11 @@ and the spec version.
   CSV show both SHA-256s. `inspect` and the replay's header also give `layers_sha256`, and the
   player compares it to say that the asset changed after the run (docs/gui.md, sections 5.5, 6.7
   and 6.11).
+  
+### Changed
+
+- docs/spec.md, SLOPE: why a braked robot holds within 0.05 m, and what that limit decides for a
+  robot that creeps. The rule and its numbers do not change, so the spec version stays 0.14.
 
 ## [0.12.0] - 2026-12-07
 
