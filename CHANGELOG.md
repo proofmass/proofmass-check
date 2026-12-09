@@ -8,6 +8,11 @@ and the spec version.
 
 ## [Unreleased]
 
+### Changed
+
+- docs/spec.md, SLOPE: why a braked robot holds within 0.05 m, and what that limit decides for a
+  robot that creeps. The rule and its numbers do not change, so the spec version stays 0.14.
+
 ## [0.12.0] - 2026-12-07
 
 The checks follow docs/spec.md, version 0.14, so results of 0.11.0 (spec 0.10) and of this
