@@ -599,6 +599,14 @@ says why.
   A test rover whose base hangs below its axle, with no caster, rocks so in Newton: braked on a slope
   of 10 deg, it swings between 0 and 30 deg of pitch for the whole case and moves 0.07 m back and
   forth, but never down the slope.
+- **Why 0.05 m:** the limit separates a robot that stays where it was braked from one that goes down
+  the slope. It is our choice, not a number from a standard or from a real robot: the same 0.05 m
+  that TURN gives a robot turning in place for the same 4 s (`TURN_DRIFT`). A robot that slides goes
+  far past it. In runs 1 deg apart in Newton, a robot on three omni wheels, braked with one side
+  uphill, moves 0.017 m at 9 deg and 0.18 m at 10 deg. A robot that creeps shows no such step: the
+  same robot with its front uphill moves 0.041 m at 13 deg and 0.06 to 0.07 m at 14 deg, so there
+  the limit, not the robot, gives the angle. A case lasts 4 s: SLOPE does not say where a robot
+  that holds will be after a minute.
 - **Rule, climbing:** it climbs when its speed up the slope (+X), after the start-up of section 4.2,
   is at least `SLOPE_CLIMB` = 0.9 of the command, and it never leans more than `SLOPE_TIPPED_DEG`.
   When it does not climb, the detail says why: it tips over; the wheels slip, when they turn at
