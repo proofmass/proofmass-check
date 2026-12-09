@@ -19,6 +19,22 @@
       "properties": {
         "file": {"type": "string"},
         "sha256": {"type": "string", "description": "Of the root USD file only, not of the layers it references."},
+        "layers_sha256": {
+          "type": "string",
+          "description": "Of every layer of the asset: the SHA-256 of the lines \"<sha256>  <path>\\n\" of the files in layers, in its order, as sha256sum --text prints them. Two versions of an asset with the same root file and different payloads get different values. Not there when the layers could not be read, and in results of tool 0.12.0 and older (docs/spec.md, section 6)."
+        },
+        "layers": {
+          "type": "array",
+          "description": "Each file of the asset's layers, sorted by path: the root file, and every sublayer, reference and payload under it, in every variant. Not textures or materials.",
+          "items": {
+            "type": "object",
+            "required": ["path", "sha256"],
+            "properties": {
+              "path": {"type": "string", "description": "Relative to the folder of the root file, with /."},
+              "sha256": {"type": "string"}
+            }
+          }
+        },
         "name": {"type": "string", "description": "The default prim's name."},
         "variants": {"type": "object", "additionalProperties": {"type": "string"}}
       }

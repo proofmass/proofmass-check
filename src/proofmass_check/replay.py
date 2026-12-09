@@ -126,8 +126,8 @@ class Recorder:
         clip.frames.append(np.concatenate(([time], poses.ravel(), forces)).astype("<f4"))
 
 
-def write(recorder: Recorder, folder: str | Path, engine: str, sha256: str) -> Path:
-    """replay.bin in folder (docs/gui.md, section 5.5)."""
+def write(recorder: Recorder, folder: str | Path, engine: str, sha256: str, layers_sha256: str | None) -> Path:
+    """replay.bin in folder (docs/gui.md, section 5.5). The SHA-256s are results.json's (spec.md, section 6)."""
     clips, blocks, offset = [], [], 0
     for clip in recorder.clips:
         width = 1 + POSE * (len(recorder.bodies) + (clip.box is not None)) + len(recorder.joints)
@@ -152,6 +152,7 @@ def write(recorder: Recorder, folder: str | Path, engine: str, sha256: str) -> P
         "id": recorder.id,
         "engine": engine,
         "sha256": sha256,
+        "layers_sha256": layers_sha256,
         "bodies": list(recorder.bodies),
         "joints": list(recorder.joints),
         "clips": clips,

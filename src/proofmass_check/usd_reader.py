@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from pxr import Gf, Usd, UsdGeom, UsdPhysics
+from pxr import Ar, Gf, Tf, Usd, UsdGeom, UsdPhysics, UsdUtils
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import ConvexHull, QhullError
@@ -152,6 +152,28 @@ def authored(file: str | Path, variants: Mapping[str, str], paths: Iterable[str]
             attributes[attr.GetName()] = text if len(text) <= longest else text[: longest - 1] + "…"
         found[path] = {"schemas": list(prim.GetAppliedSchemas()), "attributes": attributes}
     return found
+
+
+def layer_files(file: str | Path) -> list[Path]:
+    """The files of the asset's layers: the root file, and every sublayer, reference and payload under it.
+
+    UsdUtils.ComputeAllDependencies finds them in every variant, not only in the variants a run
+    selects. A layer in a USDZ package gives the package's file. Other files that a layer names,
+    such as textures and materials, are not layers: no check reads them. A texture or material
+    that does not resolve, as `@OmniPBR.mdl@` in usd-core, gives a warning, which is dropped.
+    """
+    quiet = UsdUtils.CoalescingDiagnosticDelegate()  # holds the warnings while it exists
+    try:
+        layers, _, _ = UsdUtils.ComputeAllDependencies(str(file))
+    except Tf.ErrorException as e:  # a layer that does not parse
+        raise AssetError(f"cannot read the layers of {file}") from e
+    finally:
+        del quiet
+    if not layers:
+        raise AssetError(f"cannot open {file}")
+    paths = (layer.realPath for layer in layers)
+    paths = (Ar.SplitPackageRelativePathOuter(p)[0] if Ar.IsPackageRelativePath(p) else p for p in paths)
+    return list(dict.fromkeys(Path(p) for p in paths))
 
 
 def _open_stage(file: str | Path) -> Usd.Stage:

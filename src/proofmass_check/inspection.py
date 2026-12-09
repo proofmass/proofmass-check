@@ -25,7 +25,7 @@ from proofmass_check.engines.capabilities import CAPABILITIES, supported
 from proofmass_check.geometry import apply, run_floor
 from proofmass_check.model import Asset, Body, Joint
 from proofmass_check.plan import make_plan
-from proofmass_check.report import sha256
+from proofmass_check.report import layers, sha256
 from proofmass_check.rules import GRAVITY, PUSH_SETTLE, SPEC_VERSION, Settings
 from proofmass_check.wheels import derive
 
@@ -48,6 +48,7 @@ def inspect_asset(file: Path, engine: str, requested: list[str], settings: Setti
         "engine": engine,
         "file": str(file),
         "sha256": sha256(file),  # of the root file, as in results.json: the replay of a run compares them
+        "layers_sha256": layers(file).get("layers_sha256"),  # of all its layers: the replay compares these first
         "name": asset.name,
         "variant_sets": usd_reader.variant_sets(file),
         "variants": dict(variants),

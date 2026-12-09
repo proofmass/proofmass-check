@@ -8,6 +8,23 @@ and the spec version.
 
 ## [Unreleased]
 
+### Added
+
+- `asset.layers` and `asset.layers_sha256` in `results.json` (docs/spec.md, section 6).
+  `asset.sha256` is the SHA-256 of the root file only, so two versions of an asset whose physics
+  is in its payloads can have the same one: LeKiwi in steel (17.32 kg) and in plastic (3.10 kg)
+  both gave `0f68d5c6…`. `asset.layers` lists the SHA-256 of each file of the asset's layers: the
+  root file, and every sublayer, reference and payload under it, in every variant. Textures and
+  materials are not in it. `asset.layers_sha256` is one SHA-256 of that list, as
+  `sha256sum --text` prints it, and tells the two LeKiwis apart (`bd522cca…` and `5783c849…`).
+  They are new optional fields and `asset.sha256` keeps its meaning, so `schema_version` stays 1.
+- The GUI matches runs by `layers_sha256`, in Compare and when it pairs two folders, so the two
+  LeKiwis are no longer the same asset there. A pair with results of 0.12.0 and older is still
+  matched by the root file's SHA-256, and Compare says so. A run's page, the HTML report and the
+  CSV show both SHA-256s. `inspect` and the replay's header also give `layers_sha256`, and the
+  player compares it to say that the asset changed after the run (docs/gui.md, sections 5.5, 6.7
+  and 6.11).
+
 ## [0.12.0] - 2026-12-07
 
 The checks follow docs/spec.md, version 0.14, so results of 0.11.0 (spec 0.10) and of this

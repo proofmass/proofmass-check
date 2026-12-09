@@ -16,6 +16,7 @@ ONE_DEG = math.radians(1.0)
 
 def test_the_test_files_follow_the_schema():
     jsonschema.validate(results(), SCHEMA)
+    jsonschema.validate(results(layers_sha="1" * 64), SCHEMA)
     jsonschema.validate(error_results(), SCHEMA)
     jsonschema.validate(SLOPED, SCHEMA)
 
@@ -235,6 +236,29 @@ def test_pair_folders_by_asset_and_engine(tmp_path):
         ("arm_newton.json", "arm.json"),
     }
     assert p["only_a"] == ["door.json"] and p["only_b"] == ["lamp.json"]
+
+
+def test_compare_tells_apart_assets_whose_layers_differ():
+    """Two versions of an asset with the same root file and different payloads (spec.md, section 6)."""
+    steel = _run("steel.json", layers_sha="1" * 64)
+    plastic = _run("plastic.json", layers_sha="2" * 64)
+    old = _run("old.json")  # tool 0.12.0 and older: the root file's SHA-256 only
+    c = runs.compare([steel, plastic])
+    assert not c["same_asset"] and c["by_layers"]
+    assert runs.compare([steel, _run("again.json", layers_sha="1" * 64)])["same_asset"]
+    c = runs.compare([steel, old])
+    assert c["same_asset"] and not c["by_layers"]
+    assert not runs.compare([steel, plastic, old])["same_asset"]
+
+
+def test_pair_folders_by_the_sha256_of_the_layers(tmp_path):
+    """The root files are the same: by them alone, steel would pair with plastic, the first run of b."""
+    write(tmp_path, "a/steel.json", results(layers_sha="1" * 64))
+    write(tmp_path, "b/plastic.json", results(layers_sha="2" * 64))
+    write(tmp_path, "b/steel.json", results(layers_sha="1" * 64))
+    p = runs.pair_folders(runs.scan(tmp_path / "a"), runs.scan(tmp_path / "b"))
+    assert [(pair["a"], pair["b"]) for pair in p["pairs"]] == [("steel.json", "steel.json")]
+    assert p["only_b"] == ["plastic.json"]
 
 
 def test_pair_folders_of_two_engines(tmp_path):

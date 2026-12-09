@@ -112,7 +112,8 @@ proofmass-check list-checks
 Several assets run in one start of the engine, which saves the start of Isaac Sim for each. The
 exit status is 0 when no check or scenario failed, 1 when one failed, and 2 when the run could not
 finish. With several assets, it is the highest of theirs. `results.json` holds every verdict and
-number, the versions of the tool, the spec and the engine, and the SHA-256 of the asset file. When
+number, the versions of the tool, the spec and the engine, the SHA-256 of the asset's root file,
+and `layers_sha256`, one SHA-256 of all its layers, which tells two versions of an asset apart. When
 the engine cannot run a check the asset needs, `engine_cannot_run` and a note name it: a pass does
 not cover it.
 [src/proofmass_check/results.schema.json](src/proofmass_check/results.schema.json) describes it.

@@ -19,8 +19,9 @@ from proofmass_check.gui import brand
 from proofmass_check.gui.runs import TITLES, Run, check_order, details
 
 CSV_FIELDS = (
-    "run", "asset", "file", "sha256", "engine", "engine_versions", "tool_version", "spec_version", "passed",
-    "error", "check", "verdict", "detail", "subject", "case", "quantity", "value", "limit", "bound", "unit", "ok",
+    "run", "asset", "file", "sha256", "layers_sha256", "engine", "engine_versions", "tool_version", "spec_version",
+    "passed", "error", "check", "verdict", "detail", "subject", "case", "quantity", "value", "limit", "bound",
+    "unit", "ok",
 )  # fmt: skip
 SIGNS = {"PASS": "✓", "FAIL": "✕", "N/A": "·", "MEASURED": "○"}
 CSS = {"PASS": "pass", "FAIL": "fail", "N/A": "na", "MEASURED": "measured"}
@@ -47,6 +48,7 @@ def to_csv(runs: list[Run], full_paths: bool = False) -> str:
             "asset": d["asset"],
             "file": file_name(d["file"], full_paths),
             "sha256": d["sha256"],
+            "layers_sha256": d["layers_sha256"] or "",
             "engine": d["engine"],
             "engine_versions": " ".join(f"{k}={v}" for k, v in d["engine_versions"].items()),
             "tool_version": d["tool_version"],
@@ -58,7 +60,7 @@ def to_csv(runs: list[Run], full_paths: bool = False) -> str:
         for check in d["checks"] + d["scenarios"]:
             row = base | {"check": check["id"], "verdict": check["verdict"]}
             rows.append(row | {"detail": check["detail"]})
-            rows += [row | {k: m[k] for k in CSV_FIELDS[13:]} for m in check["measurements"]]
+            rows += [row | {k: m[k] for k in CSV_FIELDS[CSV_FIELDS.index("subject") :]} for m in check["measurements"]]
         writer.writerows({k: _cell(v) for k, v in row.items()} for row in rows)
     return out.getvalue()
 
@@ -230,10 +232,18 @@ def _css(verdict: str | None) -> str:
     return CSS.get(verdict, "")
 
 
+def _layers(d: dict) -> str:
+    """asset.layers_sha256 and the number of files it covers (spec.md, section 6)."""
+    if d["layers_sha256"] is None:
+        return "not in the results (proofmass-check 0.12.0 and older)"
+    return f"{d['layers_sha256']} ({len(d['layers'])} file{'s' if len(d['layers']) != 1 else ''})"
+
+
 def _run_section(n: int, d: dict, full_paths: bool) -> str:
     facts = [
         ("File", file_name(d["file"], full_paths)),
-        ("SHA-256", d["sha256"]),
+        ("SHA-256 of the file", d["sha256"]),
+        ("SHA-256 of its layers", _layers(d)),
         ("Variants", ", ".join(f"{k}={v}" for k, v in d["variants"].items()) or "none"),
         ("Engine", " ".join([d["engine"], *(f"{k} {v}" for k, v in d["engine_versions"].items())])),
         ("Tool and spec", f"proofmass-check {d['tool_version']}, spec {d['spec_version']}"),

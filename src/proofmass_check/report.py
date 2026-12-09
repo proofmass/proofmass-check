@@ -9,6 +9,7 @@ away; a new optional field does not need it.
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 
 from proofmass_check import __version__
@@ -21,12 +22,43 @@ SCHEMA_VERSION = 1
 
 
 def sha256(file: str | Path) -> str:
-    """The SHA-256 of the root USD file only. Layers it references are not included."""
+    """The SHA-256 of one file. asset.sha256 is the root file's: layers it references are not in it."""
     digest = hashlib.sha256()
     with open(file, "rb") as f:
         for block in iter(lambda: f.read(1 << 20), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def layers(file: str | Path) -> dict:
+    """asset.layers and asset.layers_sha256: the SHA-256 of each file of the asset's layers, and one of them all.
+
+    A path is relative to the folder of the root file, with "/". layers_sha256 is the SHA-256 of the
+    lines "<sha256>  <path>\\n", one for each file, sorted by path: the lines that sha256sum --text prints.
+    So two versions of an asset whose root files are the same and whose payloads differ get
+    different hashes. An empty dict when the layers cannot be read: then results.json has neither.
+    """
+    from proofmass_check import usd_reader  # it imports pxr, which Isaac Sim gives only after it starts
+
+    folder = os.path.dirname(os.path.abspath(file))
+    try:
+        found = sorted((_relative(f, folder), sha256(f)) for f in usd_reader.layer_files(file))
+    except (usd_reader.AssetError, OSError):  # not USD, a layer that does not parse, or one not on disk
+        return {}
+    text = "".join(f"{digest}  {path}\n" for path, digest in found)
+    return {
+        "layers_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+        "layers": [{"path": path, "sha256": digest} for path, digest in found],
+    }
+
+
+def _relative(file: Path, folder: str) -> str:
+    """The file's path from folder, with "/". Its full path when it is on another drive."""
+    try:
+        path = os.path.relpath(file, folder)
+    except ValueError:
+        path = os.path.abspath(file)
+    return path.replace(os.sep, "/")
 
 
 def header(file: str | Path, engine: str) -> dict:
@@ -35,7 +67,7 @@ def header(file: str | Path, engine: str) -> dict:
         "schema_version": SCHEMA_VERSION,
         "tool": {"name": "proofmass-check", "version": __version__},
         "spec_version": SPEC_VERSION,
-        "asset": {"file": str(file), "sha256": sha256(file)},
+        "asset": {"file": str(file), "sha256": sha256(file)} | layers(file),
         "engine": {"name": engine},
     }
 

@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Paweł Kikta
 # SPDX-License-Identifier: Apache-2.0
 import dataclasses
+import hashlib
 import json
 from importlib import resources
 
@@ -68,6 +69,100 @@ def test_results_after_an_error(prop, tmp_path):
     data = report.error_dict(asset_file, "physx", "Traceback ...")
     jsonschema.validate(data, SCHEMA)
     assert data["passed"] is False
+    assert data["asset"]["layers"] == [{"path": "prop.usda", "sha256": data["asset"]["sha256"]}]
+
+
+ROOT = """#usda 1.0
+(
+    defaultPrim = "robot"
+)
+
+def Xform "robot" (
+    prepend payload = @./Payload/Physics.usda@
+)
+{
+}
+"""
+
+PHYSICS = """#usda 1.0
+(
+    defaultPrim = "robot"
+)
+
+def Xform "robot" (
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+)
+{
+    float physics:mass = %s
+}
+"""
+
+
+def test_a_payload_that_differs_gives_another_layers_sha256(tmp_path):
+    """Two versions of an asset with the same root file: only the mass in their payload differs."""
+    assets = {}
+    for version, mass in (("steel", "17.32"), ("plastic", "3.10")):
+        (tmp_path / version / "Payload").mkdir(parents=True)
+        (tmp_path / version / "robot.usda").write_text(ROOT, encoding="utf-8")
+        (tmp_path / version / "Payload" / "Physics.usda").write_text(PHYSICS % mass, encoding="utf-8")
+        data = report.header(tmp_path / version / "robot.usda", "newton")
+        jsonschema.validate(data | {"passed": False}, SCHEMA)
+        assets[version] = data["asset"]
+    steel, plastic = assets["steel"], assets["plastic"]
+    assert steel["sha256"] == plastic["sha256"]  # the root files are the same
+    assert steel["layers_sha256"] != plastic["layers_sha256"]
+    assert [f["path"] for f in steel["layers"]] == ["Payload/Physics.usda", "robot.usda"]
+    assert steel["layers"][1]["sha256"] == steel["sha256"]
+    assert steel["layers"][0]["sha256"] == report.sha256(tmp_path / "steel" / "Payload" / "Physics.usda")
+    lines = "".join(f"{f['sha256']}  {f['path']}\n" for f in steel["layers"])  # as sha256sum --text prints them
+    assert steel["layers_sha256"] == hashlib.sha256(lines.encode("utf-8")).hexdigest()
+
+
+def test_the_layers_are_in_every_variant_and_textures_are_not(tmp_path):
+    (tmp_path / "parts").mkdir()
+    (tmp_path / "robot.usda").write_text(
+        """#usda 1.0
+(
+    defaultPrim = "robot"
+    subLayers = [@./parts/over.usda@]
+)
+
+def Xform "robot" (
+    variants = {
+        string arm = "short"
+    }
+    prepend variantSets = "arm"
+)
+{
+    asset texture = @./parts/look.png@
+    asset material = @OmniPBR.mdl@
+
+    variantSet "arm" = {
+        "long" (
+            prepend references = @./parts/long.usda@
+        ) {
+        }
+        "short" {
+        }
+    }
+}
+""",
+        encoding="utf-8",
+    )
+    for name in ("over.usda", "long.usda"):
+        (tmp_path / "parts" / name).write_text("#usda 1.0\n", encoding="utf-8")
+    (tmp_path / "parts" / "look.png").write_bytes(b"not a picture")
+    data = report.header(tmp_path / "robot.usda", "newton")
+    assert [f["path"] for f in data["asset"]["layers"]] == ["parts/long.usda", "parts/over.usda", "robot.usda"]
+
+
+def test_a_file_that_is_not_usd_has_no_layers(tmp_path):
+    asset_file = tmp_path / "robot.usda"
+    asset_file.write_text("not USD\n", encoding="utf-8")
+    data = report.error_dict(asset_file, "newton", "cannot open")
+    jsonschema.validate(data, SCHEMA)
+    assert "layers" not in data["asset"] and "layers_sha256" not in data["asset"]
+    assert data["asset"]["sha256"] == hashlib.sha256(asset_file.read_bytes()).hexdigest()
 
 
 def test_checks_the_engine_cannot_run_are_in_the_results(gripper):

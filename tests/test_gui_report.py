@@ -39,6 +39,16 @@ def test_csv_has_a_row_for_each_check_and_each_measurement():
     assert rows[4]["error"].endswith("the engine stopped")
 
 
+def test_the_report_and_the_csv_give_the_sha256_of_the_layers():
+    new, old = results(layers_sha="1" * 64), results("door")  # old: proofmass-check 0.12.0 and older
+    rows = _rows(report.to_csv([_run("arm.json", new), _run("door.json", old)]))
+    assert rows[0]["sha256"] == "a" * 64 and rows[0]["layers_sha256"] == "1" * 64 and rows[-1]["layers_sha256"] == ""
+    page = report.to_html([_run("arm.json", new), _run("door.json", old)])
+    assert f"<dt>SHA-256 of the file</dt><dd>{'a' * 64}</dd>" in page
+    assert f"<dt>SHA-256 of its layers</dt><dd>{'1' * 64} (1 file)</dd>" in page
+    assert "<dt>SHA-256 of its layers</dt><dd>not in the results (proofmass-check 0.12.0 and older)</dd>" in page
+
+
 def test_the_report_has_the_scenarios():
     scenario = measured("", math.radians(15.0), None, True, "climbing", "steepest slope climbed", bound="min")
     data = results(

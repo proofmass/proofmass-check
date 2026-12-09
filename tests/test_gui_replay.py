@@ -26,7 +26,7 @@ def recorded(folder) -> str:
     recorder.start("HOLD", "settle", {"targets": {}, "seconds": 1.5})
     recorder.frame(0.0, [POSE])
     recorder.end()
-    replay.write(recorder, folder, "physx", "a" * 64)
+    replay.write(recorder, folder, "physx", "a" * 64, "c" * 64)
     return recorder.id
 
 
@@ -129,6 +129,8 @@ def test_the_report_says_that_a_run_has_a_replay(tmp_path):
     assert "<dt>Replay</dt>" not in report.to_html([runs.Run("plain/results.json", plain, results("arm"))])
 
 
-def test_inspect_gives_the_sha256_a_replay_compares(tmp_path):
+def test_inspect_gives_the_sha256s_a_replay_compares(tmp_path):
     asset = usd_assets.arm(tmp_path / "arm.usda")
-    assert inspect_asset(asset, "physx", [], Settings(), geometry=False)["sha256"] == results_report.sha256(asset)
+    found = inspect_asset(asset, "physx", [], Settings(), geometry=False)
+    assert found["sha256"] == results_report.sha256(asset)
+    assert found["layers_sha256"] == results_report.layers(asset)["layers_sha256"]

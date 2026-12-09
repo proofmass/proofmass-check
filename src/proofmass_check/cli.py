@@ -304,7 +304,8 @@ def _with_replay(data: dict, recorder: replay.Recorder | None, out: Path) -> dic
     """
     if recorder is None:
         return data
-    replay.write(recorder, out, data["engine"]["name"], data["asset"]["sha256"])
+    asset = data["asset"]
+    replay.write(recorder, out, data["engine"]["name"], asset["sha256"], asset.get("layers_sha256"))
     return data | {"replay": {"file": replay.FILE_NAME, "id": recorder.id}}
 
 

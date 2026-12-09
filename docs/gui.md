@@ -378,6 +378,7 @@ replay.bin
   "id": "4f1c09d2a7e85b3c6d10e2f4a9b87c55",
   "engine": "physx",
   "sha256": "<the SHA-256 of the root file, as in results.json>",
+  "layers_sha256": "<the SHA-256 of all its layers, as in results.json, or null>",
   "bodies": ["/ur5e/base_link", "/ur5e/shoulder_link", "..."],
   "joints": ["shoulder_pan_joint", "shoulder_lift_joint", "..."],
   "clips": [
@@ -394,6 +395,9 @@ replay.bin
   `geometry.quat_to_matrix`.
 - Format 1, of proofmass-check 0.8.0 and older, has no `joints` and no forces. The GUI and
   `replay.read` still read it.
+- `layers_sha256` is null when `results.json` has none (spec.md, section 6). Replays of
+  proofmass-check 0.12.0 and older do not have it. It is a new field of the header, so the format
+  stays 2.
 - `offset` counts float32 values from the start of the frames, and `frames` is the number of
   frames in the clip. `box` is the size of the grip box in m, along its three axes, or null.
 - `results.json` gets an optional field `replay`: `{"file": "replay.bin", "id": "..."}`. The id
@@ -527,8 +531,10 @@ the matrix of a folder.
 
 ### 6.4 Asset view (phase 1)
 
-**Header:** asset name, file, SHA-256 (short, full on copy), variants, engine and its versions, tool
-and spec versions, seconds, verdict. The notes from `results.json` follow the header and are never
+**Header:** asset name, file, the SHA-256 of the file and of its layers (spec.md, section 6), each
+with a button that copies it, variants, engine and its versions, tool and spec versions, seconds,
+verdict. The SHA-256 of the layers shows the number of files it covers, and on hover each file
+with the start of its SHA-256. The notes from `results.json` follow the header and are never
 folded away.
 
 **Joints**, when the results have measurements:
@@ -609,9 +615,13 @@ A switch shows the plan for PhysX or for Newton.
 
 Two or more runs side by side: verdicts, and with measurements, the values and their differences.
 
-- **Same asset:** the GUI matches runs by the SHA-256 of the root file, and says so when it
-  differs. The hash does not cover the layers the root file references, so an equal hash does not
-  prove an equal asset. The GUI says that too.
+- **Same asset:** the GUI matches runs by the SHA-256 of the asset's layers, `layers_sha256`
+  (spec.md, section 6), and says so when it differs. So two versions of an asset with the same root
+  file and different payloads are different assets. Results of proofmass-check 0.12.0 and older
+  have only the SHA-256 of the root file: a pair of runs with one of them is matched by that. That
+  hash does not cover the layers the root file references, so an equal hash does not prove an equal
+  asset, and the GUI says so. Two folders are compared in the same way: their runs are paired by
+  asset, with the same engine first.
 - **Different spec versions:** spec.md says that results of different spec versions are not
   compared. The GUI shows them side by side, marks no differences, and says why.
 - **PhysX and Newton:** the usual case. Every Newton column carries the note "experimental: results
@@ -627,8 +637,9 @@ Two or more runs side by side: verdicts, and with measurements, the values and t
 - **Files:** one HTML file that holds its CSS and data, and opens without the GUI or a network. A
   CSV with one row per run and check or scenario (verdict, detail), and one row per measurement when
   there are measurements.
-- **Content:** versions, SHA-256, settings and their differences from the spec, notes, every
-  verdict with its detail, every `N/A` with its reason. The report leaves out nothing from
+- **Content:** versions, the SHA-256 of the file and of its layers, settings and their differences
+  from the spec, notes, every verdict with its detail, every `N/A` with its reason. The CSV has
+  both SHA-256s in each row (`sha256`, `layers_sha256`). The report leaves out nothing from
   `results.json`, and adds no verdict of its own. A run with `engine_cannot_run` carries
   "N not run" and the checks' names next to its result, in the matrix and in its section, and a run
   with `wheels_without_mobile` carries "wheels not checked". In the same way, a run with
@@ -715,8 +726,10 @@ the inspector (section 4.1). `player.js` reads the file and plays it; `viewer3d.
 - **Docked:** the docked view (section 6.6) keeps playing.
 - **Which run:** the GUI plays a replay only when its id is the one in `results.json` (section
   5.5). The inspector reads the asset as it is now, and `inspect` gives the SHA-256 of its root
-  file. When it is not the run's, the view says that the colliders can differ from those of the
-  run. A body of the replay that the asset no longer has is not drawn, and the view says so.
+  file and of its layers. When the one of the layers, or of the root file for a replay of
+  proofmass-check 0.12.0 and older, is not the run's, the view says that the colliders can differ
+  from those of the run. A body of the replay that the asset no longer has is not drawn, and the
+  view says so.
 - **Newton:** a replay is one run of Newton, and another run can differ (spec.md section 5). The
   Newton note stays above the view.
 - **Server:** `GET /api/replay?folder=…&run=…` sends the replay of a run, and the page reads it
