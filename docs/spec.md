@@ -1,6 +1,9 @@
 # proofmass-check specification
 
-Version 0.14 (draft). Version 0.14 gives a contact with the floor the same friction in every engine: the
+Version 0.15 (draft). Version 0.15 holds a wheeled robot's base where the file puts it, with no floor, for
+LOAD, the drive checks and PASSIVE: held 0.05 m up, a passive suspension could swing a wheel down onto
+the floor short of the joint's limit (sections 1 and 3).
+Version 0.14 gives a contact with the floor the same friction in every engine: the
 friction of the asset's collider, and PhysX's default for a collider with no material (section 1).
 Version 0.13 adds scenarios, which run only when asked (`run --scenarios`):
 SLOPE puts a wheeled robot on slopes and measures the steepest it holds braked and climbs (section 7).
@@ -49,6 +52,8 @@ z = 0. A part that only touches the floor in the file, such as a fingertip, then
 it. An asset fixed to the world gets no floor: none of its checks needs one, and an arm in its
 file pose can reach through it, so that a floor would stop the arm, not its drives (a UR5e's wrist
 is 19 mm above it, 0.8 m out). An asset whose base the checks hold (section 3) gets none either.
+A wheeled robot is on the floor only in the checks that drive it (section 4.2) and in the scenarios
+(section 7). Its other checks hold its base, with no floor (section 3).
 `--no-floor` removes the floor under any asset.
 
 **Friction.** A contact of the asset with the floor gets the friction of the asset's collider, at
@@ -184,9 +189,13 @@ so its wheels are carried by nothing. When there is not exactly one such body, t
 with the most joints, as a chassis is. A single chain written the other way still gives its outer
 link: nothing in the file tells the two ends apart.
 
-**Wheeled robots.** LOAD, the drive checks and PASSIVE run with the robot's root body held
-`BASE_LIFT` = 0.05 m above its file pose, so the wheels do not touch the floor. A wheel has no
-limits, so PASSIVE does not push it.
+**Wheeled robots.** LOAD, the drive checks and PASSIVE run with the robot's root body held where
+the file puts it, and with no floor, as a held asset's. A wheel has no limits, so PASSIVE does not
+push it. A passive suspension joint, as a rocker-bogie's, has limits, and PASSIVE pushes it to each.
+Before version 0.15 the base was held 0.05 m up, over the floor, and a wheel that swings further
+down than that stopped on the floor: the bogie of a rover based on JPL's Open Source Rover (limits
+−49.5 and +45.5 degrees, its front wheel about 0.2 m from the pivot) stopped at about +21 degrees,
+and PASSIVE failed.
 
 ## 4. The checks
 

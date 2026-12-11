@@ -200,6 +200,14 @@ def test_a_rover_stands_drives_and_turns(engine, rover):
     expect(results, "STRAFE", "N/A")  # it has no omni wheels
 
 
+def test_a_bogie_turns_to_both_limits_where_the_floor_would_stop_it(engine, rocker):
+    """Spec 0.15: the joint checks hold a wheeled robot's base with no floor. Held 0.05 m up over the floor, as
+    spec 0.14 held it, the bogie's ball met the floor at about -15 deg, short of the -45 deg limit."""
+    results = verdicts(engine, rocker)
+    expect(results, "LOAD")
+    expect(results, "PASSIVE")
+
+
 def test_a_robot_on_omni_wheels_drives_sideways(engine, omni):
     """Its wheels' rollers turn, so it drives along +X and +Y and turns in place."""
     results = verdicts(engine, omni)
@@ -234,7 +242,7 @@ def test_a_drive_without_a_world_after_a_slope_is_the_checks_drive(engine, rover
     from proofmass_check.geometry import run_floor
     from proofmass_check.scenarios import gravity
 
-    engine.open(rover, run_floor(rover, rules.Settings()), rules.BASE_LIFT)
+    engine.open(rover, run_floor(rover, rules.Settings()), hold_base=True)
     engine.load()
     sent = commands(rover.wheeled, "DRIVE")
 

@@ -155,13 +155,14 @@ class Engine(Protocol):
         """The versions that affect results, for example {"isaacsim": "6.1.0"}."""
         ...
 
-    def open(self, asset: Asset, floor: float | None, hold_base: float | None = None) -> None:
+    def open(self, asset: Asset, floor: float | None, hold_base: bool = False) -> None:
         """Load the asset with its variants. floor is the floor height in m, or None for no floor.
 
-        hold_base: load, settle, move, push and the grip scene hold the root body fixed this far (m)
-        above its file pose. A wheeled robot is held BASE_LIFT up, so the wheels do not touch the floor,
-        and drive does not hold it. A held asset (Asset.held) is held at 0. None: nothing is held.
-        Joints in asset.free_roots are switched off on the engine's stage.
+        hold_base: load, settle, move, push and the grip scene hold the root body fixed where the file
+        puts it, with no floor, as for a wheeled robot (Asset.wheeled) and a held asset (Asset.held).
+        drop and drive do not hold it: drive puts a wheeled robot free on the floor. False: nothing is
+        held, and every operation has the floor. Joints in asset.free_roots are switched off on the
+        engine's stage.
         """
         ...
 

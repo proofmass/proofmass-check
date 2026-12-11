@@ -29,6 +29,13 @@ and the spec version.
 
 - docs/spec.md, SLOPE: why a braked robot holds within 0.05 m, and what that limit decides for a
   robot that creeps. The rule and its numbers do not change, so the spec version stays 0.14.
+- Spec 0.15: LOAD, the drive checks and PASSIVE hold a wheeled robot's base where the file puts it,
+  with no floor, in every engine, as they hold the base of any held asset (spec 0.5). `BASE_LIFT` is
+  gone: the base was held 0.05 m up, over the floor, and a passive suspension could swing a wheel
+  down onto the floor short of the joint's limit. The bogie of a rover based on JPL's Open Source
+  Rover turns to +45.5 deg, but its front wheel met the floor at about +21 deg, and PASSIVE failed.
+  STAND, DRIVE, STRAFE, TURN, STEER and the scenarios still put the robot free on the floor
+  (docs/spec.md, sections 1 and 3). Results of spec 0.14 and 0.15 are not compared.
 
 ## [0.12.0] - 2026-12-07
 

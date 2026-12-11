@@ -11,7 +11,7 @@ from proofmass_check.checks import TITLES
 from proofmass_check.checks.wheeled import Commands, commands, drive_speed, evaluate
 from proofmass_check.model import SteeringJoint, Wheel, WheeledBase
 from proofmass_check.plan import make_plan
-from proofmass_check.rules import BASE_LIFT, Settings
+from proofmass_check.rules import Settings
 from proofmass_check.runner import run_checks
 
 
@@ -112,7 +112,9 @@ def test_evaluate_turn_and_stand(rover):
 def test_a_full_run_on_the_rover(rover):
     engine = IdealEngine()
     run = run_checks(engine, rover, Settings())
-    assert engine.hold_base == BASE_LIFT
+    # Spec 0.15: the joint checks hold the base where the file puts it, with no floor. The engine gets the floor for
+    # the checks that drive the robot.
+    assert engine.hold_base is True and run.floor is not None and engine.floor == run.floor
     verdicts = {r.id: r.verdict for r in run.results}
     assert {c: verdicts[c] for c in ("LOAD", "STAND", "DRIVE", "STRAFE", "TURN", "STEER")} == {
         "LOAD": "PASS",
@@ -179,3 +181,15 @@ def test_a_full_run_on_the_omni_robot(omni):
     }
     strafe = next(r for r in run.results if r.id == "STRAFE")
     assert strafe.detail.startswith("speed 0.500 m/s (commanded 0.500), drift along X 0 mm")
+
+
+def test_the_bogie_of_a_wheeled_robot_is_pushed_to_its_limits(rocker):
+    """A passive suspension joint has limits, so PASSIVE pushes it, with the base held. Each engine leaves the floor
+    out of a held scene, so the floor does not stop the bogie short of a limit (test_engines_gpu.py)."""
+    plan = make_plan(rocker, "fake", frozenset(TITLES), Settings())
+    assert [j.name for j in plan.passive] == ["bogie_joint"]
+    assert [c for c in TITLES if plan.runs(c)] == ["LOAD", "PASSIVE", "STAND", "DRIVE", "TURN"]
+    engine = IdealEngine()
+    run = run_checks(engine, rocker, Settings())
+    assert engine.hold_base is True
+    assert {r.id: r.verdict for r in run.results}["PASSIVE"] == "PASS"
