@@ -8,8 +8,8 @@ CUDA graphs, which makes a step several times faster.
 MuJoCo Warp holds constraints and contacts in buffers of a fixed size. They start at Newton's own
 sizes. When a measurement runs out of one, the engine doubles that buffer and runs it again.
 
-A wheeled robot gets two models. The joint checks hold its base, so the importer fixes its root to the
-world; drive() needs it free on the floor, so it gets a second model, built at its first call.
+A wheeled robot gets two models. The joint checks hold its base, with no floor, so the importer fixes its
+root to the world; drive() needs it free on the floor, so it gets a second model, built at its first call.
 
 Not done yet:
 - SPEED: it needs a run at another physics step.
@@ -138,7 +138,7 @@ class NewtonEngine:
     def __init__(self):
         self.asset: Asset | None = None
         self.floor: float | None = None
-        self.hold_base: float | None = None
+        self.hold_base = False
         self.sim: _Sim | None = None
         self._free: _Sim | None = None  # the model drive() runs: the robot free on the floor
 
@@ -152,7 +152,7 @@ class NewtonEngine:
     def version(self):
         return {"newton": newton.__version__, "warp": wp.__version__, "device": str(wp.get_device(DEVICE))}
 
-    def open(self, asset: Asset, floor: float | None, hold_base: float | None = None) -> None:
+    def open(self, asset: Asset, floor: float | None, hold_base: bool = False) -> None:
         self.asset, self.floor, self.hold_base = asset, floor, hold_base
         self.sim = _Sim(asset, floor, hold_base=hold_base, recorder=self.recorder)
         self._free = None
@@ -217,12 +217,12 @@ class NewtonEngine:
         """The wheels get speed targets: Newton's importer makes a drive with damping and no stiffness a velocity
         drive. The steering joints get position targets.
 
-        The robot's own model holds its base when open() got a hold_base, so the first drive builds a second
-        model without the hold. The pose is read every `sample` seconds, to the nearest even number of steps.
-        A world changes that model's gravity and friction in place (_set_world), until a drive without one.
+        The robot's own model holds its base, with no floor, when open() got hold_base, so the first drive builds
+        a second model, free on the floor. The pose is read every `sample` seconds, to the nearest even number of
+        steps. A world changes that model's gravity and friction in place (_set_world), until a drive without one.
         """
         if self._free is None:
-            free = self.sim if self.hold_base is None else _Sim(self.asset, self.floor, recorder=self.recorder)
+            free = _Sim(self.asset, self.floor, recorder=self.recorder) if self.hold_base else self.sim
             if not free.free:  # a robot fixed in place would stand still and pass STAND
                 raise EngineBuildError("Newton built no free joint for this wheeled robot, so it cannot drive it")
             self._free = free
@@ -271,7 +271,7 @@ class _Sim:
         asset: Asset,
         floor: float | None,
         box=None,
-        hold_base: float | None = None,
+        hold_base: bool = False,
         recorder: Recorder | None = None,
     ):
         self.recorder = recorder
@@ -293,9 +293,9 @@ class _Sim:
         # scene (gravity 10 m/s2) beside its default prim. A scene there is not read either, so the builder keeps
         # its own gravity, 9.81 m/s2 along -Z.
         import_options = {"root_path": str(stage.GetDefaultPrim().GetPath())}
-        # A held base: the importer fixes the root to the world, lifted by hold_base (a wheeled robot's, or 0).
-        if hold_base is not None:
-            import_options |= {"floating": False, "xform": wp.transform((0.0, 0.0, hold_base), wp.quat_identity())}
+        # A held base: the importer fixes the root to the world where the file puts it.
+        if hold_base:
+            import_options["floating"] = False
         try:
             info = builder.add_usd(stage, **import_options)
         except (ValueError, NotImplementedError) as e:  # the importer refuses the asset: reversed joints, a joint
@@ -305,7 +305,7 @@ class _Sim:
             if not str(e).startswith("USD stage has composition errors"):
                 raise
             raise EngineBuildError(f"Newton cannot load this asset: {' '.join(str(e).split())}") from e
-        if floor is not None:
+        if floor is not None and not hold_base:  # a held base has no floor under it (docs/spec.md, section 1)
             # MuJoCo gives a contact the larger friction of its two shapes: with MIN_FRICTION, the floor's contacts
             # get the friction of the asset's collider, as in PhysX.
             ground = builder.default_shape_cfg.copy()

@@ -91,6 +91,11 @@ def rover(tmp_path):
 
 
 @pytest.fixture
+def rocker(tmp_path):
+    return _read("rocker", tmp_path)
+
+
+@pytest.fixture
 def car(tmp_path):
     return _read("car", tmp_path)
 

@@ -5,9 +5,9 @@
 Run proofmass-check in Isaac Sim's own Python environment. Isaac Sim asks you to accept the NVIDIA
 Omniverse License Agreement the first time it starts. This module never accepts it for you.
 
-Each group of checks gets a new stage with the floor and the asset. An articulated asset (one
-with PhysicsArticulationRootAPI) is driven through its articulation. Joints between free rigid
-bodies can only be pushed, so only LOAD, DROP and PASSIVE run on them.
+Each group of checks gets a new stage with the asset, and the floor when its base is not held. An
+articulated asset (one with PhysicsArticulationRootAPI) is driven through its articulation. Joints
+between free rigid bodies can only be pushed, so only LOAD, DROP and PASSIVE run on them.
 """
 
 import math
@@ -95,7 +95,7 @@ class PhysxEngine:
         sys.stdout = stdout
         self.asset: Asset | None = None
         self.floor: float | None = None
-        self.hold_base: float | None = None
+        self.hold_base = False
         self._scene = None
         self._scene_key = None
 
@@ -106,7 +106,7 @@ class PhysxEngine:
     def version(self):
         return {"isaacsim": version("isaacsim")}
 
-    def open(self, asset: Asset, floor: float | None, hold_base: float | None = None) -> None:
+    def open(self, asset: Asset, floor: float | None, hold_base: bool = False) -> None:
         self.asset, self.floor, self.hold_base = asset, floor, hold_base
         self._scene = self._scene_key = None  # a stage of an asset opened before must not be used again
 
@@ -121,7 +121,7 @@ class PhysxEngine:
 
         held: hold the base as open's hold_base says. Only drop and drive leave it free.
         """
-        hold = self.hold_base if held else None
+        hold = self.hold_base and held
         key = (id(self.asset), step, id(box), hold, world)
         if self._scene_key != key:
             self._scene = _Scene(self.asset, self.floor, step, box, hold, world)
@@ -260,10 +260,10 @@ class PhysxEngine:
 
 
 class _Scene:
-    """A new stage with the floor and the asset, stepped at `step`. It also has the grip box when box is given, and
-    a scenario's gravity and friction when world is given."""
+    """A new stage with the asset, stepped at `step`, and the floor unless hold holds the base. It also has the grip
+    box when box is given, and a scenario's gravity and friction when world is given."""
 
-    def __init__(self, asset: Asset, floor: float | None, step: float, box=None, hold: float | None = None, world=None):
+    def __init__(self, asset: Asset, floor: float | None, step: float, box=None, hold: bool = False, world=None):
         from isaacsim.core.api import World
         from isaacsim.core.prims import RigidPrim, SingleArticulation, SingleRigidPrim
         from isaacsim.core.utils.stage import add_reference_to_stage, create_new_stage, get_current_stage
@@ -276,7 +276,7 @@ class _Scene:
         World.clear_instance()
         create_new_stage()
         self.world = World(stage_units_in_meters=1.0, physics_dt=step, rendering_dt=step)
-        if floor is not None:
+        if floor is not None and not hold:  # a held base has no floor under it (docs/spec.md, section 1)
             _add_floor(floor)
         prim = add_reference_to_stage(asset.file, ROOT)
         for name, value in asset.variants.items():
@@ -286,8 +286,8 @@ class _Scene:
         if world is not None:
             _set_gravity(self.world, world.gravity)
             _bind_robot_friction(world.friction)
-        if hold is not None:
-            self._hold_base(hold)
+        if hold:
+            self._hold_base()
         self.box = _add_box(self.world, box, asset) if box else None
         self.body_paths = list(asset.bodies)
         stage_paths = [self.stage_path(p) for p in self.body_paths]
@@ -323,8 +323,8 @@ class _Scene:
         self.art.set_joints_default_state(positions=positions)
         self.world.reset()
 
-    def _hold_base(self, lift: float) -> None:
-        """A fixed joint that holds the root body lift (m) above its file pose, turned as the file turns it."""
+    def _hold_base(self) -> None:
+        """A fixed joint that holds the root body where the file puts it, turned as the file turns it."""
         from isaacsim.core.utils.stage import get_current_stage
         from pxr import Gf, UsdPhysics
 
@@ -332,7 +332,7 @@ class _Scene:
         pin.CreateBody1Rel().SetTargets([self.stage_path(self.asset.root_body)])
         pose = self.asset.bodies[self.asset.root_body].pose
         x, y, z = pose[:3, 3]
-        pin.CreateLocalPos0Attr(Gf.Vec3f(float(x), float(y), float(z + lift)))
+        pin.CreateLocalPos0Attr(Gf.Vec3f(float(x), float(y), float(z)))
         w, qx, qy, qz = (float(v) for v in matrix_to_quat(pose[:3, :3]))
         pin.CreateLocalRot0Attr(Gf.Quatf(w, qx, qy, qz))
         pin.CreateLocalPos1Attr(Gf.Vec3f(0, 0, 0))

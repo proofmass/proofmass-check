@@ -68,7 +68,7 @@ class IdealEngine:
     def version(self):
         return {"fake": "1"}
 
-    def open(self, asset, floor, hold_base=None):
+    def open(self, asset, floor, hold_base=False):
         self.asset, self.floor, self.hold_base = asset, floor, hold_base
 
     def load(self):

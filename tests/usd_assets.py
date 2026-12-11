@@ -310,6 +310,32 @@ def rover(path: Path) -> Path:
     return path
 
 
+def rocker(path: Path) -> Path:
+    """The rover of rover(), with a bogie behind it on a passive suspension joint, as a rocker-bogie has.
+
+    bogie: 0.1 kg, on a revolute joint about Y at the bottom of the base's back face (x = -0.2 m, 0.1 m up), with
+    limits of -45 and +45 deg and no drive. It carries a ball of radius 0.05 m, 0.2 m behind the pivot and 0.05 m
+    below it, which touches the floor in the file pose, as the wheels do. Its centre of mass is the ball's centre, so
+    the ball, not the base, carries the bogie's weight, and the base stays level.
+
+    Toward the lower limit the ball swings 0.13 m down. Held 0.05 m up over the floor, as spec 0.14 held a wheeled
+    robot, it met the floor at about -15 deg.
+    """
+    rover(path)
+    stage = Usd.Stage.Open(str(path))
+    body(stage, "/rover/bogie", (-0.2, 0, 0.1), 0.1, com=(-0.2, 0, -0.05))
+    ball = UsdGeom.Sphere.Define(stage, "/rover/bogie/collider")
+    ball.CreateRadiusAttr(0.05)
+    ball.AddTranslateOp().Set(Gf.Vec3d(-0.2, 0, -0.05))
+    UsdPhysics.CollisionAPI.Apply(ball.GetPrim())
+    joint(
+        stage, UsdPhysics.RevoluteJoint, "/rover/bogie_joint", "/rover/base", "/rover/bogie", (-0.2, 0, 0), "Y",
+        -45.0, 45.0,
+    )  # fmt: skip
+    stage.Save()
+    return path
+
+
 def omni(path: Path) -> Path:
     """A robot on four omni wheels in an X, described by SimReady_Metadata.mobile (drive "omni").
 

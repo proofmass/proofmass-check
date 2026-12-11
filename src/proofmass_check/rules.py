@@ -11,7 +11,7 @@ Values are in SI units (m, kg, s, N) unless the name says otherwise.
 import math
 from dataclasses import dataclass
 
-SPEC_VERSION = "0.14"
+SPEC_VERSION = "0.15"
 SEED = 0  # every random choice uses numpy.random.default_rng(SEED)
 GRAVITY = 9.81  # m/s2, along -Z
 
@@ -79,7 +79,6 @@ PAD_WIDTH = 0.02  # pad size when the site has no gripper_grip_line
 SHAKE_HZ = 2.0  # the pull is load x g x (1 + sin(2 pi f t)), so up to 2 g
 
 # Wheeled robots: STAND, DRIVE, STRAFE, TURN, STEER
-BASE_LIFT = 0.05  # the joint checks of a wheeled robot hold its base this far up, wheels off the floor
 BASE_SAMPLE_DT = 0.02  # s: the base pose is recorded this often
 WHEEL_SPEED = 0.5  # m/s: the test speed, unless the wheels cannot go that fast
 WHEEL_LIMIT_FRACTION = 0.5  # ... then this fraction of the slowest driven wheel's speed limit

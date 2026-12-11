@@ -20,7 +20,7 @@ from proofmass_check.geometry import run_floor
 from proofmass_check.model import Asset
 from proofmass_check.plan import Plan, make_plan
 from proofmass_check.replay import Recorder
-from proofmass_check.rules import BASE_LIFT, TRACK_AT, Settings
+from proofmass_check.rules import TRACK_AT, Settings
 from proofmass_check.scenarios import TITLES as SCENARIOS
 from proofmass_check.scenarios import ScenarioResult, run_scenarios
 
@@ -80,7 +80,7 @@ def run_checks(
         asset = asset.with_mjc_drives()
     floor = run_floor(asset, settings)
     engine.recorder = recorder
-    engine.open(asset, floor, BASE_LIFT if asset.wheeled else 0.0 if asset.held else None)
+    engine.open(asset, floor, hold_base=asset.wheeled is not None or asset.held)
     emit("check", id="LOAD", total=None)
     outcome = engine.load()
     results = {"LOAD": load(asset, outcome)}

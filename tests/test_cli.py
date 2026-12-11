@@ -55,7 +55,7 @@ def test_an_asset_the_engine_cannot_build_stops_with_the_engines_message(tmp_pat
     why = "Newton's MuJoCo solver cannot build this asset: SolverMuJoCo cannot convert bodies outside articulations"
 
     class CannotBuild(IdealEngine):
-        def open(self, asset, floor, hold_base=None):
+        def open(self, asset, floor, hold_base=False):
             raise engines.EngineBuildError(why)
 
     monkeypatch.setattr(engines, "create", lambda name: CannotBuild())
