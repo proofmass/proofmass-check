@@ -385,7 +385,7 @@ replay.bin
     {"check": "TRACK", "subject": "shoulder_lift_joint", "case": "25%", "attempt": "", "ok": false,
      "operation": "settle",
      "arguments": {"targets": {"shoulder_lift_joint": -3.1416, "...": 0.0}, "seconds": 1.5},
-     "box": null, "offset": 0, "frames": 46}
+     "box": null, "floor": null, "offset": 0, "frames": 46}
   ]
 }
 ```
@@ -400,6 +400,13 @@ replay.bin
   stays 2.
 - `offset` counts float32 values from the start of the frames, and `frames` is the number of
   frames in the clip. `box` is the size of the grip box in m, along its three axes, or null.
+- `floor` is the height in m of the floor that the engine had in the clip's operation, or null
+  when it had none: in a run with no floor, under an asset fixed to the world or held, and in the
+  settle, move and push clips of a wheeled robot, whose base these checks hold with no floor
+  (spec.md, section 3). A wheeled robot's drive clips have the floor. The runner gives it from
+  the floor and the hold that it opens the engine with. Replays of proofmass-check 0.12.0 and
+  older do not have it: their engine had the run's floor in every clip. It is a new field of a
+  clip, so the format stays 2.
 - `results.json` gets an optional field `replay`: `{"file": "replay.bin", "id": "..."}`. The id
   is random and new for each run. The GUI plays a replay only when its id is the one in
   `results.json`. So a replay that an older run left in the folder is never shown as the
@@ -600,6 +607,8 @@ A switch shows the plan for PhysX or for Newton.
   inspect gives the box from `grip_box()` in checks/grip.py, so it is the check's own box.
 - **Scene:** the floor as a grid at the run's floor height, and the world axes in a corner. A
   wheeled robot gets an arrow along +X from its driven axle: the front the wheeled checks expect.
+  In a replay, a clip without a floor has no grid, and the arrow is at the robot's middle height
+  (section 6.11).
 - **Colours:** opened from a run, a joint with a failed measurement in red, a close one in amber,
   and the body it moves tinted the same. A click on a joint selects its row in the joints table,
   and a click on a row selects the joint.
@@ -700,6 +709,13 @@ the inspector (section 4.1). `player.js` reads the file and plays it; `viewer3d.
   - trial: the grip box as a solid box, and the pull as an arrow with the load. In SHAKE, the
     arrow follows the force;
   - drive: the path of the root body on the floor, and the +X arrow.
+- **Floor:** the grid of section 6.6 at the clip's `floor` (section 5.5), and no grid when the
+  engine had no floor in the clip. So the clips of HOLD, TRACK, LIMIT, STABLE, SPEED and PASSIVE of
+  a wheeled robot show no floor, as the engine had none: a wheel on a passive suspension can swing
+  below the other wheels there, and it does not go through a floor that was not there. The clips
+  of STAND, DRIVE, STRAFE, TURN and STEER show the floor. A replay of proofmass-check 0.12.0 and
+  older does not give a clip's floor, so the player draws the run's floor under every clip, as its
+  engine had.
 - **Forces (format 2):** at each joint, the force of the frame (section 5.5): a ring about a
   revolute joint's axis, or an arrow along a prismatic one's, in the direction the force turns or
   moves the joint. A full ring, or an arrow of a fifth of the asset's size, is the drive's max

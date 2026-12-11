@@ -231,14 +231,16 @@ function makeViewer(canvas, data, marks, onPick) {
       if (label) text(to, label, rgb);
     };
 
-    // The floor, as a grid at the run's floor height, under what the camera holds.
-    if (typeof data.floor === 'number') {
+    // The floor, as a grid at the run's floor height, under what the camera holds. A clip of a replay
+    // gives its own: none where the engine had no floor, as in the held clips of a wheeled robot.
+    const floor = overlay && 'floor' in overlay ? overlay.floor : data.floor;
+    if (typeof floor === 'number') {
       const step = Math.pow(10, Math.floor(Math.log10(view.span / 2)));
       const reach = Math.ceil((view.span * 0.9) / step) * step;
       const [cx, cy] = [Math.round(view.centre[0] / step) * step, Math.round(view.centre[1] / step) * step];
       for (let s = -reach; s <= reach + 1e-9; s += step) {
-        line([cx - reach, cy + s, data.floor], [cx + reach, cy + s, data.floor], colours.grid, 1);
-        line([cx + s, cy - reach, data.floor], [cx + s, cy + reach, data.floor], colours.grid, 1);
+        line([cx - reach, cy + s, floor], [cx + reach, cy + s, floor], colours.grid, 1);
+        line([cx + s, cy - reach, floor], [cx + s, cy + reach, floor], colours.grid, 1);
       }
     }
 
@@ -360,9 +362,10 @@ function makeViewer(canvas, data, marks, onPick) {
       }
     }
 
-    // A wheeled robot's front: an arrow along +X from its driven axle, on the floor (docs/wheeled-robots.md).
+    // A wheeled robot's front: an arrow along +X from its driven axle, on the floor, or at the robot's
+    // middle height without one (docs/wheeled-robots.md).
     function front(rgb) {
-      const z = typeof data.floor === 'number' ? data.floor : centre[2];
+      const z = typeof floor === 'number' ? floor : centre[2];
       const start = [data.wheeled.axle_centre[0], data.wheeled.axle_centre[1], z];
       const reach = Math.max(data.wheeled.track || 0, size * 0.25);
       const tip = add(start, [reach, 0, 0]);
@@ -515,7 +518,8 @@ function makeViewer(canvas, data, marks, onPick) {
   return {
     select(name) { selected = name; redraw(); },
     // A frame of a replay: newPoses maps a body path to its pose (rows [r0 r1 r2 t]), or null for the
-    // file pose. clip: what the clip adds, as marksOfClip() and range() read it.
+    // file pose. clip: what the clip adds, as marksOfClip() and range() read it, and its floor's height
+    // (null: no floor).
     show(newPoses, clip) {
       poses = newPoses;
       overlay = clip || null;

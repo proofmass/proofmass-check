@@ -80,7 +80,8 @@ def run_checks(
         asset = asset.with_mjc_drives()
     floor = run_floor(asset, settings)
     engine.recorder = recorder
-    engine.open(asset, floor, hold_base=asset.wheeled is not None or asset.held)
+    hold_base = asset.wheeled is not None or asset.held
+    engine.open(asset, floor, hold_base=hold_base)
     emit("check", id="LOAD", total=None)
     outcome = engine.load()
     results = {"LOAD": load(asset, outcome)}
@@ -96,7 +97,7 @@ def run_checks(
         results[check_id] = inertia(asset)  # the file's masses, not the engine's
         emit("result", id=check_id, verdict=results[check_id].verdict)
     if built(outcome):
-        watched = _Watched(engine, emit, recorder) if events or recorder else None
+        watched = _Watched(engine, emit, recorder, floor, hold_base) if events or recorder else None
         results |= _run_planned(watched or engine, with_engine_masses(asset, outcome), plan, settings, floor, emit)
     for check_id in TITLES:
         if check_id not in results:
@@ -193,17 +194,28 @@ _ARGUMENTS = {
     "drive": ("wheels", "steer", "seconds", "lift", "sample"),
     "trial": ("mass", "direction", "shake"),
 }
+# The operations that leave a held base free on the floor. The others hold it with no floor (Engine.open).
+_FREE = ("drop", "drive")
 
 
 class _Watched:
     """The engine, with each operation it runs counted for the "step" events, and recorded as a clip
     of the replay when the run has a recorder.
 
-    The checks get it in place of the engine. Every other attribute is the engine's own.
+    The checks get it in place of the engine. Every other attribute is the engine's own. floor and
+    hold_base are those the engine was opened with: a clip gets the floor the engine has in its operation.
     """
 
-    def __init__(self, engine: Engine, emit: Callable, recorder: Recorder | None = None):
+    def __init__(
+        self,
+        engine: Engine,
+        emit: Callable,
+        recorder: Recorder | None = None,
+        floor: float | None = None,
+        hold_base: bool = False,
+    ):
         self._engine, self._emit, self._recorder = engine, emit, recorder
+        self._floor, self._hold_base = floor, hold_base
         self._check_id, self._total, self._done = "", None, 0
 
     def start(self, check_id: str, total: int | None) -> None:
@@ -231,7 +243,8 @@ class _Watched:
         def watched(*args, **kwargs):
             if self._recorder is not None:
                 arguments = dict(zip(_ARGUMENTS[name], args, strict=False)) | kwargs | (scene or {})
-                self._recorder.start(self._check_id, name, arguments, box)
+                floor = self._floor if name in _FREE or not self._hold_base else None
+                self._recorder.start(self._check_id, name, arguments, box, floor)
             try:
                 outcome = operation(*args, **kwargs)
             finally:

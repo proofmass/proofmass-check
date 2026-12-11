@@ -36,6 +36,12 @@ and the spec version.
   Rover turns to +45.5 deg, but its front wheel met the floor at about +21 deg, and PASSIVE failed.
   STAND, DRIVE, STRAFE, TURN, STEER and the scenarios still put the robot free on the floor
   (docs/spec.md, sections 1 and 3). Results of spec 0.14 and 0.15 are not compared.
+- The GUI's replay draws the floor only under a clip whose engine had one. `replay.bin` gives each
+  clip its `floor`: the height in m, or null. A wheeled robot's held clips have null, so a PASSIVE
+  clip of a rocker-bogie no longer shows a wheel going through a floor that the engine did not
+  have. Replays of 0.12.0 and older have no `floor`, and the player draws the run's floor under
+  every clip, as before. It is a new field of a clip, so the replay format stays 2 (docs/gui.md,
+  sections 5.5, 6.6 and 6.11).
 
 ## [0.12.0] - 2026-12-07
 

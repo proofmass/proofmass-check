@@ -38,7 +38,9 @@ def test_a_replay_file_reads_back(tmp_path):
     recorder.frame(0.5, [[1.0, 2.0, 3.0, 1.0, 0.0, 0.0, 0.0], [math.nan] * 7], [-2.5, math.nan])
     recorder.end()
     with replay.label("site", "out of the fingers", "1.7 kg") as clip:
-        recorder.start("GRIP", "trial", {"mass": 1.7, "direction": np.array([0.0, 0.0, 1.0])}, box=(0.05, 0.02, 0.02))
+        recorder.start(
+            "GRIP", "trial", {"mass": 1.7, "direction": np.array([0.0, 0.0, 1.0])}, box=(0.05, 0.02, 0.02), floor=-0.002
+        )
     clip.ok = False
     recorder.frame(0.0, [POSE, POSE, POSE])
     recorder.end()
@@ -56,7 +58,8 @@ def test_a_replay_file_reads_back(tmp_path):
     first, grip = header["clips"]
     assert first == {
         "check": "TRACK", "subject": "", "case": "", "attempt": "", "ok": None, "operation": "settle",
-        "arguments": {"targets": {"j": 0.5, "k": None}, "seconds": 1.5}, "box": None, "offset": 0, "frames": 2,
+        "arguments": {"targets": {"j": 0.5, "k": None}, "seconds": 1.5}, "box": None, "floor": None, "offset": 0,
+        "frames": 2,
     }  # fmt: skip
     assert frames[0].shape == (2, 17)  # time, two poses, two forces
     assert frames[0][1, :4].tolist() == [0.5, 1.0, 2.0, 3.0] and np.isnan(frames[0][1, 8:15]).all()
@@ -64,7 +67,7 @@ def test_a_replay_file_reads_back(tmp_path):
     assert frames[0][1, 15] == -2.5 and np.isnan(frames[0][1, 16])  # a joint the engine gives no force for
     assert grip["check"] == "GRIP" and grip["subject"] == "site" and grip["case"] == "out of the fingers"
     assert grip["attempt"] == "1.7 kg" and grip["ok"] is False and grip["arguments"]["direction"] == [0.0, 0.0, 1.0]
-    assert grip["box"] == pytest.approx([0.05, 0.02, 0.02]) and grip["offset"] == 2 * 17
+    assert grip["box"] == pytest.approx([0.05, 0.02, 0.02]) and grip["floor"] == -0.002 and grip["offset"] == 2 * 17
     assert frames[1].shape == (1, 24)  # the grip box is a third pose, before the forces
 
 
@@ -162,6 +165,21 @@ def test_the_labels_of_each_check(gripper, cabinet):
     assert shake.label.case == "" and shake.arguments["shake"] is True and shake.label.ok is True
     _, recorder = recorded(cabinet)
     assert all(c.label.attempt.startswith("push ") and c.label.case in ("upper", "lower") for c in recorder.clips)
+
+
+def test_a_clip_has_the_floor_the_engine_had(rocker, prop, loose_arm):
+    """A wheeled robot's base is held with no floor, and it drives free on the floor (spec 0.15). A free asset has
+    the floor in every clip, and a held one has none (docs/gui.md, section 5.5)."""
+    run, recorder = recorded(rocker)
+    assert isinstance(run.floor, float)
+    assert {(c.check, c.operation, c.floor) for c in recorder.clips} == {
+        ("PASSIVE", "push", None),
+        *((check, "drive", run.floor) for check in ("STAND", "DRIVE", "TURN")),
+    }
+    run, recorder = recorded(prop)
+    assert isinstance(run.floor, float) and {c.floor for c in recorder.clips} == {run.floor}
+    run, recorder = recorded(loose_arm)
+    assert run.floor is None and {c.floor for c in recorder.clips} == {None}
 
 
 def test_an_operation_that_fails_keeps_its_ok(arm):
