@@ -8,6 +8,19 @@ and the spec version.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-11
+
+The checks follow docs/spec.md, version 0.15, so results of 0.12.0 (spec 0.14) and of this
+version are not compared.
+
+- Spec 0.15 holds a wheeled robot's base where the file puts it, with no floor, in LOAD, the drive
+  checks and PASSIVE, in every engine. STAND, DRIVE, STRAFE, TURN, STEER and the scenarios still
+  put the robot free on the floor (Changed).
+
+`results.json` gives a SHA-256 of every layer of the asset, and the GUI matches runs by it, so two
+versions of an asset with the same root file are no longer the same asset (Added). The replay draws
+the floor only under a clip whose engine had one (Changed).
+
 ### Added
 
 - `asset.layers` and `asset.layers_sha256` in `results.json` (docs/spec.md, section 6).
@@ -755,7 +768,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/proofmass/proofmass-check/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/proofmass/proofmass-check/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/proofmass/proofmass-check/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/proofmass/proofmass-check/compare/v0.9.0...v0.10.0
