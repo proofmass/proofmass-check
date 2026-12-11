@@ -6,7 +6,8 @@ docs/gui.md, section 5.5, describes it. Each engine operation (a settle, a move,
 drive, or one trial of the grip scene) gives a clip. A clip has frames: its time from the start of
 the clip, the position and rotation of each body in the world, then the force at each joint.
 
-- The runner starts and ends a clip around each operation, with the check it belongs to.
+- The runner starts and ends a clip around each operation, with the check it belongs to and the
+  floor the engine has under the asset in it.
 - The check labels the clip with the measurement it gives: `with replay.label(subject, case) as
   clip:` around the engine call, then `clip.ok = ...` when it has decided. Without a recorder, the
   label does nothing.
@@ -69,6 +70,7 @@ class Clip:
     operation: str
     arguments: dict
     box: tuple[float, float, float] | None  # the size of the grip box, m, or None
+    floor: float | None  # the floor's height in this operation, m, or None: the engine has no floor in it
     frames: list[np.ndarray] = field(default_factory=list)  # each: time, POSE values for each body, the forces
 
 
@@ -91,11 +93,22 @@ class Recorder:
         """A recorder of each body of a model.Asset, and of the force at each of its revolute and prismatic joints."""
         return cls(asset.bodies, [j.name for j in asset.joints if j.moves])
 
-    def start(self, check: str, operation: str, arguments: dict, box: Sequence[float] | None = None) -> None:
-        """A new clip, for an engine operation that starts now. Its label is the check's current one."""
+    def start(
+        self,
+        check: str,
+        operation: str,
+        arguments: dict,
+        box: Sequence[float] | None = None,
+        floor: float | None = None,
+    ) -> None:
+        """A new clip, for an engine operation that starts now. Its label is the check's current one.
+
+        floor: the height of the floor the engine has in this operation, or None when it has none.
+        """
         current = _current.get() or Label()
         size = tuple(float(s) for s in box) if box is not None else None
-        self._open = Clip(current.check or check, current, operation, _plain(arguments), size)
+        height = float(floor) if floor is not None else None
+        self._open = Clip(current.check or check, current, operation, _plain(arguments), size, height)
         self.clips.append(self._open)
 
     def end(self) -> None:
@@ -142,6 +155,7 @@ def write(recorder: Recorder, folder: str | Path, engine: str, sha256: str, laye
                 "operation": clip.operation,
                 "arguments": clip.arguments,
                 "box": list(clip.box) if clip.box is not None else None,
+                "floor": clip.floor,
                 "offset": offset,
                 "frames": len(frames),
             }

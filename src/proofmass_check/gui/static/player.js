@@ -106,6 +106,13 @@ function makePlayer(options) {
     return new Map(bodies.map((path, i) => [path, poseAt(row, 1 + 7 * i)]));
   };
   const title = c => [c.check, c.subject, c.case, c.attempt].filter(Boolean).join(' · ');
+  // The floor's height in a clip, or null: the engine had none in it, as in the clips of a wheeled robot's
+  // held base (section 5.5). A replay of proofmass-check 0.12.0 and older does not give it: its engine had
+  // the run's floor in every clip.
+  const floorOf = c => {
+    const found = 'floor' in c ? c.floor : inspect.floor;
+    return typeof found === 'number' ? found : null;
+  };
   const number = v => Number(Number(v).toPrecision(3)).toString();
 
   // The force at each joint (format 2): N m about a revolute joint, N along a prismatic one, positive in
@@ -156,7 +163,7 @@ function makePlayer(options) {
   // What the clip adds to the view at frame k: the forces, the target, the push, the grip box and its pull, the path.
   function marksAt(c, k, time) {
     const a = c.arguments || {};
-    const found = {lines: [title(c), `${seconds2(time)} of ${seconds2(c.times[c.frames - 1] || 0)}`]};
+    const found = {lines: [title(c), `${seconds2(time)} of ${seconds2(c.times[c.frames - 1] || 0)}`], floor: floorOf(c)};
     found.forces = header.joints.map(name => [name, forceOf(c, k, name)])
       .filter(([, value]) => Number.isFinite(value)).map(([name, value]) => forceMark(name, value));
     if ((c.operation === 'settle' || c.operation === 'move') && a.targets && c.subject in a.targets) {
@@ -174,7 +181,7 @@ function makePlayer(options) {
       }
     }
     if (c.operation === 'drive' && root >= 0) {
-      const floor = typeof inspect.floor === 'number' ? inspect.floor : null;
+      const floor = found.floor;
       found.path = Array.from({length: k + 1}, (_, n) => {
         const row = rowOf(c, n), at = 1 + 7 * root;
         return [row[at], row[at + 1], floor === null ? row[at + 2] : floor];
@@ -190,7 +197,8 @@ function makePlayer(options) {
   function render() {
     if (!clip) return;
     if (clip.finite < 0) {
-      viewer.show(null, {lines: [title(clip)], warn: 'The engine gave values that are not finite from the first frame: there is nothing to show.'});
+      viewer.show(null, {lines: [title(clip)], floor: floorOf(clip),
+        warn: 'The engine gave values that are not finite from the first frame: there is nothing to show.'});
     } else {
       const k = frameAt(clip, t);
       viewer.show(posesOf(clip, k), marksAt(clip, k, t));
