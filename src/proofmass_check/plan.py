@@ -271,6 +271,15 @@ def _drive_skips(driven, limited, speed_limited) -> dict[str, str]:
     return {}
 
 
+# Each drive of WheeledBase.drive, as a message names the robot.
+ROBOT_OF_DRIVE = {
+    "differential": "a differential robot",
+    "skid_steer": "a skid-steer robot",
+    "ackermann": "an Ackermann robot",
+    "omni": "an omni robot",
+}
+
+
 def _wheel_skips(asset: Asset, settings: Settings) -> dict[str, str]:
     wheel_checks = ("STAND", "DRIVE", "STRAFE", "TURN", "STEER")
     if asset.wheeled is None:
@@ -278,9 +287,10 @@ def _wheel_skips(asset: Asset, settings: Settings) -> dict[str, str]:
     if not settings.floor:
         return dict.fromkeys(wheel_checks, "the run has no floor (--no-floor)")
     drive = asset.wheeled.drive
-    sideways = f"a {drive} robot does not drive sideways: only omni wheels do"
+    robot = ROBOT_OF_DRIVE[drive]
+    sideways = f"{robot} does not drive sideways: only omni wheels do"
     if drive == "ackermann":
-        return {"TURN": "an Ackermann robot turns by steering: see STEER", "STRAFE": sideways}
+        return {"TURN": f"{robot} turns by steering: see STEER", "STRAFE": sideways}
     if drive == "omni":
-        return {"STEER": "an omni robot does not steer: see TURN"}
-    return {"STEER": f"a {drive} robot does not steer: see TURN", "STRAFE": sideways}
+        return {"STEER": f"{robot} does not steer: see TURN"}
+    return {"STEER": f"{robot} does not steer: see TURN", "STRAFE": sideways}

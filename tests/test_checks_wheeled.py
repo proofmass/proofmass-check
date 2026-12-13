@@ -160,6 +160,15 @@ def test_an_omni_robot_is_planned_to_drive_sideways(omni):
     assert plan.skip["STEER"] == "an omni robot does not steer: see TURN"
 
 
+def test_a_skip_names_the_robot_of_each_drive(rover, car):
+    skid = dataclasses.replace(rover, wheeled=dataclasses.replace(rover.wheeled, drive="skid_steer"))
+    plans = {robot: make_plan(robot, "fake", frozenset(TITLES), Settings()) for robot in (skid, car)}
+    assert plans[skid].skip["STRAFE"] == "a skid-steer robot does not drive sideways: only omni wheels do"
+    assert plans[skid].skip["STEER"] == "a skid-steer robot does not steer: see TURN"
+    assert plans[car].skip["STRAFE"] == "an Ackermann robot does not drive sideways: only omni wheels do"
+    assert plans[car].skip["TURN"] == "an Ackermann robot turns by steering: see STEER"
+
+
 def test_omni_wheel_commands(omni):
     """Wheels at 45, 135, 225 and 315 deg, 0.15 m from the centre, roll the robot along (1, -1), (1, 1), (-1, 1)
     and (-1, -1), over the square root of 2. Each rolls its rim at the speed, along its roll, of the robot's point
