@@ -452,6 +452,12 @@ PhysX's own cylinder, as Isaac Sim does by default. With each cylinder made a co
 | PhysX (Isaac Sim 6.1) | reference | 1/240 s; SPEED uses its own step | HOLD, TRACK, LIMIT, STABLE, SPEED, GRIP and SHAKE on an asset without PhysicsArticulationRootAPI |
 | Newton | experimental | 0.0005 s, MuJoCo Warp solver | SPEED; the axes of a D6 joint, which the run's notes list |
 
+Newton also has `SolverSteel`, since version 1.8. The engine does not use it. On LeKiwi, with
+Newton 1.9, it took 1.2 to 2.2 times MuJoCo Warp's time, from 1 to 2048 worlds. With its default
+`articulation_constraint_max` of 256 rows per world, it also left out about 280 of LeKiwi's contact
+rows, with only a printed warning, and DRIVE, STRAFE and TURN failed. With 1024 rows, it gave
+PhysX's verdicts.
+
 What a reader of Newton's results must know:
 
 - **Results can differ from run to run.** On the GPU, the same asset can give slightly different
@@ -465,7 +471,8 @@ What a reader of Newton's results must know:
 - **The grip box is hard, as in PhysX.** A MuJoCo contact is soft: with MuJoCo's default time
   constant, a pad that squeezes a light box sinks into it by millimetres, and its finger can end
   within `LIMIT_TOL` of its closing limit. The box's contacts take the shortest time constant
-  MuJoCo advises, two steps, so a pad stops at the box's face.
+  MuJoCo advises, two steps, so a pad stops at the box's face. They also take the box's friction,
+  `GRIP_FRICTION`, and not the larger of the box's and the pad's.
 - **A wheel's ideal motor is capped.** Isaac Sim gives each wheel a velocity drive with a damping
   of 1e7 N m s per degree and no force limit: an ideal motor. MuJoCo solves a drive's damping
   implicitly, in single precision on the GPU, and that damping is 1e8 to 1e10 times what the wheel's

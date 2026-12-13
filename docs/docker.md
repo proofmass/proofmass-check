@@ -6,7 +6,7 @@ install Newton and usd-core yourself. PhysX is not in it (section 6).
 ## 1. What the image has
 
 - Python 3.12 on Debian (`python:3.12-slim-trixie`), with one environment in `/opt/proofmass`:
-  proofmass-check from this repository, Newton 1.7.0 with Warp 1.19.0 and MuJoCo Warp 3.15.0, and
+  proofmass-check from this repository, Newton 1.9.0 with Warp 1.20.1 and MuJoCo Warp 4.1.0, and
   usd-core 26.8 for `inspect`. `docker/requirements.txt` lists every package, with its version
   and hash.
 - The GUI starts by default:
@@ -21,7 +21,7 @@ its tag, and as `latest`.
 ## 2. What you need
 
 - Linux with an NVIDIA GPU, its driver, Docker, and the NVIDIA Container Toolkit, which gives a
-  container the GPU (`--gpus all`). Warp 1.19 needs a driver of the R580 series or newer, and a GPU
+  container the GPU (`--gpus all`). Warp 1.20 needs a driver of the R580 series or newer, and a GPU
   of the Turing generation or newer.
 - On Windows, Docker Desktop with WSL 2 can give a container the GPU. We have not run Newton that
   way yet.
