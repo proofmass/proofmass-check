@@ -409,6 +409,27 @@ def test_a_wheel_rolls_forward_unless_its_description_says_otherwise(rover, omni
         read_asset(path)
 
 
+def test_an_ackermann_robot_steers_ahead_of_or_behind_its_axle(corners, tmp_path):
+    assert {s.name: s.x for s in corners.wheeled.steering} == {
+        "front_left_steer_joint": 0.3, "front_right_steer_joint": 0.3,
+        "rear_left_steer_joint": -0.3, "rear_right_steer_joint": -0.3,
+    }  # fmt: skip
+    path = usd_assets.corners(tmp_path / "corners.usda")
+    layer = Sdf.Layer.FindOrOpen(str(path))
+    data = dict(layer.customLayerData)
+    data["SimReady_Metadata"]["mobile"]["axle_center"] = Vt.DoubleArray([0.3, 0.0])  # the front axle
+    layer.customLayerData = data
+    layer.Save()
+    with pytest.raises(AssetError, match="front_left_steer_joint is on the line across the robot"):
+        read_asset(path)
+    data["SimReady_Metadata"]["mobile"]["axle_center"] = Vt.DoubleArray([0.0, 0.0])
+    data["SimReady_Metadata"]["mobile"]["steering"]["rear_right_steer_joint"]["lower"] = 5.0
+    layer.customLayerData = data
+    layer.Save()
+    with pytest.raises(AssetError, match="rear_right_steer_joint does not have straight ahead"):
+        read_asset(path)
+
+
 def test_the_root_body_with_joints_written_from_the_outer_links_in(rover, arm, loose_arm):
     """Isaac Sim's Leatherback writes each joint with the part nearer the chassis as body1. Then the wheels are
     carried by nothing, and the root is the body with the most joints: the chassis, not a wheel."""

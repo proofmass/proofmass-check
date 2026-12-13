@@ -11,7 +11,7 @@ Values are in SI units (m, kg, s, N) unless the name says otherwise.
 import math
 from dataclasses import dataclass
 
-SPEC_VERSION = "0.15"
+SPEC_VERSION = "0.16"
 SEED = 0  # every random choice uses numpy.random.default_rng(SEED)
 GRAVITY = 9.81  # m/s2, along -Z
 
@@ -94,7 +94,7 @@ TURN_SECONDS = 4.0
 TURN_TOL = 0.15  # TURN: yaw rate, STEER: turning radius, within this fraction of the expected value
 TURN_DRIFT = 0.05  # m: the centre may move this far while the robot turns in place
 SKID_TURN_MIN = 0.1  # skid steer: the yaw rate must be above this fraction of the no-slip rate
-STEER_FRACTION = 0.5  # STEER: the inner front wheel turns this fraction of its steering range
+STEER_FRACTION = 0.5  # STEER: the wheel that steers furthest for its range turns this fraction of it
 STEER_MAX_SECONDS = 8.0
 
 # Friction, the same in every engine: a contact of the asset with the floor gets the friction of the asset's

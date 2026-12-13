@@ -101,5 +101,10 @@ def car(tmp_path):
 
 
 @pytest.fixture
+def corners(tmp_path):
+    return _read("corners", tmp_path)
+
+
+@pytest.fixture
 def omni(tmp_path):
     return _read("omni", tmp_path)

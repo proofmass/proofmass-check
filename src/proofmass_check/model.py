@@ -196,7 +196,7 @@ class Wheel:
 
 @dataclass(frozen=True)
 class SteeringJoint:
-    """A steering joint of an Ackermann robot: revolute about Z, with a wheel below it."""
+    """A steering joint of an Ackermann robot: revolute about Z, with a wheel below it, ahead of or behind the axle."""
 
     name: str
     side: str  # "left" or "right"
@@ -214,11 +214,11 @@ class WheeledBase:
     drive: str  # "differential", "skid_steer", "ackermann" or "omni"
     radius: float  # m, mean radius of the driven wheels
     track: float  # m, between the left and the right driven wheels; omni: twice their mean distance from the centre
-    axle_centre: np.ndarray  # (x, y) of the driven axle's centre, m (omni: of the driven wheels). It turns about it.
+    # (x, y) of the driven axle's centre, m (omni: of the driven wheels). It turns about it. Ackermann: the axle of the
+    # wheels that do not steer, and the turn's centre lies on the line across the robot through it.
+    axle_centre: np.ndarray
     wheels: tuple[Wheel, ...]
     steering: tuple[SteeringJoint, ...] = ()
-    wheelbase: float | None = None  # m, Ackermann only: from the driven axle to the steering joints
-    front_track: float | None = None  # m, Ackermann only: between the steering joints
     max_slope: float | None = None  # deg: the maker's rating, the steepest slope it holds and climbs (SLOPE)
 
 

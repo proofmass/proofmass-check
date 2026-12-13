@@ -57,7 +57,8 @@ def test_no_description_without_a_driven_wheel_on_each_side(rover):
 
 def test_steering_joints_need_their_maker(car, rover):
     mobile, notes = wheels.derive(dataclasses.replace(car, wheeled=None))
-    assert mobile is None and notes[0].startswith("left_steer_joint, right_steer_joint look like steering joints")
+    assert mobile is None
+    assert notes[0].startswith("front_left_steer_joint, front_right_steer_joint look like steering joints")
     # a joint about a vertical axis with a position drive and no wheel below it, as an arm's, does not steer
     left = next(j for j in rover.joints if j.name == "left_wheel_joint")
     pan = dataclasses.replace(left, name="pan", direction=np.array([0.0, 0.0, 1.0]), drive=dataclasses.replace(

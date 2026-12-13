@@ -48,13 +48,41 @@ def test_ackermann_commands():
         SteeringJoint(f"{side}_steer", side, 1.0, y, 1, math.radians(-30), math.radians(30))
         for side, y in (("left", 0.3), ("right", -0.3))
     )
-    base = WheeledBase("ackermann", 0.1, 0.6, np.zeros(2), wheels, steering, wheelbase=1.0, front_track=0.6)
+    base = WheeledBase("ackermann", 0.1, 0.6, np.zeros(2), wheels, steering)
     steer = commands(base, "STEER")
     radius = 1.0 / math.tan(math.radians(15)) + 0.3
     assert steer.radius == pytest.approx(radius)
     assert steer.steer["left_steer"] == pytest.approx(math.radians(15))  # the inner wheel
     assert steer.steer["right_steer"] == pytest.approx(math.atan(1.0 / (radius + 0.3)))
     assert steer.wheels["left_rear"] == pytest.approx(0.5 * (radius - 0.3) / radius / 0.1)
+
+
+def test_commands_of_a_robot_that_steers_at_four_corners():
+    """Six driven wheels: the middle ones on the axle, the corners 1.0 m ahead and 1.2 m behind it, 0.6 m apart,
+    +-30 deg. The rear corners are further from the axle, so the inner rear one turns furthest, 15 deg, to the
+    right; the front ones turn left. Each wheel gets the speed of its own circle."""
+    where = {"front": 1.0, "middle": 0.0, "rear": -1.2}
+    wheels = tuple(
+        Wheel(f"{axle}_{side}", side, True, 0.1, 1, np.array([x, y, 0.1]))
+        for axle, x in where.items()
+        for side, y in (("left", 0.3), ("right", -0.3))
+    )
+    steering = tuple(
+        SteeringJoint(f"{axle}_{side}_steer", side, where[axle], y, 1, math.radians(-30), math.radians(30))
+        for axle in ("front", "rear")
+        for side, y in (("left", 0.3), ("right", -0.3))
+    )
+    base = WheeledBase("ackermann", 0.1, 0.6, np.zeros(2), wheels, steering)
+    steer = commands(base, "STEER")
+    radius = 1.2 / math.tan(math.radians(15)) + 0.3
+    assert steer.radius == pytest.approx(radius)
+    assert steer.steer["rear_left_steer"] == pytest.approx(-math.radians(15))
+    assert steer.steer["rear_right_steer"] == pytest.approx(-math.atan(1.2 / (radius + 0.3)))
+    assert steer.steer["front_left_steer"] == pytest.approx(math.atan(1.0 / (radius - 0.3)))
+    assert steer.steer["front_right_steer"] == pytest.approx(math.atan(1.0 / (radius + 0.3)))
+    assert steer.wheels["middle_left"] == pytest.approx(0.5 * (radius - 0.3) / radius / 0.1)
+    assert steer.wheels["front_right"] == pytest.approx(0.5 * math.hypot(1.0, radius + 0.3) / radius / 0.1)
+    assert steer.wheels["rear_left"] == pytest.approx(0.5 * math.hypot(1.2, radius - 0.3) / radius / 0.1)
 
 
 def path(rows):

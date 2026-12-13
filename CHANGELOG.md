@@ -8,6 +8,20 @@ and the spec version.
 
 ## [Unreleased]
 
+### Changed
+
+- Spec 0.16: STEER commands an Ackermann robot that steers at the rear too, as a rover based on
+  JPL's Open Source Rover does: six driven wheels, the middle ones on the axle, steering at the four
+  corners. The turn's centre is on the line across the robot through `axle_center`; each steering
+  joint points its wheel at it (a joint behind the axle turns its wheel right in a left turn), and
+  the joint that turns furthest for its range turns `STEER_FRACTION` of it. Each driven wheel gets
+  the speed of its own circle around the centre, not that of a wheel on the axle's line on its side.
+  A car whose rear wheels are driven and whose front wheels have the same range gets the same
+  commands as before. An Ackermann description must give each steering joint ahead of or behind
+  `axle_center`, with straight ahead between its limits; the checks no longer read `wheelbase`
+  and `front_track` (docs/spec.md, section 4.2; docs/wheeled-robots.md). Results of spec 0.15 and
+  0.16 are not compared.
+
 ## [0.13.0] - 2026-12-11
 
 The checks follow docs/spec.md, version 0.15, so results of 0.12.0 (spec 0.14) and of this
