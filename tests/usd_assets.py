@@ -457,32 +457,54 @@ def car(path: Path, wheel_damping: float = 10.0) -> Path:
     The front wheels, at x = 0.3 m, roll freely on knuckles that steer them: revolute joints about
     Z through the wheel's centre, with position drives and limits of +-30 deg.
     """
-    stage = new_stage(path, "car")
+    return _steered(path, "car", 0.15, (("rear", 0.0, False, True), ("front", 0.3, True, False)), wheel_damping,
+                    {"wheelbase": 0.3, "front_track": 0.3})  # fmt: skip
+
+
+def corners(path: Path) -> Path:
+    """A robot that steers at four corners, as a rover based on JPL's Open Source Rover does, described by
+    SimReady_Metadata.mobile as Ackermann.
+
+    As the car, with six driven wheels: the middle ones at x = 0, on the base, and at each corner, x = +-0.3 m, a
+    wheel on a knuckle that steers it +-30 deg. The base's centre is over the middle axle. In a left turn the front
+    corners turn left and the rear ones right, about a centre on the middle axle's line.
+    """
+    axles = (("front", 0.3, True, True), ("middle", 0.0, False, True), ("rear", -0.3, True, True))
+    return _steered(path, "corners", 0.0, axles, 10.0, {})
+
+
+def _steered(path: Path, name: str, base_x: float, axles, wheel_damping: float, extra: dict) -> Path:
+    """A base with wheels of radius 0.05 m at y = +-0.15 m on axles (name, x, steered, driven), described as an
+    Ackermann robot whose driven axle is at x = y = 0. A steered wheel turns on a knuckle, a steering joint about Z
+    through the wheel's centre with a position drive and limits of +-30 deg."""
+    stage = new_stage(path, name)
     UsdPhysics.ArticulationRootAPI.Apply(stage.GetDefaultPrim())
-    body(stage, "/car/base", (0.15, 0, 0.05), 4.0)
-    box_collider(stage, "/car/base/collider", (0, 0, 0.03), (0.2, 0.1, 0.02))
+    base = f"/{name}/base"
+    body(stage, base, (base_x, 0, 0.05), 4.0)
+    box_collider(stage, f"{base}/collider", (0, 0, 0.03), (0.2, 0.1, 0.02))
     wheels, steering = {}, {}
-    for side, y in (("left", 0.15), ("right", -0.15)):
-        knuckle = f"/car/{side}_knuckle"
-        body(stage, knuckle, (0.3, y, 0.05), 0.1, inertia=(1e-4, 1e-4, 1e-4))
-        steer = joint(
-            stage, UsdPhysics.RevoluteJoint, f"/car/{side}_steer_joint", "/car/base", knuckle, (0.15, y, 0), "Z",
-            -30.0, 30.0,
-        )  # fmt: skip
-        drive(steer, "angular", 1.0, 0.05)  # per degree
-        steering[f"{side}_steer_joint"] = {"side": side, "x": 0.3, "y": y, "sign": 1, "lower": -30.0, "upper": 30.0}
-        for axle, x, parent, pos0, driven in (
-            ("rear", 0.0, "/car/base", (-0.15, y, 0), True),
-            ("front", 0.3, knuckle, (0, 0, 0), False),
-        ):
-            wheel = f"/car/{axle}_{side}_wheel"
+    for axle, x, steered, driven in axles:
+        for side, y in (("left", 0.15), ("right", -0.15)):
+            parent, pos0 = base, (x - base_x, y, 0)
+            if steered:
+                knuckle = f"/{name}/{axle}_{side}_knuckle"
+                body(stage, knuckle, (x, y, 0.05), 0.1, inertia=(1e-4, 1e-4, 1e-4))
+                steer = joint(stage, UsdPhysics.RevoluteJoint, f"/{name}/{axle}_{side}_steer_joint", base, knuckle,
+                              pos0, "Z", -30.0, 30.0)  # fmt: skip
+                drive(steer, "angular", 1.0, 0.05)  # per degree
+                steering[f"{axle}_{side}_steer_joint"] = {
+                    "side": side, "x": x, "y": y, "sign": 1, "lower": -30.0, "upper": 30.0
+                }  # fmt: skip
+                parent, pos0 = knuckle, (0, 0, 0)
+            wheel = f"/{name}/{axle}_{side}_wheel"
             body(stage, wheel, (x, y, 0.05), 0.3 if driven else 0.2)
             cylinder = UsdGeom.Cylinder.Define(stage, f"{wheel}/collider")
             cylinder.CreateAxisAttr("Y")
             cylinder.CreateRadiusAttr(0.05)
             cylinder.CreateHeightAttr(0.03)
             UsdPhysics.CollisionAPI.Apply(cylinder.GetPrim())
-            hinge = joint(stage, UsdPhysics.RevoluteJoint, f"/car/{axle}_{side}_wheel_joint", parent, wheel, pos0, "Y")
+            hinge = joint(stage, UsdPhysics.RevoluteJoint, f"/{name}/{axle}_{side}_wheel_joint", parent, wheel, pos0,
+                          "Y")  # fmt: skip
             if driven:
                 drive(hinge, "angular", 0.0, wheel_damping)
             wheels[f"{axle}_{side}_wheel_joint"] = {
@@ -501,8 +523,7 @@ def car(path: Path, wheel_damping: float = 10.0) -> Path:
                 "axle_center": Vt.DoubleArray([0.0, 0.0]),
                 "wheels": wheels,
                 "steering": steering,
-                "wheelbase": 0.3,
-                "front_track": 0.3,
+                **extra,
             }
         }
     }

@@ -58,20 +58,25 @@ def commands(base: WheeledBase, check_id: str) -> Commands:
 
 
 def _steer_commands(base: WheeledBase, driven, v: float) -> Commands:
-    """A left turn with the inner front wheel at STEER_FRACTION of its range, in Ackermann geometry.
+    """A left turn in Ackermann geometry, about a centre on the line across the robot through the axle centre.
 
-    Each front wheel gets the angle that points it at the turn's centre. Each driven wheel gets the
-    speed of its own circle around that centre.
+    Each steering joint points its wheel at the centre: a joint ahead of the axle turns its wheel left, one behind
+    it turns it right, as on a robot that steers at four corners. Each joint turns at most STEER_FRACTION of its
+    range that way, and the one that turns furthest for its range turns that much. Each driven wheel gets the speed
+    of its own circle around the centre.
     """
-    reach = min(s.upper if s.sign > 0 else -s.lower for s in base.steering)
-    inner = rules.STEER_FRACTION * reach
-    wheelbase, front_track = base.wheelbase, base.front_track
-    radius = wheelbase / math.tan(inner) + front_track / 2
-    steer = {
-        s.name: math.atan(wheelbase / (radius + (-front_track / 2 if s.side == "left" else front_track / 2))) * s.sign
-        for s in base.steering
+    ax, ay = base.axle_centre
+    joints = [(s, s.x - ax, s.y - ay) for s in base.steering]  # each joint ahead (+) of or behind the axle, and aside
+
+    def most(s, dx):  # the angle the joint may turn its wheel to, for this turn
+        return rules.STEER_FRACTION * (s.upper if dx * s.sign > 0 else -s.lower)
+
+    radius = max(dy + abs(dx) / math.tan(most(s, dx)) for s, dx, dy in joints)
+    steer = {s.name: math.atan(dx / (radius - dy)) * s.sign for s, dx, dy in joints}
+    wheels = {
+        w.name: v * math.hypot(w.centre[0] - ax, radius - (w.centre[1] - ay)) / radius / w.radius * w.spin
+        for w in driven
     }
-    wheels = {w.name: v * (radius - (w.centre[1] - base.axle_centre[1])) / radius / w.radius * w.spin for w in driven}
     seconds = min(rules.STEER_MAX_SECONDS, 0.5 * math.pi * radius / v + 1.0)  # a quarter circle and 1 s
     return Commands(wheels, steer, seconds, v, radius=radius)
 

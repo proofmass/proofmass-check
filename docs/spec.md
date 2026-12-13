@@ -1,6 +1,9 @@
 # proofmass-check specification
 
-Version 0.15 (draft). Version 0.15 holds a wheeled robot's base where the file puts it, with no floor, for
+Version 0.16 (draft). Version 0.16 lets an Ackermann robot steer at the rear too, as a robot that steers at
+four corners does: STEER points every steered wheel at one centre on the line across the robot through its
+axle centre, and gives each driven wheel the speed of its own circle (section 4.2).
+Version 0.15 holds a wheeled robot's base where the file puts it, with no floor, for
 LOAD, the drive checks and PASSIVE: held 0.05 m up, a passive suspension could swing a wheel down onto
 the floor short of the joint's limit (sections 1 and 3).
 Version 0.14 gives a contact with the floor the same friction in every engine: the
@@ -330,7 +333,7 @@ and PASSIVE failed.
 
 The robot's front faces +X, left is +Y and up is +Z (ROS REP-103). Every check follows one point:
 the centre of the driven axle, which the robot turns about (on omni wheels, the centre of the driven
-wheels). Its pose is recorded every
+wheels; on an Ackermann robot, the centre of the axle whose wheels do not steer). Its pose is recorded every
 `BASE_SAMPLE_DT` = 0.02 s. The robot drives at `WHEEL_SPEED` = 0.5 m/s, or at
 `WHEEL_LIMIT_FRACTION` = 0.5 of the slowest driven wheel's speed limit when that is lower.
 Speeds and rates are measured after a start-up of `STARTUP_S` = 1.5 s, or of
@@ -392,11 +395,21 @@ centre, so in TURN a wheel at that distance rolls at the test speed.
 
 #### STEER: it drives the circle its steering gives (Ackermann drive)
 
-- **Setup:** the inner front wheel turns `STEER_FRACTION` = 0.5 of its steering range to the left,
-  the outer one to the Ackermann angle for the same centre. Each driven wheel gets the speed of its
-  own circle. It drives a quarter circle plus 1 s, at most `STEER_MAX_SECONDS` = 8.0 s.
+- **Setup:** a left turn about a centre on the line across the robot through the axle centre. Each
+  steering joint points its wheel at that centre: a joint ahead of the axle turns its wheel left, and
+  a joint behind it turns its wheel right, as on a robot that steers at four corners. Each joint turns
+  at most `STEER_FRACTION` = 0.5 of its range that way, and the joint that turns furthest for its
+  range turns that much. On a car, that is the inner front wheel. Each driven wheel gets the speed of
+  its own circle around the centre: the test speed times the wheel's distance from the centre,
+  divided by the turn's radius. It drives a quarter circle plus 1 s, at most `STEER_MAX_SECONDS` = 8.0 s.
 - **Rule:** it turns left, and the radius of the circle fitted to its path is within `TURN_TOL`
-  of the Ackermann radius.
+  of the turn's radius.
+- **Why:** a rover based on JPL's Open Source Rover has six driven wheels and steers at its four
+  corners. The middle wheels do not steer, so the turn's centre is on their axle's line, and the rear
+  corners turn the other way than the front ones. Before version 0.16 STEER took the steering joints
+  to be ahead of the axle, and gave each driven wheel the speed of a wheel on the axle's line, on its
+  side. The rover's corner wheels, ahead of and behind the axle, need more. A car whose rear wheels
+  are driven and whose two front wheels have the same range gets the commands of version 0.15.
 
 ## 5. Engines
 
@@ -570,7 +583,7 @@ site, or empty for the whole asset), a case, a quantity, a value and a limit in 
 | DRIVE | asset | distance along +X (`min`): 0, and the sideways drift no larger; speed error: `DRIVE_SPEED_TOL` of the command; sideways drift: tan(`DRIVE_YAW_TOL_DEG`) of the distance; heading change: `DRIVE_YAW_TOL_DEG` |
 | STRAFE | asset | as DRIVE, along +Y: distance along +Y (`min`): 0, and the drift along X no larger; speed error; drift along X; heading change |
 | TURN | asset | differential and omni: yaw rate error, `TURN_TOL` of the expected rate, and centre drift, `TURN_DRIFT`. Skid steer: yaw rate (`min`), `SKID_TURN_MIN` of the expected rate, and centre drift, one track width |
-| STEER | asset | turning radius error: `TURN_TOL` of the Ackermann radius; yaw rate (`min`): 0 |
+| STEER | asset | turning radius error: `TURN_TOL` of the turn's radius; yaw rate (`min`): 0 |
 | SLOPE (scenario) | asset, one case each: `braked, facing up`, `braked, facing down`, `braked, sideways`, `climbing` | steepest slope held, or climbed (rad, `min`): `max_slope`, or no limit when the asset gives none |
 
 ## 7. Scenarios

@@ -691,15 +691,16 @@ def _read_wheeled(layer) -> WheeledBase | None:
             )
             for name, s in dict(data.get("steering", {})).items()
         )
+        drive, axle = str(data["drive"]), np.array(list(data["axle_center"])[:2], float)
+        if drive == "ackermann":
+            _steers(steering, axle)
         return WheeledBase(
-            drive=str(data["drive"]),
+            drive=drive,
             radius=float(data["radius"]),
             track=float(data["track"]),
-            axle_centre=np.array(list(data["axle_center"])[:2], float),
+            axle_centre=axle,
             wheels=wheels,
             steering=steering,
-            wheelbase=float(data["wheelbase"]) if "wheelbase" in data else None,
-            front_track=float(data["front_track"]) if "front_track" in data else None,
             max_slope=_slope(data["max_slope"]) if "max_slope" in data else None,
         )
     except (KeyError, TypeError, ValueError) as e:
@@ -711,6 +712,18 @@ def _slope(value) -> float:
     if not 0.0 < angle < 90.0:
         raise ValueError(f"max_slope is {angle} deg, not between 0 and 90")
     return angle
+
+
+def _steers(steering, axle) -> None:
+    """An Ackermann robot's steering joints, as STEER needs them: each ahead of or behind the axle (the turn's centre
+    lies across from it) by more than 1 mm, with straight ahead (0) between its limits."""
+    if not steering:
+        raise ValueError("an ackermann drive has no steering joints")
+    for s in steering:
+        if abs(s.x - axle[0]) <= 0.001:
+            raise ValueError(f"steering joint {s.name} is on the line across the robot through axle_center")
+        if not s.lower < 0 < s.upper:
+            raise ValueError(f"steering joint {s.name} does not have straight ahead (0) between its limits")
 
 
 def _unit_xy(value) -> tuple[float, float]:

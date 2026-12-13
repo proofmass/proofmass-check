@@ -34,7 +34,8 @@ own files do not change: run the checks on it. The GUI's inspector shows the sam
   looks right. A note says when the wheels do not stand on z = 0.
 - An Ackermann robot is not proposed: its steering range and the sign of each steering joint must
   come from its maker. A steering joint is a revolute joint about a near vertical axis, with a position
-  drive and a wheel below it.
+  drive and a wheel below it. It can be ahead of the axle, as on a car, or ahead of and behind it, as on
+  a robot that steers at four corners.
 
 ## Conventions
 
@@ -49,11 +50,11 @@ own files do not change: run the checks on it. The GUI's inspector shows the sam
 | `drive` | string | `differential`, `skid_steer`, `ackermann` or `omni` |
 | `radius` | float | mean radius of the driven wheels, m |
 | `track` | float | distance between the left and the right driven wheels, m. Omni: twice the mean distance of the driven wheels from `axle_center` |
-| `axle_center` | [x, y] | centre of the driven axle, m (omni: of the driven wheels). The robot turns about this point. |
+| `axle_center` | [x, y] | centre of the driven axle, m (omni: of the driven wheels; Ackermann: of the axle whose wheels do not steer). The robot turns about this point. An Ackermann robot turns about a centre on the line across the robot (along Y) through it. |
 | `wheels` | dictionary | one entry per wheel joint, by joint name (below) |
 | `steering` | dictionary | Ackermann only: one entry per steering joint, by joint name (below) |
-| `wheelbase` | float | Ackermann only: from the driven axle to the steering joints along X, m |
-| `front_track` | float | Ackermann only: distance between the two steering joints, m |
+| `wheelbase` | float | optional, Ackermann with steering at the front only: from the driven axle to the steering joints along X, m. Isaac Sim's Ackermann controller takes it; the checks do not read it |
+| `front_track` | float | optional, as `wheelbase`: distance between the two steering joints, m |
 | `max_slope` | float | optional: the steepest slope the robot is rated to hold braked and to climb, degrees, more than 0 and less than 90. SLOPE (`run --scenarios`, [spec.md](spec.md), section 7) judges the robot against it; without it, SLOPE only measures |
 
 A wheel:
@@ -68,7 +69,9 @@ A wheel:
 | `max_speed` | float | optional: the joint's speed limit, rad/s |
 | `roll` | [x, y] | optional, for an omni wheel: the direction in which the joint speed of sign `spin` rolls the robot. Forward, [1, 0], when not given |
 
-A steering joint (a revolute joint about Z with a wheel below it):
+A steering joint (a revolute joint about Z with a wheel below it). Each one must be ahead of or behind
+`axle_center`, by more than 1 mm, and have straight ahead (0) between its limits; otherwise the run stops
+and says why:
 
 | Field | Type | Meaning |
 |---|---|---|

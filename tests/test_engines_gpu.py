@@ -277,6 +277,15 @@ def test_a_car_steers(engine, car):
     expect(results, "STRAFE", "N/A")
 
 
+def test_a_robot_steers_at_four_corners(engine, corners):
+    """The rear corners turn the other way than the front ones, about a centre on the middle axle's line: spec 0.15
+    could not command it (it wanted the steering joints ahead of the driven axle)."""
+    results = verdicts(engine, corners)
+    for check_id in ("STAND", "DRIVE", "STEER"):
+        expect(results, check_id)
+    expect(results, "TURN", "N/A")
+
+
 def test_a_reset_puts_a_mimic_follower_at_its_rest_position(engine, mimic_gripper):
     """Isaac Sim alone resets a PhysX mimic follower to 0: the finger would start inside the grip box."""
     if engine.name != "physx":
