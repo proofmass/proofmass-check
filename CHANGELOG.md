@@ -8,6 +8,11 @@ and the spec version.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-13
+
+The checks follow docs/spec.md, version 0.16, so results of 0.13.0 (spec 0.15) and of this
+version are not compared.
+
 ### Changed
 
 - Spec 0.16: STEER commands an Ackermann robot that steers at the rear too, as a rover based on
@@ -19,8 +24,7 @@ and the spec version.
   A car whose rear wheels are driven and whose front wheels have the same range gets the same
   commands as before. An Ackermann description must give each steering joint ahead of or behind
   `axle_center`, with straight ahead between its limits; the checks no longer read `wheelbase`
-  and `front_track` (docs/spec.md, section 4.2; docs/wheeled-robots.md). Results of spec 0.15 and
-  0.16 are not compared.
+  and `front_track` (docs/spec.md, section 4.2; docs/wheeled-robots.md).
 
 ## [0.13.0] - 2026-12-11
 
@@ -782,7 +786,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/proofmass/proofmass-check/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/proofmass/proofmass-check/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/proofmass/proofmass-check/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/proofmass/proofmass-check/compare/v0.10.0...v0.11.0
