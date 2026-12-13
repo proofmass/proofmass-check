@@ -8,6 +8,12 @@ and the spec version.
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-14
+
+The checks follow docs/spec.md, version 0.16, as in 0.14.0. The Docker image has Newton 1.9.0, so
+Newton results of 0.14.0 and 0.15.0 can differ: LeKiwi gets the same verdicts, with other numbers.
+PhysX results do not change.
+
 ### Changed
 
 - The Docker image has Newton 1.9.0, with Warp 1.20.1, MuJoCo 4.1.0 (the package `mujoco-core`),
@@ -809,7 +815,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/proofmass/proofmass-check/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/proofmass/proofmass-check/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/proofmass/proofmass-check/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/proofmass/proofmass-check/compare/v0.11.0...v0.12.0
