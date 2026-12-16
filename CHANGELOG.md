@@ -8,9 +8,9 @@ and the spec version.
 
 ## [Unreleased]
 
-The GUI's inspector shows how the USD writes each body, joint, drive and collider, and the GUI
-keeps what the user typed or chose when they go to another page. No check changes, so the spec
-stays 0.16.
+The GUI's inspector shows how the USD writes each body, joint, drive and collider, the GUI
+keeps what the user typed or chose when they go to another page, and it takes the look of
+proofmass.com. No check changes, so the spec stays 0.16.
 
 ### Added
 
@@ -42,6 +42,14 @@ stays 0.16.
 
 ### Changed
 
+- The GUI takes the look of proofmass.com's "Work with us": always graphite, the site's orange
+  button for the main action, with its arrow on New batch, Open folder and Start the batch, and
+  page titles as large as the site's. New batch moves to the bar, as the site's "Test your
+  model". The 3D view and the replay's chart are ash, a lit window on the graphite, as the site's
+  3D views. Before, the GUI followed the system's light or dark theme. The HTML report does not
+  change (docs/gui.md, section 7).
+- In a narrow window the GUI's bar takes two lines and the fields fit the window. Before, the bar
+  and the path fields ran past its edge, and a batch's path ran over its name.
 - The 3D view draws a convex hull of more than 64 points as the hull of 64 of them, and says how
   many hulls it draws so. The checks still use the whole hull. Before, LeKiwi's 81 hulls had
   124,048 triangles, over the view's limit of 100,000, and the view drew none of them; now it draws

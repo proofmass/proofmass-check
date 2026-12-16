@@ -299,7 +299,7 @@ async function homeView() {
   };
   const form = h('form', {class: 'toolbar', onsubmit: event => { event.preventDefault(); open(input.value); }},
     input, browse(input, 'folder', say, 'Browse…', () => open(input.value)),
-    h('button', {class: 'primary', type: 'submit'}, 'Open folder'));
+    h('button', {class: 'primary go', type: 'submit'}, 'Open folder'));
   // The folders opened before, kept in the settings file, so they open again after a restart.
   const recent = state.recent.length ? h('div', {class: 'recent'}, h('span', {class: 'muted'}, 'Opened before:'),
     state.recent.map(path => h('a', {href: '#', class: 'mono', title: `Open ${path}`,
@@ -309,7 +309,7 @@ async function homeView() {
     : h('p', {class: 'empty'}, 'Open a folder that holds results files. The page reads every results file ',
       'of proofmass-check below it, whatever the file is called.');
   fill(main,
-    h('h1', {}, 'Batches', h('a', {class: 'button primary', href: '#/new'}, 'New batch')),
+    h('h1', {}, 'Batches'),
     h('p', {class: 'sub'}, 'Runs of proofmass-check that this page started, in the workspace. ',
       h('a', {href: '#/settings'}, 'Settings'), ' give the Python of each engine and the workspace.'),
     batches.length ? h('div', {class: 'folders'}, batches.slice(0, 30).map(batchRow))
@@ -981,7 +981,7 @@ async function newBatchView() {
       + '(--scenarios). Numbers, judged only against a max_slope the asset gives. Up to 28 more drives of each robot')),
     h('h2', {}, 'Commands', h('span', {class: 'muted'}, 'what each run will start')),
     preview,
-    h('div', {class: 'toolbar'}, h('button', {class: 'primary', onclick: start}, 'Start the batch')),
+    h('div', {class: 'toolbar'}, h('button', {class: 'primary go', onclick: start}, 'Start the batch')),
     say);
   if (foundText) say.say(foundText);
   if (files.length) drawFiles();

@@ -233,7 +233,7 @@ function makePlayer(options) {
     const ctx = chartCanvas.getContext('2d');
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    const ink = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const ink = name => getComputedStyle(chartCanvas).getPropertyValue(name).trim();  // the chart's own colours (app.css)
     const font = '11px "IBM Plex Mono", ui-monospace, Consolas, monospace';
     const say = words => {
       ctx.fillStyle = ink('--muted');
