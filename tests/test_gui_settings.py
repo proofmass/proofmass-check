@@ -26,6 +26,11 @@ def test_a_settings_file_that_cannot_be_read(tmp_path):
     path.write_text('{"pythons": {"bullet": "python", "newton": "py"}, "workspace": " "}', encoding="utf-8")
     found = settings.load(path)
     assert found.pythons == {"newton": "py"} and found.workspace == settings.GuiSettings().workspace
+    assert found.recent == []
+    path.write_text('{"recent": ["C:/results", 3, " ", null, "D:/runs"]}', encoding="utf-8")
+    assert settings.load(path).recent == ["C:/results", "D:/runs"]
+    path.write_text('{"recent": "C:/results"}', encoding="utf-8")
+    assert settings.load(path).recent == []
 
 
 def test_a_python_from_the_environment(tmp_path, monkeypatch):

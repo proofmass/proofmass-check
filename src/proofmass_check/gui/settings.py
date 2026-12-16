@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Paweł Kikta
 # SPDX-License-Identifier: Apache-2.0
-"""The GUI's settings: the Python of each engine, and the workspace (docs/gui.md, sections 4.1 and 6.9).
+"""The GUI's settings: the Python of each engine, the workspace, and the folders opened last (docs/gui.md,
+sections 4.1, 6.1 and 6.9).
 
 Each engine runs in its own Python: PhysX in Isaac Sim's, Newton in one that has Newton. The GUI
 never looks for them. The user gives their paths once, and the GUI keeps them in a file of the
@@ -36,6 +37,7 @@ def settings_file() -> Path:
 class GuiSettings:
     pythons: dict[str, str] = field(default_factory=dict)  # engine name: the path of its Python
     workspace: str = str(Path.home() / "proofmass-check")  # where new batches go
+    recent: list[str] = field(default_factory=list)  # results folders the user opened, the newest first
 
     def python(self, engine: str) -> str:
         """The engine's Python: the one in the settings file, else the one its environment variable gives."""
@@ -61,6 +63,8 @@ def load(path: Path) -> GuiSettings:
     )
     if isinstance(data.get("workspace"), str) and data["workspace"].strip():
         settings.workspace = data["workspace"]
+    if isinstance(data.get("recent"), list):
+        settings.recent = [p for p in data["recent"] if isinstance(p, str) and p.strip()]
     return settings
 
 

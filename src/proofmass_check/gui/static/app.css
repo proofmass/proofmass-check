@@ -147,7 +147,10 @@ a.button{display:inline-block;font:600 15px/1.5 var(--sans);font-stretch:85%;let
 a.button:hover{border-color:var(--fg)}
 a.button.primary{background:var(--fill);color:var(--on-fill);border-color:var(--fill);font-weight:700}
 a.button.primary:hover{background:var(--fg);color:var(--bg);border-color:var(--fg)}
-h1 a.button{margin-left:auto}
+h1 a.button,h1 button{margin-left:auto}
+h1 button{font:600 15px/1.5 var(--sans);font-stretch:85%;letter-spacing:normal}
+/* The folders opened before, under the field that opens one */
+.recent{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;font-size:14px}
 input[type=number]{background:var(--raised);border:1px solid var(--line);padding:5px 8px;width:90px}
 details>summary{cursor:pointer;color:var(--muted);font-size:14px}
 

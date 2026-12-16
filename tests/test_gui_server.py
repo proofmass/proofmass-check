@@ -12,7 +12,8 @@ import pytest
 from results_files import results, write
 
 from proofmass_check import cli
-from proofmass_check.gui import batches, server
+from proofmass_check.gui import batches, picker, server
+from proofmass_check.gui import settings as gui_settings
 
 TOKEN = "test-token"
 
@@ -32,6 +33,23 @@ def gui(tmp_path):
     yield httpd.server_address[1], folder_id
     httpd.shutdown()
     httpd.server_close()
+
+
+@pytest.fixture
+def serve_app():
+    """Serve an App of the test's own, and give its port: for settings the `gui` fixture does not have."""
+    servers = []
+
+    def start(app):
+        httpd = server.make_server(app)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        servers.append(httpd)
+        return httpd.server_address[1]
+
+    yield start
+    for httpd in servers:
+        httpd.shutdown()
+        httpd.server_close()
 
 
 def request(port, method, path, body=None, token=TOKEN, headers=None):
@@ -69,7 +87,8 @@ def test_the_page_needs_no_token(gui):
 def test_the_api_needs_the_token(gui):
     port, _ = gui
     assert request(port, "GET", "/api/state", token=None)[0] == 403
-    assert request(port, "GET", "/api/state", token="wrong")[0] == 403
+    status, _, text = request(port, "GET", "/api/state", token="wrong")
+    assert status == 403 and "started again" in text  # a tab left open from before a restart says what to do
     state = api(port, "GET", "/api/state")
     assert [len(folder["runs"]) for folder in state["folders"]] == [2]
     assert state["checks"]["DROP"].startswith("dropped from")  # the column headers explain each check
@@ -146,15 +165,80 @@ def test_the_gui_command_refuses_a_missing_folder(tmp_path, capsys):
 
 
 def test_settings_are_saved_in_their_file(gui, tmp_path):
+    """The `gui` fixture's session has its own workspace (--workspace): it stays out of the file, which keeps
+    the workspace it had. In 0.15.0 and older, saving a Python wrote the session's workspace into the file."""
     port, _ = gui
     found = api(port, "GET", "/api/settings")
     assert found["pythons"] == {} and found["workspace"] == str(tmp_path / "ws") and found["workspace_for_session"]
     assert [e["name"] for e in found["engines"]] == ["physx", "newton"]
     saved = api(port, "POST", "/api/settings", {"pythons": {"newton": f'"{sys.executable}"'}, "workspace": "elsewhere"})
-    assert saved["pythons"] == {"newton": sys.executable}
+    assert saved["pythons"] == {"newton": sys.executable} and saved["workspace"] == str(tmp_path / "ws")
     on_disk = json.loads((tmp_path / "settings" / "gui.json").read_text(encoding="utf-8"))
-    assert on_disk == {"pythons": {"newton": sys.executable}, "workspace": "elsewhere"}
+    assert on_disk == {"pythons": {"newton": sys.executable}, "workspace": gui_settings.GuiSettings().workspace,
+                       "recent": []}  # fmt: skip
     assert request(port, "POST", "/api/settings", {"pythons": {"bullet": "python"}})[0] == 400
+
+
+def test_the_workspace_is_saved_without_one_for_the_session(serve_app, tmp_path):
+    port = serve_app(server.App(TOKEN, settings_path=tmp_path / "gui.json"))
+    assert not api(port, "GET", "/api/settings")["workspace_for_session"]
+    assert api(port, "POST", "/api/settings", {"pythons": {}, "workspace": f'"{tmp_path / "batches"}"'})[
+        "workspace"
+    ] == str(tmp_path / "batches")
+    assert gui_settings.load(tmp_path / "gui.json").workspace == str(tmp_path / "batches")
+    assert request(port, "POST", "/api/settings", {"pythons": {}, "workspace": " "})[0] == 400
+
+
+def test_folders_opened_before_come_back_after_a_restart(serve_app, tmp_path):
+    """Folders opened from the page go into the settings file, the newest first, and the home page lists those
+    that are not open now and still exist."""
+    for name in ("a", "b", "gone"):
+        write(tmp_path, f"{name}/results.json", results(name))
+    settings_path = tmp_path / "gui.json"
+    port = serve_app(server.App(TOKEN, settings_path=settings_path))
+    opened = {n: api(port, "POST", "/api/open", {"path": str(tmp_path / n)})["path"] for n in ("a", "b", "gone")}
+    assert api(port, "GET", "/api/state")["recent"] == []  # all three are open
+    api(port, "POST", "/api/open", {"path": str(tmp_path / "a")})  # again: first in the list
+    assert gui_settings.load(settings_path).recent == [opened["a"], opened["gone"], opened["b"]]
+
+    (tmp_path / "gone" / "results.json").unlink()
+    (tmp_path / "gone").rmdir()
+    port = serve_app(server.App(TOKEN, settings_path=settings_path))  # the GUI started again
+    state = api(port, "GET", "/api/state")
+    assert state["folders"] == [] and state["recent"] == [opened["a"], opened["b"]]
+    assert not state["can_pick"]  # an App offers no dialog unless serve() finds it can
+
+    for i in range(server.RECENT + 2):
+        write(tmp_path, f"many/{i}/results.json", results(f"r{i}"))
+        api(port, "POST", "/api/open", {"path": str(tmp_path / "many" / str(i))})
+    assert len(gui_settings.load(settings_path).recent) == server.RECENT
+
+
+def test_a_path_from_a_dialog(serve_app, tmp_path, monkeypatch):
+    """The page asks the server for a dialog of the operating system (picker.py); this test opens none."""
+    port = serve_app(server.App(TOKEN, settings_path=tmp_path / "gui.json"))
+    status, _, text = request(port, "POST", "/api/pick", {"kind": "folder"})
+    assert status == 409 and "type the path" in text  # as in a container
+
+    asked = []
+
+    def pick(kind, start):
+        asked.append((kind, start))
+        if start == "busy":
+            raise picker.BusyError("a dialog is open already")
+        if start == "broken":
+            raise OSError("no display")
+        return None if start == "cancel" else str(tmp_path)
+
+    monkeypatch.setattr(picker, "pick", pick)
+    port = serve_app(server.App(TOKEN, settings_path=tmp_path / "gui.json", can_pick=True))
+    assert api(port, "GET", "/api/state")["can_pick"]
+    assert api(port, "POST", "/api/pick", {"kind": "usd", "start": "C:/assets"}) == {"path": str(tmp_path)}
+    assert api(port, "POST", "/api/pick", {"kind": "python", "start": "cancel"}) == {"path": None}
+    assert request(port, "POST", "/api/pick", {"kind": "folder", "start": "busy"})[0] == 409
+    assert request(port, "POST", "/api/pick", {"kind": "folder", "start": "broken"})[0] == 500
+    assert request(port, "POST", "/api/pick", {"kind": "exe"})[0] == 400
+    assert asked == [("usd", "C:/assets"), ("python", "cancel"), ("folder", "busy"), ("folder", "broken")]
 
 
 def test_settings_name_the_variable_a_python_comes_from(gui, monkeypatch):

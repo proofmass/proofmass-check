@@ -89,7 +89,8 @@ browser --HTTP, 127.0.0.1--> proofmass-check gui            any Python 3.11+ wit
 ### 4.1 Pythons
 
 The settings file holds one Python per engine: `%APPDATA%\proofmass-check\gui.json` on Windows,
-`~/.config/proofmass-check/gui.json` on Linux.
+`~/.config/proofmass-check/gui.json` on Linux. It also holds the workspace and the results folders
+opened last (section 6.1).
 
 - An engine that the file gives no Python takes the one its environment variable gives:
   `PROOFMASS_ISAAC_PYTHON` for PhysX, `PROOFMASS_NEWTON_PYTHON` for Newton. ProofmassEngine
@@ -119,6 +120,8 @@ The server starts processes, so a web page open in the same browser must not rea
   command.
 - It serves files only from the static folder, the workspace, and the folders the user opened in
   this session.
+- It opens a dialog to choose a path only on a loopback address (section 4.4). The dialog gives a
+  path to the page's field, and the server does nothing else with it.
 
 In a container, the GUI listens on every address of the container and on a fixed port, and the
 host publishes that port as the same port on its own 127.0.0.1. The image of docs/docker.md starts
@@ -167,6 +170,22 @@ host. Two rules keep this safe:
   before the GUI existed. A results file is any JSON file whose `tool.name` is `proofmass-check`,
   whatever the file is called, because people rename them (`physx_results.json`). Folders whose
   names start with "." are not read.
+
+### 4.4 Choosing a path
+
+A browser never gives a page the full path of a folder or file the user chooses, so the page cannot
+open a dialog of its own. The server opens one instead: it runs on the same computer.
+
+- Browse… next to a path field asks the server (`/api/pick`) for a dialog of the operating system:
+  a folder for the folder to open, the assets of a new batch and the workspace, a USD file for the
+  assets, and the Python of an engine. New batch then finds the USD files, and the home page opens
+  the folder; Settings save the path.
+- The dialog runs with tkinter in a Python process of its own (`picker.py`), so it has a main thread
+  of its own and the server goes on answering. It opens in front of the browser, at the folder the
+  field names. One dialog is open at a time, and one left open for 10 minutes closes.
+- The server offers it only when it listens on a loopback address and tkinter can open a window. In
+  a container (`--host`, section 4.2) there is no screen, so the page shows no Browse…, and the
+  user types the path, as before.
 
 ## 5. Changes to proofmass-check first
 
@@ -496,13 +515,18 @@ The phase of each screen is in brackets (section 8).
 The batches in the workspace, the newest first: name, date, engines, number of assets, passed,
 failed and error. Below them, the folders the user opened.
 
-Actions: open a batch, start a new batch, open a folder. Compare two folders and save a report from
-the matrix of a folder.
+Actions: open a batch, start a new batch, open a folder, typed or chosen with Browse… (section
+4.4). Compare two folders and save a report from the matrix of a folder.
+
+"Opened before" lists the results folders the user opened from the page, the newest first, that are
+not open now and still exist. The settings file keeps the last 8 (`recent`), so after a restart
+they open again with one click. To take one out of the list, edit the file.
 
 ### 6.2 New batch (phase 2, built)
 
-- **Assets:** a file or a folder. The GUI lists the USD files it finds, and the user ticks the root
-  files. It does not guess which file is the root.
+- **Assets:** a file or a folder, typed or chosen with Folder… or USD file… (section 4.4). The GUI
+  lists the USD files it finds, and the user ticks the root files. It does not guess which file is
+  the root. A search again keeps the files ticked before.
 - **Engines:** PhysX, Newton, or both. Each shows its Python and versions, or why it cannot run.
 - **Newton repeats:** 1 or more runs of each asset (section 6.7).
 - **Variants:** the variant sets the assets have (from inspect, phase 3). Before phase 3, typed as
@@ -521,6 +545,9 @@ the matrix of a folder.
   repeated without it.
 - **Start:** the GUI tests each engine's Python again, writes `batch.json`, and queues the runs.
   One worker runs at a time, in the order of the runs, because each engine needs the GPU.
+- **The form stays:** the page keeps the form in the tab's `sessionStorage`, so a look at a file in
+  the inspector, at the settings, or a reload does not empty it. Starting the batch, or Clear the
+  form, forgets it.
 
 ### 6.3 Batch view (phase 1; live in phase 2, built)
 
@@ -540,7 +567,9 @@ the matrix of a folder.
   shows its check, the step of that check from the events, and the time so far. An ended asset
   links to its page. Cancel one run, or the batch: the asset a worker is on gets no
   `results.json`. The log of each run's newest worker, and the command of each run, open below.
-  When an asset ends, the matrix is read again.
+  When an asset ends, the matrix is read again. The panel is read every 1.5 s, but a part of it is
+  drawn again only when it changes, so the open list of commands stays open and text selected in
+  the log stays selected until new lines come. The filter of the matrix keeps the text cursor.
 - **When the GUI closes:** it stops the worker that runs, so no engine runs on without it.
 - **Header:** counts by verdict, for the batch and for each check; total time; versions; a banner
   when the settings are not the spec's.
@@ -621,7 +650,9 @@ A switch shows the plan for PhysX or for Newton.
   its joint, or tints the body it is in, in the 3D view, and a joint picked in the view or the
   joints table picks its prim; a target of a relationship picks that prim. The view then docks on
   the left, so that it does not hide the prim's attributes. The tree replaces the list of the joint
-  prims' attributes of 0.3.0 to 0.14.0.
+  prims' attributes of 0.3.0 to 0.15.0. The picked prim, the search and the switch go into the
+  page's address (`prim`, `find`, `all`), without a new step in the history, so back, forward and a
+  reload show the tree as the user left it.
 - **Plan:** each check runs, or is `N/A` with its reason, marked "expected".
 
 ### 6.6 3D view (phase 3, built)
@@ -695,8 +726,11 @@ Two or more runs side by side: verdicts, and with measurements, the values and t
 
 ### 6.9 Settings (phase 2, built)
 
-The Python of each engine, with a button that saves and tests it (section 4.1), and the workspace.
-A Python that comes from an environment variable carries the variable's name. A note says that Isaac Sim asks for its licence the first time it starts, and that the GUI never
+The Python of each engine, with Browse… and a button that tests it (section 4.1), and the
+workspace. A field is saved when the user leaves it, and when they leave the page with it changed,
+so a path typed without a click on Save is not lost. A workspace given with `--workspace` is that
+session's only: it stays out of the file. A Python that comes from an environment variable carries
+the variable's name. A note says that Isaac Sim asks for its licence the first time it starts, and that the GUI never
 accepts it: the user starts Isaac Sim once in a terminal. The "close" level for margins is fixed
 at 0.8 for now.
 
@@ -836,6 +870,10 @@ run of the G2, and PhysX.
 - **Player:** CI tests which replay file the server sends (its name, and its id against the run's),
   the batch option, and that every script of the page parses. The player itself was checked by
   hand in a browser.
+- **Dialog:** CI tests `/api/pick` and `picker.py` with the process replaced, because CI has no
+  screen: the path given back, a cancel, a failure, one dialog at a time, and no dialog where the
+  server cannot offer one. That the dialog opens in front of the browser was checked by hand on
+  Windows 11.
 - **Front end:** open (section 11).
 
 ## 10. Not in this design
