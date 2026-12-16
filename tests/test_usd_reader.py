@@ -14,6 +14,7 @@ from proofmass_check.usd_reader import (
     AssetError,
     _closed_volume,
     choose_variants,
+    prims,
     read_asset,
 )
 
@@ -62,6 +63,49 @@ def test_an_mjc_actuator_is_the_drive_of_a_joint_without_one_for_newton(actuated
         "both", lambda stage, prim: usd_assets.drive(stage.GetPrimAtPath("/unit_arm/arm_joint"), "angular", 100.0, 2.0)
     )
     assert both.stiffness == pytest.approx(100.0 * 180 / math.pi)
+
+
+def test_the_type_and_target_of_a_drive(actuated_arm, tmp_path):
+    """No check reads them: inspect shows them. The USD gives the target in degrees."""
+    path = usd_assets.arm(tmp_path / "arm.usda")
+    drive = read_asset(path).joint("arm_joint").drive
+    assert (drive.mode, drive.target_position, drive.target_velocity) == ("force", 0.0, 0.0)  # the schema's defaults
+    stage = Usd.Stage.Open(str(path))
+    api = UsdPhysics.DriveAPI(stage.GetPrimAtPath("/unit_arm/arm_joint"), "angular")
+    api.CreateTypeAttr("acceleration")
+    api.CreateTargetPositionAttr(30.0)
+    api.CreateTargetVelocityAttr(-90.0)
+    stage.Save()
+    drive = read_asset(path).joint("arm_joint").drive
+    assert drive.mode == "acceleration" and drive.kind == "position"
+    assert drive.target_position == pytest.approx(math.radians(30))
+    assert drive.target_velocity == pytest.approx(-math.pi / 2)
+    assert actuated_arm.joint("arm_joint").mjc_drive.mode is None  # an MjcActuator writes neither
+
+
+def test_every_prim_as_the_file_writes_it(tmp_path):
+    found = prims(usd_assets.omni(tmp_path / "omni.usda"), {})
+    paths = [p["path"] for p in found]
+    assert paths[0] == "/omni"
+    assert all(paths.index(path.rsplit("/", 1)[0]) < i for i, path in enumerate(paths) if path.count("/") > 1)
+    by_path = {p["path"]: p for p in found}
+    hinge = by_path["/omni/wheel_0_joint"]
+    assert hinge["type"] == "PhysicsRevoluteJoint" and hinge["schemas"] == ["PhysicsDriveAPI:angular"]
+    assert hinge["relationships"] == {"physics:body0": ["/omni/base"], "physics:body1": ["/omni/wheel_0"]}
+    assert hinge["attributes"]["drive:angular:physics:damping"] == "1.0"
+    # a collider: its body, approximation and the physics material bound to it for physics
+    roller = by_path["/omni/wheel_0_roller_00/collider"]
+    assert roller["collider"] == {
+        "body": "/omni/wheel_0_roller_00",
+        "approximation": "convexHull",
+        "material": {"path": "/omni/rubber", "static_friction": 1.0, "dynamic_friction": 1.0, "restitution": 0.0},
+    }
+    assert roller["relationships"] == {"material:binding:physics": ["/omni/rubber"]}
+    assert by_path["/omni/base/collider"]["collider"] == {"body": "/omni/base", "approximation": None, "material": None}
+    assert "collider" not in by_path["/omni/base"]
+    # a long array: its first items, cut so that its length always shows
+    points = roller["attributes"]["points"]
+    assert points.startswith("[(") and points.endswith(", …] (144 values)") and len(points) <= 160
 
 
 def test_the_gripper_site(gripper):

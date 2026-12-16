@@ -124,9 +124,10 @@ To see what the checks will read and which of them will run, before a run and wi
 proofmass-check inspect path/to/asset.usd --engine newton
 ```
 
-It prints JSON: the plan with the reason for each `N/A`, the joints with their drives and the mass
-they carry, and the attributes written on each joint prim. It needs pxr, so run it in a Python
-with `proofmass-check[usd]`, not in Isaac Sim's.
+It prints JSON: the plan with the reason for each `N/A`, the bodies with their masses and inertia,
+the joints with their drives and the mass they carry, and every prim as the file writes it, with
+the physics material of each collider. It needs pxr, so run it in a Python with
+`proofmass-check[usd]`, not in Isaac Sim's.
 
 A wheeled robot needs a description of its wheels for STAND, DRIVE, STRAFE, TURN and STEER. For a robot
 from another maker, which has none, this proposes one and writes it in a layer next to the robot
@@ -156,11 +157,12 @@ failed ones first.
 The page also runs checks. In its settings, give the Python of each engine once (or set
 `PROOFMASS_ISAAC_PYTHON` and `PROOFMASS_NEWTON_PYTHON`). A new batch then
 runs the assets you tick in the engines you choose, one run at a time, and shows each check as it
-runs. Its inspector shows an asset before a run: the plan, the joints, and a 3D view of the
-colliders with the joints that failed marked. For a run with `--replay` (or Replay ticked in a new
-batch), ▶ in a row of the measurements plays that check in the same 3D view, as the engine moved
-the bodies, with the force at each joint against its drive's max force. The page itself runs in
-any Python that has proofmass-check, without an engine.
+runs. Its inspector shows an asset before a run: the plan, the joints and drives, the bodies and
+their physics materials, a 3D view of the colliders with the joints that failed marked, and a tree
+of the USD prims with the schemas, attributes and relationships of each. For a run with
+`--replay` (or Replay ticked in a new batch), ▶ in a row of the measurements plays that check in
+the same 3D view, as the engine moved the bodies, with the force at each joint against its drive's
+max force. The page itself runs in any Python that has proofmass-check, without an engine.
 [docs/gui.md](docs/gui.md) describes it.
 
 ![The inspector: a 3D view of an arm's colliders, the joint that failed in red, and the range of that joint](https://raw.githubusercontent.com/proofmass/proofmass-check/v0.3.0/docs/images/gui-inspect.png)

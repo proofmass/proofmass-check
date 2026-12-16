@@ -24,6 +24,12 @@ def test_the_script_parses(script):
     assert checked.returncode == 0, checked.stderr
 
 
+def test_the_page_loads_every_script():
+    """A script that index.html does not load leaves its functions undefined, and the page stops where it calls one."""
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert sorted(re.findall(r'<script src="([^"]+)"', page)) == sorted(p.name for p in STATIC.glob("*.js"))
+
+
 def test_the_page_orders_every_check_and_scenario():
     """The matrix's columns follow ORDER in app.js: a check or scenario missing from it would come last."""
     found = re.search(r"^const ORDER = (\[[^\]]*\]);", (STATIC / "app.js").read_text(encoding="utf-8"), re.M | re.S)

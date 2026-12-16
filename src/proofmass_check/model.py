@@ -83,6 +83,11 @@ class Drive:
     stiffness: float  # N/m, or N m/rad
     damping: float  # N s/m, or N m s/rad
     max_force: float | None  # N, or N m
+    # What a PhysicsDriveAPI also gives, for a person who looks at the asset: no check reads it. None for the
+    # drive an MjcActuator gives.
+    mode: str | None = None  # physics:type, "force" or "acceleration"
+    target_position: float | None = None  # rad or m
+    target_velocity: float | None = None  # rad/s or m/s
 
     @property
     def kind(self) -> DriveKind | None:

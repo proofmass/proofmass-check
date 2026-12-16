@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from pxr import Ar, Gf, Tf, Usd, UsdGeom, UsdPhysics, UsdUtils
+from pxr import Ar, Gf, Tf, Usd, UsdGeom, UsdPhysics, UsdShade, UsdUtils
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import ConvexHull, QhullError
@@ -131,27 +131,71 @@ def variant_sets(file: str | Path) -> dict[str, list[str]]:
     return {name: list(sets.GetVariantSet(name).GetVariantNames()) for name in sets.GetNames()}
 
 
-def authored(file: str | Path, variants: Mapping[str, str], paths: Iterable[str], longest: int = 160) -> dict:
-    """The applied schemas and authored attributes of some prims, as text, with variants selected.
+def prims(file: str | Path, variants: Mapping[str, str], longest: int = 160) -> list[dict]:
+    """Every prim of the stage, with variants selected, parents before children: its path, type, applied schemas,
+    and authored attributes and relationships as text. For a person who looks at how the asset is written, as
+    usdview shows it, and for a value the reader does not use, such as physxJoint:jointFriction, or a drive
+    instance an engine does not read. A long value is cut to `longest` characters.
 
-    For a person who looks for a value the reader does not use, such as physxJoint:jointFriction,
-    or a drive instance an engine does not read. A long value is cut to `longest` characters.
+    A prim with PhysicsCollisionAPI also gets `collider`: the body it belongs to (None for a collider on no
+    body), the approximation of a mesh, and the physics material bound to it with the purpose "physics" (or
+    for all purposes), as the engines find it, with its friction and restitution. No material is None: the
+    checks then give the collider rules.DEFAULT_FRICTION (docs/spec.md, section 1).
     """
+    stage = _variant_stage(file, variants)
+    found = []
+    for prim in Usd.PrimRange.Stage(stage, Usd.TraverseInstanceProxies()):
+        entry = {"path": str(prim.GetPath()), "type": str(prim.GetTypeName()), **_authored(prim, longest)}
+        if prim.HasAPI(UsdPhysics.CollisionAPI):
+            entry["collider"] = _collider(prim)
+        found.append(entry)
+    return found
+
+
+def _variant_stage(file: str | Path, variants: Mapping[str, str]) -> Usd.Stage:
+    """The stage with variants selected in its session layer: the file on disk does not change."""
     stage = _open_stage(file)
     with Usd.EditContext(stage, stage.GetSessionLayer()):
         for name, value in variants.items():
             stage.GetDefaultPrim().GetVariantSet(name).SetVariantSelection(value)
-    found = {}
-    for path in paths:
-        prim = stage.GetPrimAtPath(path)
-        if not prim:
-            continue
-        attributes = {}
-        for attr in prim.GetAuthoredAttributes():
-            text = str(attr.Get())
-            attributes[attr.GetName()] = text if len(text) <= longest else text[: longest - 1] + "…"
-        found[path] = {"schemas": list(prim.GetAppliedSchemas()), "attributes": attributes}
-    return found
+    return stage
+
+
+ARRAY_SHOWN = 4  # the first items of a long array that its text shows: str() of a mesh's points takes long
+
+
+def _authored(prim: Usd.Prim, longest: int) -> dict:
+    """A prim's applied schemas, and its authored attributes and relationships as text."""
+    attributes = {}
+    for attr in prim.GetAuthoredAttributes():
+        value = attr.Get()
+        if type(value).__module__ == "pxr.Vt" and len(value) > ARRAY_SHOWN:  # a Vt array such as a mesh's points
+            count = f", …] ({len(value)} values)"  # kept whole when the first items are cut
+            text = str(value[:ARRAY_SHOWN])[:-1][: longest - len(count)] + count
+        else:
+            text = str(value)
+        attributes[attr.GetName()] = text if len(text) <= longest else text[: longest - 1] + "…"
+    relationships = {rel.GetName(): [str(t) for t in rel.GetTargets()] for rel in prim.GetAuthoredRelationships()}
+    return {"schemas": list(prim.GetAppliedSchemas()), "attributes": attributes, "relationships": relationships}
+
+
+def _collider(prim: Usd.Prim) -> dict:
+    """A collider's body, approximation and physics material, for prims()."""
+    body = _body_of(prim)
+    approximation = None
+    if prim.IsA(UsdGeom.Mesh):
+        approximation = str(UsdPhysics.MeshCollisionAPI(prim).GetApproximationAttr().Get())  # "none" when unset
+    material, _ = UsdShade.MaterialBindingAPI(prim).ComputeBoundMaterial("physics")  # else the all-purpose binding
+    found = None
+    if material and material.GetPrim().HasAPI(UsdPhysics.MaterialAPI):
+        api = UsdPhysics.MaterialAPI(material.GetPrim())
+        found = {
+            "path": str(material.GetPath()),
+            "static_friction": api.GetStaticFrictionAttr().Get(),  # the schema's 0.0 when unset, as PhysX reads it
+            "dynamic_friction": api.GetDynamicFrictionAttr().Get(),
+            "restitution": api.GetRestitutionAttr().Get(),
+        }
+    return {"body": str(body.GetPath()) if body else None, "approximation": approximation, "material": found}
 
 
 def layer_files(file: str | Path) -> list[Path]:
@@ -572,6 +616,9 @@ def _dof_joint(prim: Usd.Prim, dof: _Dof, frame: _Side, common: dict, actuator: 
             stiffness=(api.GetStiffnessAttr().Get() or 0.0) / to_si,  # per degree to per radian
             damping=(api.GetDampingAttr().Get() or 0.0) / to_si,
             max_force=api.GetMaxForceAttr().Get(),
+            mode=str(api.GetTypeAttr().Get()),
+            target_position=(api.GetTargetPositionAttr().Get() or 0.0) * to_si,  # degrees to radians
+            target_velocity=(api.GetTargetVelocityAttr().Get() or 0.0) * to_si,
         )
     direction = frame.world_rotation @ np.array(AXES[dof.axis])
     # PhysxJointAxisAPI's speed limit for this axis takes precedence over PhysxJointAPI's for the joint.

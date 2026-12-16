@@ -11,8 +11,9 @@ import usd_assets
 
 from proofmass_check import cli
 from proofmass_check.engines.capabilities import supported
-from proofmass_check.inspection import inspect_asset
-from proofmass_check.rules import GRAVITY, Settings
+from proofmass_check.inspection import SHOWN_POINTS, inspect_asset
+from proofmass_check.rules import DEFAULT_FRICTION, GRAVITY, Settings
+from proofmass_check.usd_reader import read_asset
 
 
 def plan_of(data: dict) -> dict:
@@ -36,6 +37,35 @@ def test_inspect_the_arm(tmp_path):
     assert hinge["schemas"] == ["PhysicsDriveAPI:angular"]
     assert hinge["attributes"]["physxJoint:maxJointVelocity"] == "90.0"
     assert "hulls" not in data["bodies"][0]
+
+
+def test_bodies_drives_and_prims_for_the_page(tmp_path):
+    data = inspect_asset(usd_assets.arm(tmp_path / "arm.usda"), "physx", [], Settings(), geometry=False)
+    base = next(b for b in data["bodies"] if b["name"] == "base")
+    assert base["inertia"] is None  # the file leaves it to the engine
+    assert base["volume"] == pytest.approx(0.008) and base["density"] == pytest.approx(1000.0)  # 8 kg in a 0.2 m box
+    hinge = next(j for j in data["joints"] if j["name"] == "arm_joint")
+    assert hinge["drive"]["kind"] == "position" and hinge["drive"]["mode"] == "force"
+    assert (hinge["drive"]["target_position"], hinge["drive"]["target_velocity"]) == (0.0, 0.0)
+    assert hinge["relationships"] == {"physics:body0": ["/unit_arm/base"], "physics:body1": ["/unit_arm/arm"]}
+    prims = {p["path"]: p for p in data["prims"]}
+    assert prims["/unit_arm/arm_joint"]["attributes"] == hinge["attributes"]
+    collider = prims["/unit_arm/base/collider"]["collider"]
+    assert collider == {"body": "/unit_arm/base", "approximation": None, "material": None}
+    assert data["default_friction"] == DEFAULT_FRICTION  # what the checks give a collider with no material
+
+
+def test_a_hull_of_many_points_is_drawn_with_fewer(tmp_path):
+    """A convexHull of a fine mesh is drawn as the hull of SHOWN_POINTS of its points. The checks use the whole."""
+    path = usd_assets.omni(tmp_path / "omni.usda")
+    data = inspect_asset(path, "newton", [], Settings(), geometry=True)
+    (hull,) = next(b for b in data["bodies"] if b["name"] == "wheel_0_roller_00")["hulls"]
+    whole = read_asset(path).bodies["/omni/wheel_0_roller_00"].hulls[0]
+    assert hull["shown_of"] == len(whole.points) > SHOWN_POINTS and len(hull["points"]) <= SHOWN_POINTS
+    assert all(np.isclose(whole.points, p).all(axis=1).any() for p in hull["points"])  # some of the hull's own points
+    assert max(max(t) for t in hull["triangles"]) == len(hull["points"]) - 1
+    (box,) = next(b for b in data["bodies"] if b["name"] == "base")["hulls"]
+    assert box["shown_of"] is None and len(box["points"]) == 8
 
 
 def test_geometry_for_a_3d_view(tmp_path):

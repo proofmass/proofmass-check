@@ -8,6 +8,37 @@ and the spec version.
 
 ## [Unreleased]
 
+The GUI's inspector shows how the USD writes each body, joint, drive and collider. No check
+changes, so the spec stays 0.16.
+
+### Added
+
+- The inspector's tree of USD prims: every prim of the stage, with the variants selected, beside
+  the picked prim's type, applied schemas, authored attributes and relationships, and what the
+  checks read of it: the body, the joint, or the collider and its physics material. "Physics
+  prims" shows the prims with a Physics, PhysX, MuJoCo or Newton type, schema or attribute, and
+  the prims above them; "All prims" shows render meshes and looks too. A search finds a prim by
+  name or type. A pick in the tree marks its joint or tints its body in the 3D view, and a joint
+  picked in the view picks its prim (docs/gui.md, section 6.5). It replaces the list of the joint
+  prims' attributes. `inspect` gives the prims as `prims`.
+- The inspector's bodies: density (the mass over the volume of the colliders as written), centre
+  of mass, principal moments of inertia, and the approximations and physics materials of the
+  colliders. A click on a body tints it in the 3D view. `inspect` gives `inertia`, `volume` and
+  `density` of each body.
+- The inspector's physics materials: each one with its friction and restitution and the number of
+  colliders it is bound to, and the colliders with none, which the checks give `DEFAULT_FRICTION`.
+  On a rover based on JPL's Open Source Rover, all 267 colliders, the tyres too, have one
+  aluminium material (dynamic friction 0.45); on LeKiwi, none of its 81 colliders has one.
+- A drive's kind as the checks read it (position or velocity), its type (force or acceleration)
+  and its target, which no check reads, in the inspector and in `inspect`.
+
+### Changed
+
+- The 3D view draws a convex hull of more than 64 points as the hull of 64 of them, and says how
+  many hulls it draws so. The checks still use the whole hull. Before, LeKiwi's 81 hulls had
+  124,048 triangles, over the view's limit of 100,000, and the view drew none of them; now it draws
+  9,620. `inspect --geometry` gives such a hull's own number of points as `shown_of`.
+
 ## [0.14.0] - 2026-12-13
 
 The checks follow docs/spec.md, version 0.16, so results of 0.13.0 (spec 0.15) and of this

@@ -78,6 +78,7 @@ browser --HTTP, 127.0.0.1--> proofmass-check gui            any Python 3.11+ wit
 - The front end is static HTML, CSS and JavaScript in `src/proofmass_check/gui/static/`, with no
   build step and no library of others. The 3D view (`viewer3d.js`) draws the colliders' triangles
   from far to near on a 2D canvas, which is enough for convex hulls of a few dozen faces.
+  `prims.js` draws the tree of the USD prims (section 6.5).
 - Engines run only in workers. The server never imports pxr, isaacsim or newton, because each
   engine needs its own Python (README, "Engines"), and in Isaac Sim pxr exists only after Isaac
   Sim has started.
@@ -254,11 +255,19 @@ Built in phase 3 (`inspection.py`). It prints, as JSON, what the reader read and
 without starting an engine. `--out FILE` writes the JSON to a file.
 
 - **What it gives:** the variant sets with their values and the ones selected; bodies (path, mass
-  or none, centre of mass, pose, and with `--geometry` the colliders); joints (every field of
-  `model.Joint`, in SI units); gripper sites; the wheeled base; the floor height; the plan (each
-  check runs, or is `N/A` with the reason); and the notes.
-- **Authored attributes:** for each joint prim, its applied schemas and authored attributes, as
-  text. This shows values that an engine does not read, such as `physxJoint:jointFriction` in
+  or none, centre of mass, principal moments of inertia or none, the volume of the colliders as
+  written and the density it gives, pose, and with `--geometry` the colliders); joints (every field
+  of `model.Joint`, in SI units, and of the drive its type and targets, which no check reads);
+  gripper sites; the wheeled base; the floor height; the plan (each check runs, or is `N/A` with
+  the reason); and the notes.
+- **Every prim** (`prims`): path, type, applied schemas, authored attributes and relationships, as
+  text, with the variants selected, parents before children. A long array shows its first items
+  and its length. A collider also gets the body it belongs to, the approximation of a mesh, and
+  the physics material bound to it for the purpose "physics" (else for all purposes), as the
+  engines find it, with its friction and restitution. A collider with no material has none: the
+  checks give it `DEFAULT_FRICTION` (docs/spec.md, section 1), and `default_friction` gives it.
+- **Authored attributes:** for each joint prim, its applied schemas, authored attributes and
+  relationships, as text. This shows values that an engine does not read, such as `physxJoint:jointFriction` in
   Newton, or a drive instance that PhysX does not read (`PhysicsDriveAPI:X`). Both caused failures
   in the Lightwheel set. Joint friction written as PhysX efforts shows here too:
   `physxJointAxis:angular:staticFrictionEffort` and `dynamicFrictionEffort` (N m), or
@@ -591,15 +600,38 @@ A switch shows the plan for PhysX or for Newton.
   force. The gravity load is the term PASSIVE starts its push from. With these, a user can see a
   fault like the G2's waist: 50 N m drives under 57 kg. The GUI shows the numbers and gives no
   verdict on them.
-- **Bodies:** mass as given, or "the engine computes it"; number of colliders.
-- **Authored attributes** of each joint prim (section 5.3).
+- **Bodies (the links):** mass as given, or "the engine computes it"; density; centre of mass in
+  the body's frame; principal moments of inertia; the number of colliders, their approximations and
+  physics materials. A click on a row tints the body in the 3D view and picks its prim. One density
+  on most bodies can be a CAD tool's default material: LeKiwi's URDF gives 40 of its 45 links
+  7850 kg/m³ (docs/spec.md, section 3).
+- **Physics materials:** each material bound to colliders, with its static and dynamic friction,
+  restitution and number of colliders, and a row for the colliders with none: the checks give them
+  `DEFAULT_FRICTION`, PhysX's default, where Newton's own is 1.0. Before spec 0.14, the two engines
+  gave such a collider different friction (docs/spec.md, section 5).
+- **Drives:** also what the checks make of a drive (stiffness: a position drive; damping only: a
+  velocity drive), its type (force or acceleration) and its target, which no check reads.
+- **USD prims:** a tree of every prim of the stage, as usdview shows it, beside the picked prim's
+  type, applied schemas, authored attributes and relationships, and what the checks read of it:
+  the body, the joint, or the collider and its physics material. "Physics prims" shows only the
+  prims with a Physics, PhysX, MuJoCo or Newton type, schema or attribute, and the prims above
+  them; "All prims" shows the rest too, such as render meshes and their looks. A prim that is not a
+  physics prim and has children, and one with more than 20 children and no body or joint among
+  them (the hulls of a convex decomposition), start folded. A search finds a prim by name or type. A pick in the tree marks
+  its joint, or tints the body it is in, in the 3D view, and a joint picked in the view or the
+  joints table picks its prim; a target of a relationship picks that prim. The view then docks on
+  the left, so that it does not hide the prim's attributes. The tree replaces the list of the joint
+  prims' attributes of 0.3.0 to 0.14.0.
 - **Plan:** each check runs, or is `N/A` with its reason, marked "expected".
 
 ### 6.6 3D view (phase 3, built)
 
 - **Colliders** from `inspect --geometry`: hulls, cylinders and spheres in the file pose. Past 100 000
   hull triangles (a collider that is a full render mesh), the view leaves the hulls out and says so. No render meshes:
-  the view shows what the engine collides, which is what the checks test.
+  the view shows what the engine collides, which is what the checks test. A convex hull of more than 64
+  points, as a convexHull approximation of a fine mesh gives, comes from inspect as the hull of 64 of
+  them, spread over it, and the view says how many hulls it draws so. The checks use the whole hull.
+  LeKiwi's 81 hulls have 124,048 triangles, and the view left them out; drawn so, they have 9,620.
 - **Joints:** pivot and axis. The selected joint shows its range where the body it moves goes:
   an arc about its axis through the centre of what it carries (revolute), or a segment along its
   axis (prismatic), with both limits written and a tick at the file pose.
