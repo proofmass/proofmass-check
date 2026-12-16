@@ -8,6 +8,14 @@ and the spec version.
 
 ## [Unreleased]
 
+### Fixed
+
+- The notes of 0.15.0 compared LeKiwi's elbow in HOLD, 42.111 deg in Newton 1.9, with PhysX's
+  41.366 deg. That PhysX number comes from a run on spec 0.12. On spec 0.16, PhysX gives 35.388 deg,
+  with the same verdict. Of PhysX's numbers for LeKiwi, only HOLD's changed from spec 0.12 to 0.16,
+  most likely by spec 0.15's base hold (0.13.0). The DRIVE number there, PhysX 14.5 deg, holds. No
+  check's rule or number changes.
+
 ## [0.15.1] - 2026-12-16
 
 The checks follow docs/spec.md, version 0.16, as in 0.15.0, and their results do not change. The
