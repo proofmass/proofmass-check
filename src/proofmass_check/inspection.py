@@ -16,6 +16,7 @@ import math
 from pathlib import Path
 
 import numpy as np
+from scipy.spatial import ConvexHull, QhullError
 
 from proofmass_check import __version__, usd_reader
 from proofmass_check.checks import TITLES
@@ -23,13 +24,14 @@ from proofmass_check.checks.grip import grip_box
 from proofmass_check.checks.passive import held_by_damper, lever, passive_joints
 from proofmass_check.engines.capabilities import CAPABILITIES, supported
 from proofmass_check.geometry import apply, run_floor
-from proofmass_check.model import Asset, Body, Joint
+from proofmass_check.model import Asset, Body, Hull, Joint
 from proofmass_check.plan import make_plan
 from proofmass_check.report import layers, sha256
-from proofmass_check.rules import GRAVITY, PUSH_SETTLE, SPEC_VERSION, Settings
+from proofmass_check.rules import DEFAULT_FRICTION, GRAVITY, PUSH_SETTLE, SPEC_VERSION, Settings
 from proofmass_check.wheels import derive
 
 CYLINDER_SIDES = 16  # a 3D view draws a cylinder collider as a prism with this many sides
+SHOWN_POINTS = 64  # a 3D view draws a convex hull with at most this many of its points (_shown_hull)
 
 
 def inspect_asset(file: Path, engine: str, requested: list[str], settings: Settings, geometry: bool) -> dict:
@@ -40,7 +42,8 @@ def inspect_asset(file: Path, engine: str, requested: list[str], settings: Setti
     if capabilities.reads_mjc_actuators:
         asset = asset.with_mjc_drives()
     plan = make_plan(asset, engine, supported(engine, asset), settings)
-    prims = usd_reader.authored(file, variants, [j.prim for j in asset.joints])
+    stage = usd_reader.prims(file, variants)
+    prims = {p["path"]: p for p in stage}
     pushed = {j.name for j in passive_joints(asset) if not _held(asset, j, PUSH_SETTLE * settings.settle_s)}
     return {
         "tool": {"name": "proofmass-check", "version": __version__},
@@ -65,6 +68,8 @@ def inspect_asset(file: Path, engine: str, requested: list[str], settings: Setti
         "sites": [_site(s) for s in asset.sites],
         "wheeled": _wheeled(asset),
         "derived_mobile": _derived(asset) if plan.wheels_without_mobile else None,
+        "default_friction": DEFAULT_FRICTION,  # what the checks give a collider with no physics material
+        "prims": stage,  # every prim as written, for the GUI's tree: as usdview shows the stage
     }
 
 
@@ -83,19 +88,20 @@ def _vector(values) -> list | None:
 
 
 def _body(body: Body, geometry: bool) -> dict:
+    mass, volume = _number(body.mass), _number(body.volume)
     data = {
         "path": body.path,
         "name": body.name,
-        "mass": _number(body.mass),  # None: the engine computes it
-        "com": _vector(body.com),
+        "mass": mass,  # None: the engine computes it
+        "com": _vector(body.com),  # m, in the body's frame
+        "inertia": _vector(body.inertia),  # principal moments, kg m^2; None: the engine computes them
+        "volume": volume,  # m^3 of its colliders as written; None when one is not closed
+        "density": mass / volume if mass and volume else None,  # kg/m^3: one density on most bodies is a CAD default
         "pose": [_vector(row) for row in body.pose],  # body frame to world, 4x4, for column vectors
         "colliders": body.colliders,
     }
     if geometry:
-        data["hulls"] = [
-            {"name": h.name, "points": [_vector(p) for p in h.points], "triangles": h.triangles.tolist()}
-            for h in body.hulls
-        ]
+        data["hulls"] = [_shown_hull(h) for h in body.hulls]
         data["cylinders"] = [
             {"name": c.name, "centre": _vector(c.centre), "axis": _vector(c.axis), "radius": c.radius,
              "height": c.height}
@@ -103,6 +109,40 @@ def _body(body: Body, geometry: bool) -> dict:
         ]  # fmt: skip
         data["spheres"] = [{"name": s.name, "centre": _vector(s.centre), "radius": s.radius} for s in body.spheres]
     return data
+
+
+def _shown_hull(hull: Hull) -> dict:
+    """A hull collider as a 3D view draws it.
+
+    A convex hull of more than SHOWN_POINTS points, as a convexHull approximation of a fine render mesh
+    gives (LeKiwi's 81 hulls have 124,048 triangles), is drawn as the hull of SHOWN_POINTS of them, spread
+    over it, and `shown_of` gives how many it has. The checks use the whole hull: this changes only the view.
+    A mesh that is not convex is drawn as it is.
+    """
+    points, triangles, of = hull.points, hull.triangles, None
+    if len(points) > SHOWN_POINTS:
+        try:
+            convex = len(ConvexHull(points).vertices) == len(points)
+            if convex:
+                picked = _spread(points, SHOWN_POINTS)
+                simplices = ConvexHull(picked).simplices
+                kept = np.unique(simplices)
+                index = np.full(len(picked), -1)
+                index[kept] = np.arange(len(kept))
+                points, triangles, of = picked[kept], index[simplices], len(hull.points)
+        except QhullError:  # flat: drawn as it is
+            pass
+    return {"name": hull.name, "points": [_vector(p) for p in points], "triangles": triangles.tolist(), "shown_of": of}
+
+
+def _spread(points: np.ndarray, count: int) -> np.ndarray:
+    """count of the points, each the farthest from those picked before it, from the one farthest from their mean."""
+    picked = [int(np.argmax(np.linalg.norm(points - points.mean(axis=0), axis=1)))]
+    distance = np.linalg.norm(points - points[picked[0]], axis=1)
+    while len(picked) < count:
+        picked.append(int(np.argmax(distance)))
+        distance = np.minimum(distance, np.linalg.norm(points - points[picked[-1]], axis=1))
+    return points[picked]
 
 
 def _held(asset: Asset, joint: Joint, seconds: float) -> bool:
@@ -134,7 +174,10 @@ def _joint(asset: Asset, joint: Joint, prim: dict, pushed: set[str]) -> dict:
         "rest": _number(joint.rest),
         "max_speed": _number(joint.max_speed),
         "drive": None if drive is None else {
-            "stiffness": drive.stiffness, "damping": drive.damping, "max_force": _number(drive.max_force)
+            "stiffness": drive.stiffness, "damping": drive.damping, "max_force": _number(drive.max_force),
+            "kind": drive.kind,  # "position" or "velocity", as the checks read it, or None
+            "mode": drive.mode, "target_position": _number(drive.target_position),
+            "target_velocity": _number(drive.target_velocity),
         },
         "drive_from": source,
         "mimic": None if joint.mimic is None else {"leader": joint.mimic.leader, "ratio": joint.mimic.ratio},
@@ -145,6 +188,7 @@ def _joint(asset: Asset, joint: Joint, prim: dict, pushed: set[str]) -> dict:
         **_load(asset, joint),
         "schemas": prim.get("schemas", []),
         "attributes": prim.get("attributes", {}),
+        "relationships": prim.get("relationships", {}),
     }  # fmt: skip
 
 

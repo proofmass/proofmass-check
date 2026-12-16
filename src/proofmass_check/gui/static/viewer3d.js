@@ -49,11 +49,13 @@ function makeViewer(canvas, data, marks, onPick) {
     if (dot(n, sub(middle, centre)) < 0) n = scale(n, -1);
     triangles.push({p, n: unit(n), body});
   };
-  // A collider written as a full render mesh (a convexHull approximation over a million points) is too much
-  // for this view: past MAX_TRIANGLES the hulls are left out, and the view says so.
+  // A collider written as a full render mesh (a mesh with no approximation, of a million points) is too much
+  // for this view: past MAX_TRIANGLES the hulls are left out, and the view says so. inspect already gives a
+  // convex hull of many points as the hull of 64 of them (shown_of: how many it has), and the view says so too.
   const MAX_TRIANGLES = 100000;
   const hullTriangles = data.bodies.reduce((n, b) => n + (b.hulls || []).reduce((m, h) => m + h.triangles.length, 0), 0);
   const drawHulls = hullTriangles <= MAX_TRIANGLES;
+  const thinned = data.bodies.reduce((n, b) => n + (b.hulls || []).filter(h => h.shown_of).length, 0);
   for (const body of drawHulls ? data.bodies : []) {
     for (const hull of body.hulls || []) {
       const points = hull.points;
@@ -147,6 +149,7 @@ function makeViewer(canvas, data, marks, onPick) {
   let home = {yaw: -0.9, pitch: 0.45, distance: size * 1.7, target: centre};
   let camera = {...home};
   let selected = null;
+  let chosenBody = null;  // a body picked in the page, tinted
   let frame = null;
   let shown = [];  // where each joint's pivot is on the canvas, for a click
 
@@ -187,6 +190,9 @@ function makeViewer(canvas, data, marks, onPick) {
     if (!drawHulls) {
       say(`The hull colliders have ${hullTriangles.toLocaleString('en')} triangles, too many to draw here: `
         + 'only spheres, cylinders and joints are drawn.', colours.dim);
+    } else if (thinned) {
+      say(`${thinned} hull collider${thinned === 1 ? '' : 's'} of more than 64 points ${thinned === 1 ? 'is' : 'are'} drawn `
+        + 'as the hull of 64 of them. The checks use the whole hulls.', colours.dim);
     }
     const b = basis();
     const focal = height / (2 * Math.tan((40 * Math.PI) / 360));
@@ -252,6 +258,7 @@ function makeViewer(canvas, data, marks, onPick) {
       if (marks[j.name] && j.body1) tinted.set(j.body1, marks[j.name] === 'fail' ? colours.bad : tinted.get(j.body1) || colours.warn);
     }
     if (chosen && chosen.body1) tinted.set(chosen.body1, colours.accent);
+    if (chosenBody) tinted.set(chosenBody, colours.accent);
     const solids = placed().concat(overlay && overlay.box ? boxTriangles(overlay.box) : []);
     const faces = [];
     for (const t of solids) {
@@ -517,6 +524,7 @@ function makeViewer(canvas, data, marks, onPick) {
 
   return {
     select(name) { selected = name; redraw(); },
+    selectBody(path) { chosenBody = path; redraw(); },
     // A frame of a replay: newPoses maps a body path to its pose (rows [r0 r1 r2 t]), or null for the
     // file pose. clip: what the clip adds, as marksOfClip() and range() read it, and its floor's height
     // (null: no floor).

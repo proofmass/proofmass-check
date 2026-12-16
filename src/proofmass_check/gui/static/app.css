@@ -176,6 +176,7 @@ canvas.viewer:active{cursor:grabbing}
 .viewer-frame.docked{position:fixed;right:24px;bottom:24px;z-index:15;display:flex;flex-direction:column;
   width:min(520px,calc(100vw - 48px));height:min(340px,45vh);background:var(--bg);border:1px solid var(--accent);
   box-shadow:0 8px 28px rgba(0,0,0,.35)}
+.viewer-frame.docked.left{right:auto;left:24px}
 .viewer-frame.docked canvas.viewer{flex:1;min-height:0;height:auto;border:0}
 .dock-bar{display:none}
 .viewer-frame.docked .dock-bar{display:flex;align-items:center;gap:8px;padding:4px 8px;border-top:1px solid var(--line);font-size:12px}
@@ -183,7 +184,27 @@ canvas.viewer:active{cursor:grabbing}
 .dock-bar button{padding:2px 8px}
 tr.picked td{background:var(--grid)}
 tr.picked td:first-child{box-shadow:inset 3px 0 var(--accent)}
-table.joints tbody tr{cursor:pointer}
+table.pickable tbody tr{cursor:pointer}
+
+/* The USD prims: a tree beside the picked prim (prims.js) */
+.usd{display:flex;flex-direction:column;gap:10px}
+.usd .toolbar input[type=text]{flex:1;min-width:200px;max-width:420px}
+.usd-split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px;align-items:start}
+@media (max-width:900px){.usd-split{grid-template-columns:minmax(0,1fr)}}
+.tree{position:relative;max-height:70vh;overflow:auto;border:1px solid var(--line);background:var(--raised);padding:4px 0}
+.tree .prim{display:flex;align-items:baseline;gap:4px;padding:1px 8px 1px 4px;font-size:13px;white-space:nowrap;cursor:pointer}
+.tree .prim:hover{background:var(--grid)}
+.tree .prim.picked{background:var(--grid);box-shadow:inset 3px 0 var(--accent)}
+.tree .prim .muted{font-size:12px}
+.tree .twist{flex:none;display:inline-block;width:18px;padding:0;border:0;background:none;color:var(--dim);font-size:12px;text-align:center}
+.tree button.twist:hover{color:var(--accent)}
+.prim-panel{position:sticky;top:72px;max-height:calc(100vh - 96px);overflow:auto;display:flex;flex-direction:column;gap:8px;
+  border:1px solid var(--line);background:var(--raised);padding:12px}
+.prim-panel h3{font-size:16px;overflow-wrap:anywhere}
+.prim-panel h4{margin:6px 0 0;font:500 11.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.prim-panel .sub{overflow-wrap:anywhere}
+table.attributes-table td{font-size:12px;padding:3px 6px;overflow-wrap:anywhere}
+table.attributes-table td:first-child{white-space:nowrap;color:var(--muted);width:1%}
 .attributes{font:12px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 10px;padding:8px;background:var(--raised);border:1px solid var(--grid)}
 .seg{display:inline-flex;border:1px solid var(--line)}
 .seg a{padding:4px 10px;text-decoration:none;color:var(--muted);font-size:13px}

@@ -887,6 +887,9 @@ function number(value) {
   return Number(value.toPrecision(3)).toLocaleString('en-US', {maximumFractionDigits: 6});
 }
 
+// A length in metres as millimetres to 0.1 mm, without a "-0.0".
+const millimetres = value => (Math.abs(value) < 0.00005 ? 0 : value * 1000).toFixed(1);
+
 function position(joint, value) {
   // A joint position as people read it: degrees for a revolute joint, millimetres for a prismatic one.
   if (value === null || value === undefined) return 'none';
@@ -899,7 +902,13 @@ function driveText(joint) {
   const r = joint.kind === 'revolute';
   const parts = [`k ${number(d.stiffness)} ${r ? 'N m/rad' : 'N/m'}`, `d ${number(d.damping)} ${r ? 'N m s/rad' : 'N s/m'}`,
     d.max_force === null ? 'no force limit' : `max ${number(d.max_force)} ${r ? 'N m' : 'N'}`];
-  return h('span', {}, parts.join(' · '), h('div', {class: 'muted'}, joint.drive_from));
+  // What the checks make of it (stiffness: a position drive; damping only: a velocity drive), and what the
+  // PhysicsDriveAPI also writes: its type and target. An MjcActuator gives neither (inspect of 0.14.0 and older neither).
+  const kind = d.kind === undefined ? null : d.kind ? `${d.kind} drive` : 'no stiffness or damping';
+  const target = d.mode ? (d.kind === 'velocity' ? `target ${r ? `${number(d.target_velocity * 180 / Math.PI)} deg/s`
+    : `${number(d.target_velocity)} m/s`}` : `target ${position(joint, d.target_position)}`) : null;
+  return h('span', {}, kind ? h('div', {}, [kind, d.mode].filter(Boolean).join(' · ')) : null, parts.join(' · '),
+    h('div', {class: 'muted'}, [joint.drive_from, target].filter(Boolean).join(' · ')));
 }
 
 function speedLimit(joint) {
@@ -941,7 +950,8 @@ async function inspectView(spec) {
   let viewer = null;
   // The 3D view docks in a corner when the page scrolls past it, so a joint picked in a table
   // below shows at once. The slot keeps the view's place, so the page does not jump.
-  let outOfSight = false, closed = false;
+  // A pick in the USD prims docks the view on the left, so that it does not hide the picked prim's panel.
+  let outOfSight = false, closed = false, dockLeft = false;
   const dockName = h('span', {class: 'mono'}, d.name);
   const canvas = h('canvas', {class: 'viewer', role: 'img', 'aria-label': `The colliders and joints of ${d.name} in 3D`});
   const frame = h('div', {class: 'viewer-frame'}, canvas, h('div', {class: 'dock-bar'}, dockName,
@@ -949,7 +959,10 @@ async function inspectView(spec) {
     h('button', {type: 'button', 'aria-label': 'Close the small 3D view', title: 'Close the small view until you pick another joint',
       onclick: () => { closed = true; dock(); }}, '×')));
   const slot = h('div', {class: 'viewer-slot'}, frame);
-  const dock = () => frame.classList.toggle('docked', outOfSight && !closed);
+  const dock = () => {
+    frame.classList.toggle('docked', outOfSight && !closed);
+    frame.classList.toggle('left', dockLeft);
+  };
   new IntersectionObserver(([seen]) => {
     outOfSight = seen.intersectionRatio < 0.3;
     if (!outOfSight) closed = false;
@@ -958,18 +971,49 @@ async function inspectView(spec) {
   // mark: the joint in the view and its row, without moving the page, as the replay does for its clip.
   // The replay's force chart follows it (onMark).
   let onMark = () => {};
+  let tree = null;  // the USD prims, when inspect gives them
+  const bodyRows = new Map();
   const mark = name => {
     for (const [n, row] of rows) row.classList.toggle('picked', n === name);
-    if (viewer) viewer.select(name);
+    for (const row of bodyRows.values()) row.classList.remove('picked');
+    if (viewer) { viewer.selectBody(null); viewer.select(name); }
     dockName.textContent = name || d.name;
+    const joint = name && d.joints.find(j => j.name === name);
+    if (tree && joint) tree.select(joint.prim);
     onMark(name);
   };
   const pick = name => {
     mark(name);
     closed = false;
+    dockLeft = false;
     dock();
     const row = rows.get(name);
     if (row) row.scrollIntoView({block: 'nearest'});
+  };
+  // A body: tinted in the 3D view, and its row and prim marked. From the tree, the tree keeps its own prim,
+  // and a view closed with × stays closed while the user walks the tree.
+  const markBody = (path, fromTree) => {
+    for (const row of rows.values()) row.classList.remove('picked');
+    for (const [p, row] of bodyRows) row.classList.toggle('picked', p === path);
+    if (viewer) { viewer.select(null); viewer.selectBody(path); }
+    dockName.textContent = path ? byPath[path] : d.name;
+    if (tree && path && !fromTree) tree.select(path);
+    if (!fromTree) closed = false;
+    dockLeft = Boolean(fromTree);
+    dock();
+  };
+  // A prim picked in the tree: its joint, or the body it is in.
+  const pickPrim = prim => {
+    const joint = d.joints.find(j => j.prim === prim.path);
+    if (joint) {
+      mark(joint.name);
+      dockLeft = true;
+      dock();
+      return;
+    }
+    let body = null;
+    for (let p = prim.path; p.includes('/') && !body; p = p.slice(0, p.lastIndexOf('/'))) if (byPath[p]) body = p;
+    markBody(body, true);
   };
   const playerBox = h('div');
   const sets = Object.entries(d.variant_sets);
@@ -1013,6 +1057,34 @@ async function inspectView(spec) {
     }}, `${label} (${count})`);
   });
 
+  // The colliders of each body, and the physics materials, from the prims (inspect of 0.14.0 and older has none).
+  const colliders = (d.prims || []).filter(p => p.collider);
+  const collidersOf = new Map();
+  for (const p of colliders) if (p.collider.body) collidersOf.set(p.collider.body, [...(collidersOf.get(p.collider.body) || []), p]);
+  const materials = [...colliders.reduce((found, p) => {
+    const m = p.collider.material;
+    const key = m ? m.path : '';
+    found.set(key, [key, m, (found.get(key) || [key, m, 0])[2] + 1]);
+    return found;
+  }, new Map()).values()];
+  const unique = values => [...new Set(values)].join(', ');
+  const bodyTableRows = d.bodies.map(b => {
+    const own = collidersOf.get(b.path) || [];
+    const row = h('tr', {onclick: () => markBody(b.path), title: b.path},
+      h('td', {class: 'mono'}, b.name, b.path === d.root_body ? h('span', {class: 'muted'}, ' root') : null),
+      h('td', {class: 'num'}, b.mass === null ? h('span', {class: 'muted'}, 'the engine computes it') : `${number(b.mass)} kg`),
+      h('td', {class: 'num'}, b.density ? `${number(b.density)} kg/m³` : ''),
+      h('td', {class: 'num'}, b.com ? `${b.com.map(millimetres).join(', ')} mm` : ''),
+      h('td', {class: 'num'}, b.inertia === undefined ? '' : b.inertia === null ? h('span', {class: 'muted'}, 'the engine computes it')
+        : `${b.inertia.map(number).join(', ')} kg m²`),
+      h('td', {}, String(b.colliders), own.length ? h('div', {class: 'muted'},
+        unique(own.map(p => p.collider.approximation || p.type)), ' · ',
+        unique(own.map(p => (p.collider.material ? p.collider.material.path.split('/').pop() : 'no material')))) : null));
+    bodyRows.set(b.path, row);
+    return row;
+  });
+  if (d.prims) tree = makePrimTree(d, pickPrim);
+
   fill(main,
     h('h1', {}, d.name, h('span', {class: 'seg'}, ['physx', 'newton'].map(e =>
       h('a', {class: e === engine ? 'on' : null, href: inspectHref({...spec, engine: e})}, e)))),
@@ -1041,19 +1113,28 @@ async function inspectView(spec) {
     d.notes.length ? h('ul', {class: 'notes banner'}, d.notes.map(n => h('li', {}, n))) : null,
     h('h2', {}, 'Joints', h('span', {class: 'muted'}, 'click a row to find it in 3D and see its range')),
     h('div', {class: 'toolbar'}, h('span', {class: 'seg', role: 'group', 'aria-label': 'Show the joints'}, filterLinks)),
-    h('div', {class: 'scroll'}, h('table', {class: 'joints'},
+    h('div', {class: 'scroll'}, h('table', {class: 'joints pickable'},
       h('thead', {}, h('tr', {}, ['Joint', 'Type', 'Moves', 'Limits', 'Rest', 'Drive', 'Speed limit', 'Carries',
         'Gravity load / max force', 'Follows'].map(t => h('th', {}, t)))),
       h('tbody', {}, jointRows))),
     h('p', {class: 'sub'}, 'The gravity load is the largest torque or force that gravity puts on the joint, from the mass it carries. '
       + 'It is the number PASSIVE starts its push from. The page shows it next to the drive\'s max force, and decides nothing from it.'),
-    h('h2', {}, 'Bodies'),
-    h('div', {class: 'scroll'}, h('table', {}, h('thead', {}, h('tr', {}, ['Body', 'Path', 'Mass', 'Colliders'].map(t => h('th', {}, t)))),
-      h('tbody', {}, d.bodies.map(b => h('tr', {},
-        h('td', {class: 'mono'}, b.name, b.path === d.root_body ? h('span', {class: 'muted'}, ' root') : null),
-        h('td', {class: 'mono muted'}, b.path),
-        h('td', {class: 'num'}, b.mass === null ? h('span', {class: 'muted'}, 'the engine computes it') : `${number(b.mass)} kg`),
-        h('td', {class: 'num'}, b.colliders)))))),
+    h('h2', {}, 'Bodies', h('span', {class: 'muted'}, 'the links: click a row to find it in 3D and in the USD prims')),
+    h('div', {class: 'scroll'}, h('table', {class: 'pickable'}, h('thead', {}, h('tr', {},
+      ['Body', 'Mass', 'Density', 'Centre of mass', 'Inertia', 'Colliders'].map(t => h('th', {}, t)))),
+      h('tbody', {}, bodyTableRows))),
+    h('p', {class: 'sub'}, 'The centre of mass is in the body\'s frame. The inertia is the three principal moments. '
+      + 'The density is the mass over the volume of the body\'s colliders as written, when they are closed: '
+      + 'one density on most bodies can be the default material of a CAD tool.'),
+    colliders.length ? [h('h2', {}, 'Physics materials', h('span', {class: 'muted'}, 'bound to the colliders, as the engines find them')),
+      h('div', {class: 'scroll'}, h('table', {}, h('thead', {}, h('tr', {},
+        ['Material', 'Static friction', 'Dynamic friction', 'Restitution', 'Colliders'].map(t => h('th', {}, t)))),
+        h('tbody', {}, materials.map(([path, m, count]) => h('tr', {},
+          h('td', {class: 'mono'}, path || h('span', {class: 'muted'}, 'none')),
+          ...(m ? [m.static_friction, m.dynamic_friction, m.restitution].map(v => h('td', {class: 'num'}, number(v)))
+            : [h('td', {colspan: 3, class: 'muted'}, `the checks give it friction ${d.default_friction}, PhysX's default; `
+              + 'Newton\'s own is 1.0 (docs/spec.md, section 1)')]),
+          h('td', {class: 'num'}, count))))))] : null,
     d.sites.length ? [h('h2', {}, 'Gripper sites'), h('div', {class: 'scroll'}, h('table', {},
       h('thead', {}, h('tr', {}, ['Site', 'Body', 'Max opening', 'Pad', 'Payload'].map(t => h('th', {}, t)))),
       h('tbody', {}, d.sites.map(s => h('tr', {}, h('td', {class: 'mono'}, s.name), h('td', {class: 'mono'}, byPath[s.body] || s.body || ''),
@@ -1071,10 +1152,10 @@ async function inspectView(spec) {
           + `${number(d.derived_mobile.mobile.radius * 1000)} mm · ${Object.entries(d.derived_mobile.mobile.wheels).map(([n, w]) => `${n} (${w.side}${w.driven ? ', driven' : ''}, spin ${w.spin})`).join(', ')}`),
         h('div', {class: 'attributes'}, `proofmass-check describe-wheels "${d.file}" --write`)] : null,
       h('ul', {class: 'notes'}, d.derived_mobile.notes.map(n => h('li', {}, n)))] : null,
-    h('h2', {}, 'Attributes of the joint prims', h('span', {class: 'muted'}, 'as written in the file, also the ones the checks do not read')),
-    d.joints.map(j => h('details', {},
-      h('summary', {}, h('span', {class: 'mono'}, j.name), ` · ${j.prim} · ${j.schemas.join(', ') || 'no applied schemas'}`),
-      h('div', {class: 'attributes'}, Object.entries(j.attributes).map(([k, v]) => `${k} = ${v}`).join('\n') || 'no authored attributes'))));
+    h('h2', {}, 'USD prims', h('span', {class: 'muted'}, 'as the file writes them, with the variants selected: '
+      + 'also what the checks do not read')),
+    tree ? tree.element : banner(`This inspection has no prims: the Python that ran inspect has proofmass-check ${d.tool.version}. `
+      + 'Install the same version as the page in it.', true));
   viewer = makeViewer(canvas, d, marks, pick);
 
   // The replay of the run, when it has one (docs/gui.md, section 6.11). The page reads replay.bin whole.
