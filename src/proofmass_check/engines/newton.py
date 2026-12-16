@@ -84,10 +84,11 @@ LIMIT_SOLIMP = (0.99, 0.999, 0.001, 0.5, 2.0)  # mjc:solimplimit: MuJoCo's defau
 # that squeezes a light box sinks into it until the spring carries the squeeze, and sinks further when the box
 # touches it at fewer points. Its finger can then end near its closing limit, and GRIP reads that as a gripper that
 # closed past the box. The box's contacts get the shortest time constant MuJoCo advises (two steps) and critical
-# damping. MuJoCo mixes the solref of a contact's two geoms by their solmix; the box's is so large that its own
-# solref is the one used. Friction and condim stay MuJoCo's: the larger of the two geoms'.
+# damping. The box's geom has a higher priority than the asset's geoms, whose MuJoCo default is 0. So a contact with
+# the box takes the box's solref, solimp, friction and condim, not a mix of the two geoms', and its friction is
+# GRIP_FRICTION, as the spec gives it. MuJoCo 4.1 has no per-geom solmix to weight the solref instead.
 BOX_SOLREF = (2 * STEP, 1.0)  # time constant (s), damping ratio
-BOX_SOLMIX = 1e6
+BOX_PRIORITY = 1  # mujoco:geom_priority
 
 # A velocity drive's damping, at most this many times the inertia it moves divided by the step. Isaac Sim gives a
 # wheel 1e7 N m s per degree: an ideal motor, 1e8 to 1e10 times its wheel's inertia over a step. MuJoCo Warp solves
@@ -619,7 +620,7 @@ def _add_box(builder, box) -> int:
         density=0.0, mu=GRIP_FRICTION, ke=1.0 / (timeconst * ratio) ** 2, kd=2.0 / timeconst
     )
     builder.add_shape_box(
-        body, hx=sx / 2, hy=sy / 2, hz=sz / 2, cfg=config, custom_attributes={"mujoco:geom_solmix": BOX_SOLMIX}
+        body, hx=sx / 2, hy=sy / 2, hz=sz / 2, cfg=config, custom_attributes={"mujoco:geom_priority": BOX_PRIORITY}
     )
     return body
 

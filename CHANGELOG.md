@@ -39,6 +39,35 @@ changes, so the spec stays 0.16.
   124,048 triangles, over the view's limit of 100,000, and the view drew none of them; now it draws
   9,620. `inspect --geometry` gives such a hull's own number of points as `shown_of`.
 
+## [0.15.0] - 2026-12-14
+
+The checks follow docs/spec.md, version 0.16, as in 0.14.0. The Docker image has Newton 1.9.0, so
+Newton results of 0.14.0 and 0.15.0 can differ: LeKiwi gets the same verdicts, with other numbers.
+PhysX results do not change.
+
+### Changed
+
+- The Docker image has Newton 1.9.0, with Warp 1.20.1, MuJoCo 4.1.0 (the package `mujoco-core`),
+  MuJoCo Warp 4.1.0 and the Newton USD schemas 0.9.0. It had Newton 1.7.0, Warp 1.19.0, MuJoCo
+  and MuJoCo Warp 3.15.0, and the schemas 0.7.0. Warp 1.20 still needs a driver of the R580 series
+  or newer (docs/docker.md). Some of Newton's numbers move with it. LeKiwi gets the same verdicts,
+  but in HOLD the elbow of the original model sags 42.111 deg, not 40.919 (PhysX 41.366), and in
+  DRIVE the model with plastic masses and rollers turns 10.7 to 12.2 deg, not 18.6 to 19.2
+  (PhysX 14.5).
+- In Newton, the grip box's geom has a higher MuJoCo priority than the asset's
+  (`mujoco:geom_priority`), so a contact with the box takes the box's solref, friction and condim.
+  The box set `mujoco:geom_solmix` before, which Newton 1.9 ignores, since MuJoCo 4.1 has no
+  per-geom solmix: each pad of the GPU tests' gripper then sank about 0.5 mm into the box. The
+  box's friction, `GRIP_FRICTION`, is now the contact's, not the larger of the box's and the pad's.
+  This works with Newton 1.7 too (docs/spec.md, section 5).
+- docs/spec.md, section 5: why the engine does not use Newton's `SolverSteel`. The rules and their
+  numbers do not change, so the spec version stays 0.16.
+
+### Fixed
+
+- A skipped check named a robot "a ackermann robot" or "a skid_steer robot". It now says
+  "an Ackermann robot" and "a skid-steer robot".
+
 ## [0.14.0] - 2026-12-13
 
 The checks follow docs/spec.md, version 0.16, so results of 0.13.0 (spec 0.15) and of this
@@ -817,7 +846,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/proofmass/proofmass-check/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/proofmass/proofmass-check/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/proofmass/proofmass-check/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/proofmass/proofmass-check/compare/v0.11.0...v0.12.0
