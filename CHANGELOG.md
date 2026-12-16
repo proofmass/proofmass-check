@@ -8,9 +8,11 @@ and the spec version.
 
 ## [Unreleased]
 
-The GUI's inspector shows how the USD writes each body, joint, drive and collider, the GUI
-keeps what the user typed or chose when they go to another page, and it takes the look of
-proofmass.com. No check changes, so the spec stays 0.16.
+## [0.15.1] - 2026-12-16
+
+The checks follow docs/spec.md, version 0.16, as in 0.15.0, and their results do not change. The
+GUI's inspector shows how the USD writes each body, joint, drive and collider, the GUI keeps what
+the user typed or chose when they go to another page, and it takes the look of proofmass.com.
 
 ### Added
 
@@ -881,7 +883,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.15.1...HEAD
+[0.15.1]: https://github.com/proofmass/proofmass-check/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/proofmass/proofmass-check/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/proofmass/proofmass-check/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/proofmass/proofmass-check/compare/v0.12.0...v0.13.0
