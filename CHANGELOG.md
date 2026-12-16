@@ -8,8 +8,9 @@ and the spec version.
 
 ## [Unreleased]
 
-The GUI's inspector shows how the USD writes each body, joint, drive and collider. No check
-changes, so the spec stays 0.16.
+The GUI's inspector shows how the USD writes each body, joint, drive and collider, and the GUI
+keeps what the user typed or chose when they go to another page. No check changes, so the spec
+stays 0.16.
 
 ### Added
 
@@ -31,6 +32,13 @@ changes, so the spec stays 0.16.
   aluminium material (dynamic friction 0.45); on LeKiwi, none of its 81 colliders has one.
 - A drive's kind as the checks read it (position or velocity), its type (force or acceleration)
   and its target, which no check reads, in the inspector and in `inspect`.
+- Browse… next to each path of the GUI: the folder to open, the assets of a new batch (a folder or
+  a USD file), the Python of each engine and the workspace. The server opens a dialog of the
+  operating system with tkinter, because a browser never gives a page a folder's full path. It
+  offers the dialog only on a loopback address with a screen, so not in a container (docs/gui.md,
+  section 4.4).
+- The GUI's home page lists the results folders opened before ("Opened before"), up to 8, kept in
+  the settings file, so they open again with one click after a restart.
 
 ### Changed
 
@@ -38,6 +46,25 @@ changes, so the spec stays 0.16.
   many hulls it draws so. The checks still use the whole hull. Before, LeKiwi's 81 hulls had
   124,048 triangles, over the view's limit of 100,000, and the view drew none of them; now it draws
   9,620. `inspect --geometry` gives such a hull's own number of points as `shown_of`.
+- New batch keeps its form in the tab: a look at a file in the inspector, at the settings, or a
+  reload, used to empty it. Starting the batch, or Clear the form, forgets it. A search again keeps
+  the files ticked before, and ticking a file keeps the keyboard's place.
+- Settings save a field when the user leaves it, and when they leave the page with it changed.
+  Before, a Python typed without Save was lost. "Save and test" is now Test.
+- The inspector keeps the picked prim, the search and the "All prims" switch in the page's address,
+  so back, forward and a reload show the tree as the user left it.
+- While a batch runs, the list of its commands stays open and text selected in a log stays
+  selected; both were drawn again every 1.5 s. The filter of the matrix keeps the text cursor when
+  an asset ends.
+- A tab left open from before the GUI started again says to open the new address the command
+  printed, not only "no token, or a wrong one".
+- New batch asks the server for the commands only when an asset is ticked, so its page no longer
+  leaves an error 400 in the browser's console.
+
+### Fixed
+
+- Saving the GUI's settings in a session started with `--workspace` wrote that workspace into the
+  settings file. The file now keeps its own workspace.
 
 ## [0.15.0] - 2026-12-14
 

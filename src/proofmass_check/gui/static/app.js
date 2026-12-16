@@ -166,8 +166,9 @@ function status() {
 
 // --- the server
 
-async function api(path, body) {
-  const options = {headers: {'X-Token': TOKEN}};
+// keepalive: the request goes on when the page closes, as a save when the user leaves it.
+async function api(path, body, keepalive) {
+  const options = {headers: {'X-Token': TOKEN}, keepalive: Boolean(keepalive)};
   if (body !== undefined) {
     options.method = 'POST';
     options.headers['Content-Type'] = 'application/json';
@@ -182,7 +183,57 @@ async function api(path, body) {
   return res;
 }
 
-const apiJson = async (path, body) => (await api(path, body)).json();
+const apiJson = async (path, body, keepalive) => (await api(path, body, keepalive)).json();
+
+// A button that opens a dialog of the operating system to choose the path of a field (docs/gui.md, 4.4).
+// A browser never gives a page the full path of a folder, so the server opens the dialog, on the same
+// computer. kind: folder, usd or python. after(): what the page does with the path, such as open it.
+// None where the server cannot open a dialog, as in a container: the user types the path.
+function browse(input, kind, say, label, after) {
+  if (!state || !state.can_pick) return null;
+  const button = h('button', {type: 'button', title: 'Choose it in a dialog of your computer', onclick: async () => {
+    button.disabled = true;
+    say.say('A dialog is open on your computer. If you do not see it, it is behind the browser: look in the taskbar.');
+    try {
+      const found = await apiJson('/api/pick', {kind, start: input.value});
+      say.say('');
+      if (found.path) {
+        input.value = found.path;
+        input.dispatchEvent(new Event('input'));
+        input.dispatchEvent(new Event('change'));
+        if (after) after();
+      }
+    } catch (e) {
+      say.say(e.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  }}, label || 'Browse…');
+  return button;
+}
+
+// Draw part of the page again with draw(), and give the focus back to the field or box that had it,
+// found by its aria-label: a page drawn again keeps the user's place in it.
+function keepFocus(root, draw) {
+  const was = document.activeElement;
+  const label = was && root.contains(was) ? was.getAttribute('aria-label') : null;
+  const range = label && typeof was.selectionStart === 'number' ? [was.selectionStart, was.selectionEnd] : null;
+  draw();
+  if (!label) return;
+  const now = [...root.querySelectorAll('[aria-label]')].find(el => el.getAttribute('aria-label') === label);
+  if (!now) return;
+  now.focus({preventScroll: true});
+  if (range) now.setSelectionRange(...range);
+}
+
+// What a view does before the page leaves it, such as save a field the user typed in: set by the view,
+// run once on the next change of the address, and when the tab closes or reloads.
+let onLeave = null;
+const leave = keepalive => {
+  const run = onLeave;
+  onLeave = null;
+  if (run) run(keepalive);
+};
 
 async function download(refs, format, title, say) {
   say(`Making the ${format.toUpperCase()} report…`);
@@ -237,16 +288,22 @@ async function homeView() {
   const say = status();
   const input = h('input', {type: 'text', size: 70, placeholder: 'C:\\results\\lightwheel',
     'aria-label': 'The folder to open'});
-  const form = h('form', {class: 'toolbar', onsubmit: async event => {
-    event.preventDefault();
+  const open = async path => {
     say.say('Reading the folder…');
     try {
-      const folder = await apiJson('/api/open', {path: input.value});
+      const folder = await apiJson('/api/open', {path});
       location.hash = `#/f/${folder.id}`;
     } catch (e) {
       say.say(e.message, true);
     }
-  }}, input, h('button', {class: 'primary', type: 'submit'}, 'Open folder'));
+  };
+  const form = h('form', {class: 'toolbar', onsubmit: event => { event.preventDefault(); open(input.value); }},
+    input, browse(input, 'folder', say, 'Browse…', () => open(input.value)),
+    h('button', {class: 'primary', type: 'submit'}, 'Open folder'));
+  // The folders opened before, kept in the settings file, so they open again after a restart.
+  const recent = state.recent.length ? h('div', {class: 'recent'}, h('span', {class: 'muted'}, 'Opened before:'),
+    state.recent.map(path => h('a', {href: '#', class: 'mono', title: `Open ${path}`,
+      onclick: e => { e.preventDefault(); open(path); }}, path))) : null;
   const list = state.folders.length
     ? h('div', {class: 'folders'}, state.folders.map(folderRow))
     : h('p', {class: 'empty'}, 'Open a folder that holds results files. The page reads every results file ',
@@ -258,7 +315,7 @@ async function homeView() {
     batches.length ? h('div', {class: 'folders'}, batches.slice(0, 30).map(batchRow))
       : h('p', {class: 'empty'}, 'No batch yet. Start one with New batch.'),
     h('h2', {}, 'Folders', h('span', {class: 'muted'}, 'results files from anywhere, read only')),
-    form, say, list);
+    form, recent, say, list);
   input.focus();
 }
 
@@ -651,12 +708,27 @@ async function cancelRun(b, runId, refresh) {
   await refresh();
 }
 
+// The panel's parts stay in place while the batch runs, and each is drawn again only when it changes, so
+// an open list of commands stays open, and text selected in the log stays selected until new lines come.
+function makePanel() {
+  const panel = h('section', {class: 'batch-panel'});
+  panel.top = h('div');
+  panel.logBox = h('div');
+  panel.commands = h('div');
+  panel.shown = {};  // what each part shows now
+  fill(panel, panel.top, panel.logBox, h('details', {}, h('summary', {}, 'The command of each run'), panel.commands));
+  return panel;
+}
+
 async function drawLog(panel, b) {
-  if (!panel.log) return fill(panel.logBox);
+  if (!panel.log) { panel.shown.log = null; return fill(panel.logBox); }
   const found = await apiJson(`/api/batch-log?id=${encodeURIComponent(b.id)}&run=${encodeURIComponent(panel.log)}`);
+  const text = `${panel.log}\n${found.text}`;
+  if (panel.shown.log === text) return;
+  panel.shown.log = text;
   fill(panel.logBox,
     h('div', {class: 'toolbar'}, h('b', {}, `Log of ${panel.log}`), h('span', {class: 'muted'}, 'the last 200 lines'),
-      h('span', {class: 'grow'}), h('button', {onclick: () => { panel.log = null; fill(panel.logBox); }}, 'Hide')),
+      h('span', {class: 'grow'}), h('button', {onclick: () => { panel.log = null; drawLog(panel, b); }}, 'Hide')),
     h('pre', {class: 'error log'}, found.text || 'Nothing yet.'));
 }
 
@@ -671,25 +743,26 @@ function drawPanel(panel, b, refresh) {
   const rows = b.assets.map((asset, i) => h('tr', {}, h('td', {class: 'mono'}, asset.name),
     b.runs.map(r => h('td', {}, assetCell(b, r, r.assets[i])))));
   const other = b.runs.filter(r => r.version && r.version.split(' ')[1] !== state.version);
-  fill(panel,
+  const commands = b.runs.map(r => `${r.id}\n${r.command}`).join('\n');
+  if (panel.shown.commands !== commands) {
+    panel.shown.commands = commands;
+    fill(panel.commands, b.runs.map(r => [h('p', {class: 'sub'}, r.id), h('pre', {class: 'error log'}, r.command)]));
+  }
+  keepFocus(panel.top, () => fill(panel.top,
     h('h2', {}, 'Runs', h('span', {class: 'muted'}, `${b.created} · settle ${b.settle_s} s · `
       + `${b.floor ? 'floor' : 'no floor'}${b.variants.length ? ` · ${b.variants.join(' ')}` : ''}${b.replay ? ' · replay' : ''}${b.scenarios ? ' · scenarios' : ''}`),
       busy ? h('button', {onclick: () => cancelRun(b, null, refresh)}, 'Cancel the batch') : null),
     b.runs.filter(r => r.error).map(r => banner(`${r.id}: the engine did not start: ${r.error}. Its log says more.`)),
     other.map(r => banner(`${r.id} ran ${r.version}, and this page is ${state.version}.`)),
     b.runs.some(r => r.engine === 'physx' && r.state === 'error') ? banner(LICENCE_NOTE, true) : null,
-    h('div', {class: 'scroll'}, h('table', {class: 'batch'}, h('thead', {}, head), h('tbody', {}, rows))),
-    panel.logBox,
-    h('details', {}, h('summary', {}, 'The command of each run'),
-      b.runs.map(r => [h('p', {class: 'sub'}, r.id), h('pre', {class: 'error log'}, r.command)])));
+    h('div', {class: 'scroll'}, h('table', {class: 'batch'}, h('thead', {}, head), h('tbody', {}, rows)))));
 }
 
 async function batchView(batchId) {
   const mine = viewNumber;
   let b = await apiJson(`/api/batch?id=${encodeURIComponent(batchId)}`);
   state = await apiJson('/api/state');  // the batch's folder may have been opened just now
-  const panel = h('section', {class: 'batch-panel'});
-  panel.logBox = h('div');
+  const panel = makePanel();
   const ended = x => x.runs.reduce((n, r) => n + r.assets.filter(a => !['waiting', 'running'].includes(a.state)).length, 0);
   let seen = ended(b);
   const refresh = async () => {
@@ -699,7 +772,7 @@ async function batchView(batchId) {
       seen = ended(b);
       state = await apiJson('/api/state');
       if (mine !== viewNumber) return;
-      folderView(b.folder, {name: b.name, panel});
+      keepFocus(main, () => folderView(b.folder, {name: b.name, panel}));  // the filter keeps the text cursor
     }
     drawPanel(panel, b, refresh);
     if (panel.log) await drawLog(panel, b);
@@ -714,11 +787,16 @@ async function settingsView() {
   crumbs(['Settings', null]);
   const s = await apiJson('/api/settings');
   const say = status();
+  // A field is saved when the user leaves it, and when they leave the page with it changed: no Save to forget.
+  let changed = false;
+  const edited = () => { changed = true; };
+  const saveNow = () => save().catch(e => say.say(e.message, true));
   const workspace = h('input', {type: 'text', size: 70, value: s.workspace, 'aria-label': 'The workspace folder',
-    disabled: s.workspace_for_session});
+    disabled: s.workspace_for_session, oninput: edited, onchange: saveNow});
   const fields = s.engines.map(engine => {
     const input = h('input', {type: 'text', size: 70, value: engine.python, 'aria-label': `The Python of ${engine.name}`,
-      placeholder: engine.name === 'physx' ? 'C:\\isaacsim\\.venv\\Scripts\\python.exe' : 'C:\\newton\\.venv\\Scripts\\python.exe'});
+      placeholder: engine.name === 'physx' ? 'C:\\isaacsim\\.venv\\Scripts\\python.exe' : 'C:\\newton\\.venv\\Scripts\\python.exe',
+      oninput: edited, onchange: saveNow});
     const answer = h('p', {class: 'status'});
     const test = async () => {
       await save();
@@ -735,45 +813,67 @@ async function settingsView() {
     return {name: engine.name, input, fromEnv, element: h('div', {class: 'field'},
       h('label', {class: 'name'}, engine.name),
       h('p', {class: 'sub'}, `Its Python needs ${engine.needs}. The page runs `, h('code', {}, 'python -m proofmass_check'), ' in it.'),
-      h('div', {class: 'toolbar'}, input, h('button', {onclick: () => test().catch(e => say.say(e.message, true))}, 'Save and test')),
+      h('div', {class: 'toolbar'}, input, browse(input, 'python', say),
+        h('button', {onclick: () => test().catch(e => say.say(e.message, true))}, 'Test')),
       engine.env ? h('p', {class: 'sub'}, 'From the environment variable ', h('code', {}, engine.env),
         '. A Python saved here takes its place.') : null,
       answer)};
   });
-  async function save() {
+  async function save(keepalive) {
+    changed = false;
     const pythons = Object.fromEntries(fields.filter(f => f.input.value.trim() !== f.fromEnv).map(f => [f.name, f.input.value]));
-    await apiJson('/api/settings', {pythons, workspace: workspace.value});
+    // A workspace given with --workspace is this session's only: it stays out of the settings file.
+    await apiJson('/api/settings', s.workspace_for_session ? {pythons} : {pythons, workspace: workspace.value}, keepalive);
     say.say(`Saved in ${s.file}.`);
   }
+  onLeave = keepalive => { if (changed) save(keepalive).catch(() => {}); };
   fill(main, h('h1', {}, 'Settings'),
-    h('p', {class: 'sub'}, `They are kept in ${s.file}, not in the repository or the workspace.`),
+    h('p', {class: 'sub'}, `They are kept in ${s.file}, not in the repository or the workspace. `
+      + 'A field is saved when you leave it.'),
     h('h2', {}, 'Engines', h('span', {class: 'muted'}, 'each runs in its own Python')),
     fields.map(f => f.element),
     banner(LICENCE_NOTE, true),
     h('h2', {}, 'Workspace', h('span', {class: 'muted'}, 'the folder where new batches go')),
-    h('div', {class: 'toolbar'}, workspace),
+    h('div', {class: 'toolbar'}, workspace, s.workspace_for_session ? null : browse(workspace, 'folder', say)),
     s.workspace_for_session ? h('p', {class: 'sub'}, 'This session uses the workspace given with --workspace.') : null,
-    h('div', {class: 'toolbar'}, h('button', {class: 'primary', onclick: () => save().catch(e => say.say(e.message, true))}, 'Save')),
     say);
 }
+
+const DRAFT = 'new-batch';  // the key of the New batch form in sessionStorage
 
 async function newBatchView() {
   crumbs(['New batch', null]);
   const s = await apiJson('/api/settings');
   const say = status();
-  let files = [];
-  const name = h('input', {type: 'text', size: 40, value: 'batch', 'aria-label': 'The name of the batch'});
-  const where = h('input', {type: 'text', size: 70, placeholder: 'C:\\assets\\lightwheel', 'aria-label': 'A USD file or a folder'});
+  // The form as the user left it in this tab, so that a look at a file in the inspector, or at the
+  // settings, or a reload, does not empty it. Starting the batch, or Clear the form, forgets it.
+  const draft = JSON.parse(sessionStorage.getItem(DRAFT) || 'null') || {};
+  let files = draft.files || [];
+  let foundText = draft.found || '';  // what the last search found
+  const name = h('input', {type: 'text', size: 40, value: draft.name ?? 'batch', 'aria-label': 'The name of the batch'});
+  const where = h('input', {type: 'text', size: 70, placeholder: 'C:\\assets\\lightwheel', 'aria-label': 'A USD file or a folder',
+    value: draft.where || '', oninput: () => saveDraft()});
   const filter = h('input', {type: 'text', placeholder: 'Filter the files', 'aria-label': 'Filter the files',
-    oninput: () => drawFiles()});
+    value: draft.filter || '', oninput: () => { drawFiles(); saveDraft(); }});
   const filesBox = h('div');
-  const engineBoxes = s.engines.map(e => ({name: e.name, box: h('input', {type: 'checkbox', checked: Boolean(e.python) && e.name === 'physx'})}));
-  const repeats = h('input', {type: 'number', min: 1, max: 20, step: 1, value: 1, 'aria-label': 'Runs of each asset in Newton'});
-  const settle = h('input', {type: 'number', min: 0.1, max: 60, step: 0.1, value: 1.5, 'aria-label': 'Settle time in s'});
-  const floor = h('input', {type: 'checkbox', checked: true});
-  const replayBox = h('input', {type: 'checkbox'});  // not ticked: recording makes a run longer (docs/gui.md, 5.5)
-  const scenariosBox = h('input', {type: 'checkbox'});  // not ticked: the scenarios make a run longer (docs/gui.md, 6.2)
-  const variants = h('input', {type: 'text', size: 40, placeholder: 'Physics=PhysX', 'aria-label': 'Variants, SET=VALUE'});
+  const engineBoxes = s.engines.map(e => ({name: e.name, box: h('input', {type: 'checkbox',
+    checked: draft.engines ? draft.engines.includes(e.name) : Boolean(e.python) && e.name === 'physx'})}));
+  const repeats = h('input', {type: 'number', min: 1, max: 20, step: 1, value: draft.repeats ?? 1, 'aria-label': 'Runs of each asset in Newton'});
+  const settle = h('input', {type: 'number', min: 0.1, max: 60, step: 0.1, value: draft.settle ?? 1.5, 'aria-label': 'Settle time in s'});
+  const floor = h('input', {type: 'checkbox', checked: draft.floor ?? true});
+  // not ticked: recording makes a run longer (docs/gui.md, 5.5), and so do the scenarios (docs/gui.md, 6.2)
+  const replayBox = h('input', {type: 'checkbox', checked: Boolean(draft.replay)});
+  const scenariosBox = h('input', {type: 'checkbox', checked: Boolean(draft.scenarios)});
+  const variants = h('input', {type: 'text', size: 40, placeholder: 'Physics=PhysX', 'aria-label': 'Variants, SET=VALUE',
+    value: draft.variants || ''});
+  function saveDraft() {
+    try {
+      sessionStorage.setItem(DRAFT, JSON.stringify({where: where.value, filter: filter.value, files, found: foundText,
+        name: name.value, engines: engineBoxes.filter(e => e.box.checked).map(e => e.name), repeats: repeats.value,
+        settle: settle.value, floor: floor.checked, replay: replayBox.checked, scenarios: scenariosBox.checked,
+        variants: variants.value}));
+    } catch { /* more files than sessionStorage holds: the form is not kept */ }
+  }
   const preview = h('div');
   const visible = () => files.filter(f => !filter.value || f.name.toLowerCase().includes(filter.value.toLowerCase()));
 
@@ -789,7 +889,12 @@ async function newBatchView() {
 
   let timer = null;
   function update() {
+    saveDraft();
     clearTimeout(timer);
+    if (!files.some(f => f.ticked)) {  // the server would answer 400: it needs an asset
+      fill(preview, h('p', {class: 'status'}, 'Tick one asset or more to see the command of each run.'));
+      return;
+    }
     timer = setTimeout(async () => {
       try {
         const runs = await apiJson('/api/batch-preview', body());
@@ -813,7 +918,7 @@ async function newBatchView() {
       twice.length ? banner(`Ticked files with the same name: ${twice.join(', ')}. Each batch needs different names.`) : null,
       files.length ? h('div', {class: 'scroll'}, h('table', {}, h('tbody', {}, shown.slice(0, 500).map(f => h('tr', {},
         h('td', {class: 'c'}, h('input', {type: 'checkbox', checked: f.ticked, 'aria-label': `Tick ${f.name}`,
-          onchange: e => { f.ticked = e.target.checked; drawFiles(); update(); }})),
+          onchange: e => { f.ticked = e.target.checked; keepFocus(filesBox, drawFiles); update(); }})),
         h('td', {class: 'mono'}, f.name),
         h('td', {}, h('a', {href: inspectHref({file: f.path, engine: (engineBoxes.find(e => e.box.checked) || {name: 'physx'}).name})}, 'Inspect')),
         h('td', {class: 'num'}, `${(f.size / 1024).toFixed(0)} kB`)))))) : null,
@@ -824,8 +929,10 @@ async function newBatchView() {
     say.say('Looking for USD files…');
     try {
       const found = await apiJson('/api/usd-files', {path: where.value});
-      files = found.files.map(f => ({...f, ticked: found.files.length === 1}));
-      say.say(`${files.length} USD files in ${found.root}${found.truncated ? ', and more not listed' : ''}. Tick the root file of each asset.`);
+      const ticked = new Set(files.filter(f => f.ticked).map(f => f.path));  // a search again keeps the ticks
+      files = found.files.map(f => ({...f, ticked: ticked.has(f.path) || found.files.length === 1}));
+      foundText = `${files.length} USD files in ${found.root}${found.truncated ? ', and more not listed' : ''}. Tick the root file of each asset.`;
+      say.say(foundText);
       drawFiles();
       update();
     } catch (e) {
@@ -836,18 +943,22 @@ async function newBatchView() {
     say.say('Testing the engines\' Pythons and starting the batch…');
     try {
       const made = await apiJson('/api/batches', body());
+      sessionStorage.removeItem(DRAFT);
       location.hash = `#/b/${encodeURIComponent(made.id)}`;
     } catch (e) {
       say.say(e.message, true);
     }
   };
   for (const input of [name, repeats, settle, floor, replayBox, scenariosBox, variants, ...engineBoxes.map(e => e.box)]) input.addEventListener('input', update);
-  fill(main, h('h1', {}, 'New batch'),
+  const clear = h('button', {type: 'button', title: 'Empty the form and forget what it held',
+    onclick: () => { sessionStorage.removeItem(DRAFT); route(); }}, 'Clear the form');
+  fill(main, h('h1', {}, 'New batch', clear),
     h('p', {class: 'sub'}, 'Every asset runs in each engine you choose. The engine starts once for all the assets of a run, ',
       'and one run goes at a time. The results go to the workspace: ', h('span', {class: 'mono'}, s.workspace), '.'),
     h('h2', {}, 'Assets'),
     h('form', {class: 'toolbar', onsubmit: e => { e.preventDefault(); find(); }}, where,
-      h('button', {type: 'submit'}, 'Find USD files')),
+      h('button', {type: 'submit'}, 'Find USD files'),
+      browse(where, 'folder', say, 'Folder…', find), browse(where, 'usd', say, 'USD file…', find)),
     filesBox,
     h('h2', {}, 'Engines'),
     engineBoxes.map(e => {
@@ -872,6 +983,8 @@ async function newBatchView() {
     preview,
     h('div', {class: 'toolbar'}, h('button', {class: 'primary', onclick: start}, 'Start the batch')),
     say);
+  if (foundText) say.say(foundText);
+  if (files.length) drawFiles();
   where.focus();
   update();
 }
@@ -903,7 +1016,7 @@ function driveText(joint) {
   const parts = [`k ${number(d.stiffness)} ${r ? 'N m/rad' : 'N/m'}`, `d ${number(d.damping)} ${r ? 'N m s/rad' : 'N s/m'}`,
     d.max_force === null ? 'no force limit' : `max ${number(d.max_force)} ${r ? 'N m' : 'N'}`];
   // What the checks make of it (stiffness: a position drive; damping only: a velocity drive), and what the
-  // PhysicsDriveAPI also writes: its type and target. An MjcActuator gives neither (inspect of 0.14.0 and older neither).
+  // PhysicsDriveAPI also writes: its type and target. An MjcActuator gives neither (inspect of 0.15.0 and older neither).
   const kind = d.kind === undefined ? null : d.kind ? `${d.kind} drive` : 'no stiffness or damping';
   const target = d.mode ? (d.kind === 'velocity' ? `target ${r ? `${number(d.target_velocity * 180 / Math.PI)} deg/s`
     : `${number(d.target_velocity)} m/s`}` : `target ${position(joint, d.target_position)}`) : null;
@@ -1057,7 +1170,7 @@ async function inspectView(spec) {
     }}, `${label} (${count})`);
   });
 
-  // The colliders of each body, and the physics materials, from the prims (inspect of 0.14.0 and older has none).
+  // The colliders of each body, and the physics materials, from the prims (inspect of 0.15.0 and older has none).
   const colliders = (d.prims || []).filter(p => p.collider);
   const collidersOf = new Map();
   for (const p of colliders) if (p.collider.body) collidersOf.set(p.collider.body, [...(collidersOf.get(p.collider.body) || []), p]);
@@ -1083,7 +1196,14 @@ async function inspectView(spec) {
     bodyRows.set(b.path, row);
     return row;
   });
-  if (d.prims) tree = makePrimTree(d, pickPrim);
+  // The prim picked, the search and the switch of the tree go into the page's address, without a new step in
+  // the history: back, forward and a reload show the tree as the user left it.
+  const keepInAddress = ({prim, find, all}) => {
+    if (mine !== viewNumber) return;
+    const href = inspectHref({...spec, prim: prim || undefined, find: find || undefined, all: all || undefined});
+    if (location.hash !== href) history.replaceState(history.state, '', href);
+  };
+  if (d.prims) tree = makePrimTree(d, pickPrim, {all: spec.all, find: spec.find}, keepInAddress);
 
   fill(main,
     h('h1', {}, d.name, h('span', {class: 'seg'}, ['physx', 'newton'].map(e =>
@@ -1157,6 +1277,8 @@ async function inspectView(spec) {
     tree ? tree.element : banner(`This inspection has no prims: the Python that ran inspect has proofmass-check ${d.tool.version}. `
       + 'Install the same version as the page in it.', true));
   viewer = makeViewer(canvas, d, marks, pick);
+  const kept = tree && spec.prim && d.prims.find(p => p.path === spec.prim);
+  if (kept) { tree.select(kept.path); pickPrim(kept); }
 
   // The replay of the run, when it has one (docs/gui.md, section 6.11). The page reads replay.bin whole.
   if (r && r.replay) {
@@ -1176,5 +1298,6 @@ async function inspectView(spec) {
   }
 }
 
-window.addEventListener('hashchange', () => { viewNumber += 1; route(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { leave(false); viewNumber += 1; route(); window.scrollTo(0, 0); });
+window.addEventListener('pagehide', () => leave(true));
 route();

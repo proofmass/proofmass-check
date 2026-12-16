@@ -23,7 +23,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from proofmass_check import __version__, engines
-from proofmass_check.gui import batches, brand, inspector, report, runs
+from proofmass_check.gui import batches, brand, inspector, picker, report, runs
 from proofmass_check.gui import settings as gui_settings
 from proofmass_check.rules import SPEC_VERSION
 
@@ -38,6 +38,7 @@ TYPES = {
 FONT = re.compile(r"fonts/[a-z0-9-]+\.woff2")  # the fonts of proofmass.com, in static/fonts (SIL OFL 1.1)
 MAX_BODY = 1_000_000  # bytes: a request body is a short JSON object
 LOOPBACK = "127.0.0.1"  # the address the server listens on, unless --host gives another
+RECENT = 8  # folders the user opened, kept in the settings file to open again after a restart
 # The page runs only its own files. The token is in the page's URL, so no page it links to may
 # receive that URL as a referrer.
 HEADERS = {
@@ -62,13 +63,18 @@ class App:
     """What the server keeps between requests: the token, the folders opened in this session, and the batches.
 
     settings_path: the file of the GUI's settings. workspace: a workspace for this session only, in
-    place of the one in the settings.
+    place of the one in the settings. can_pick: whether the page may open a dialog of the operating
+    system to choose a path (picker.py): only a server on a loopback address with a screen can.
     """
 
-    def __init__(self, token: str, settings_path: Path | None = None, workspace: Path | None = None):
+    def __init__(
+        self, token: str, settings_path: Path | None = None, workspace: Path | None = None, can_pick: bool = False
+    ):
         self.token = token
         self.folders: dict[str, runs.Folder] = {}
         self._lock = threading.Lock()
+        self.settings_lock = threading.Lock()  # one write of the settings file at a time
+        self.can_pick = can_pick
         self._next_id = 1
         self._ended: dict[Path, int] = {}  # a batch's folder: how many of its assets had ended when it was read
         self.settings_path = settings_path or gui_settings.settings_file()
@@ -126,6 +132,18 @@ class App:
         with self._lock:
             self.folders.pop(folder_id, None)
 
+    def remember(self, path: Path) -> None:
+        """Put a folder the user opened first among the recent folders of the settings file."""
+        with self.settings_lock:
+            found = gui_settings.load(self.settings_path)  # the file's own workspace, not this session's
+            found.recent = [str(path), *(p for p in found.recent if p != str(path))][:RECENT]
+            gui_settings.save(found, self.settings_path)
+
+    def recent(self) -> list[str]:
+        """The recent folders that are not open now and still exist, the newest first."""
+        opened = {str(folder.path) for folder in list(self.folders.values())}
+        return [p for p in gui_settings.load(self.settings_path).recent if p not in opened and Path(p).is_dir()]
+
     def folder(self, folder_id) -> runs.Folder:
         try:
             return self.folders[folder_id]
@@ -158,6 +176,8 @@ class App:
             "spec_version": SPEC_VERSION,
             "checks": dict(runs.TITLES),  # what each check and scenario does, for the column headers
             "folders": [self.folder_json(folder_id) for folder_id in list(self.folders)],
+            "recent": self.recent(),
+            "can_pick": self.can_pick,
         }
 
 
@@ -185,7 +205,13 @@ class Handler(BaseHTTPRequestHandler):
         if not self._origin_ok():
             return self._send_json(HTTPStatus.FORBIDDEN, {"error": "the request comes from another site"})
         if not hmac.compare_digest(self.headers.get("X-Token", ""), self.app.token):
-            return self._send_json(HTTPStatus.FORBIDDEN, {"error": "no token, or a wrong one"})
+            return self._send_json(
+                HTTPStatus.FORBIDDEN,
+                {
+                    "error": "no token, or a wrong one. If proofmass-check gui started again, open the new "
+                    "address it printed in its terminal"
+                },
+            )
         try:
             body = self._body() if method == "POST" else {}
             status, kind, payload = self._api(method, url.path, parse_qs(url.query), body)
@@ -237,6 +263,7 @@ class Handler(BaseHTTPRequestHandler):
         routes = {
             ("GET", "/api/state"): lambda: self.app.state(),
             ("POST", "/api/open"): lambda: self._open(body),
+            ("POST", "/api/pick"): lambda: self._pick(body),
             ("POST", "/api/reload"): lambda: self.app.folder_json(
                 self.app.open(self.app.folder(body.get("folder")).path)
             ),
@@ -274,9 +301,25 @@ class Handler(BaseHTTPRequestHandler):
         if not path:
             raise ApiError(HTTPStatus.BAD_REQUEST, "give the path of a folder")
         try:
-            return self.app.folder_json(self.app.open(path))
+            folder_id = self.app.open(path)
         except OSError as e:
             raise ApiError(HTTPStatus.BAD_REQUEST, str(e)) from None
+        self.app.remember(self.app.folder(folder_id).path)
+        return self.app.folder_json(folder_id)
+
+    def _pick(self, body: dict) -> dict:
+        """A path from a dialog of the operating system (picker.py): {"path": the path, or None if cancelled}."""
+        if not self.app.can_pick:
+            raise ApiError(HTTPStatus.CONFLICT, "this server cannot open a dialog here: type the path")
+        kind = body.get("kind")
+        if kind not in picker.DIALOGS:
+            raise ApiError(HTTPStatus.BAD_REQUEST, f"kind is one of {', '.join(picker.DIALOGS)}")
+        try:
+            return {"path": picker.pick(kind, str(body.get("start", "")))}
+        except picker.BusyError as e:
+            raise ApiError(HTTPStatus.CONFLICT, str(e)) from None
+        except OSError as e:
+            raise ApiError(HTTPStatus.INTERNAL_SERVER_ERROR, f"the dialog did not open: {e}") from None
 
     def _close(self, body: dict) -> dict:
         self.app.close(body.get("folder"))
@@ -330,16 +373,20 @@ class Handler(BaseHTTPRequestHandler):
         }
 
     def _save_settings(self, body: dict) -> dict:
-        found = self.app.settings()
+        """Save the Pythons, and the workspace unless --workspace gave this session its own: that one stays out
+        of the file, and the file keeps the workspace it had."""
         pythons = body.get("pythons", {})
         if not isinstance(pythons, dict) or not set(pythons) <= set(engines.ENGINES):
             raise ApiError(HTTPStatus.BAD_REQUEST, f"a Python is set for one of {', '.join(engines.ENGINES)}")
-        found.pythons = {k: str(v).strip().strip('"') for k, v in pythons.items() if str(v).strip()}
-        workspace = str(body.get("workspace", found.workspace)).strip().strip('"')
-        if not workspace:
-            raise ApiError(HTTPStatus.BAD_REQUEST, "give the workspace folder")
-        found.workspace = workspace
-        gui_settings.save(found, self.app.settings_path)
+        with self.app.settings_lock:
+            found = gui_settings.load(self.app.settings_path)
+            found.pythons = {k: str(v).strip().strip('"') for k, v in pythons.items() if str(v).strip()}
+            if self.app.workspace is None:
+                workspace = str(body.get("workspace", found.workspace)).strip().strip('"')
+                if not workspace:
+                    raise ApiError(HTTPStatus.BAD_REQUEST, "give the workspace folder")
+                found.workspace = workspace
+            gui_settings.save(found, self.app.settings_path)
         return self._settings()
 
     def _check_python(self, body: dict) -> dict:
@@ -430,7 +477,11 @@ def serve(
 
     When the server stops, it stops the worker that runs, so no engine runs on without the GUI.
     """
-    app = App(secrets.token_urlsafe(24), workspace=workspace.resolve() if workspace else None)
+    app = App(
+        secrets.token_urlsafe(24),
+        workspace=workspace.resolve() if workspace else None,
+        can_pick=is_loopback(host) and picker.available(),
+    )
     for folder in folders:
         app.open(folder)
     server = make_server(app, port, host)

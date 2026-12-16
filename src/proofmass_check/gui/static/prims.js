@@ -13,7 +13,9 @@ const PHYSICS_ATTRIBUTE = /^(physics|physx|mjc|newton)/;
 
 // d: what inspect gives. onPick(prim): a click on a prim in the tree. It gives {element, select(path)}:
 // select() marks a prim picked elsewhere, in the 3D view or a table, and scrolls only the tree.
-function makePrimTree(d, onPick) {
+// shown: {all, find}, the switch and the search to start with. onShown({prim, find, all}): what the tree
+// shows changed, for the page to keep in its address.
+function makePrimTree(d, onPick, shown = {}, onShown = () => {}) {
   const prims = d.prims;
   const byPath = new Map(prims.map(p => [p.path, p]));
   const parentOf = path => path.slice(0, path.lastIndexOf('/')) || '/';
@@ -44,9 +46,10 @@ function makePrimTree(d, onPick) {
     p.type === 'PhysicsScene' ? 'scene' : null,
   ].filter(Boolean);
 
-  let mode = 'physics';
-  let query = '';
+  let mode = shown.all ? 'all' : 'physics';
+  let query = (shown.find || '').trim().toLowerCase();
   let selected = null;
+  const told = () => onShown({prim: selected, find: search.value.trim(), all: mode === 'all'});
   // Folded at first: a prim with children that is not a physics prim, such as the looks of a render, and one
   // with more than FOLD_PAST children and no body or joint among them, such as the hulls of a convex
   // decomposition. LeKiwi's 80 joints in one scope stay open.
@@ -194,6 +197,7 @@ function makePrimTree(d, onPick) {
     drawPanel();
     const row = rowOf.get(path);
     if (row) box.scrollTop = row.offsetTop - box.clientHeight / 2;  // the tree only, never the page
+    told();
     if (fromTree) onPick(p);
   }
 
@@ -203,11 +207,12 @@ function makePrimTree(d, onPick) {
     mode = name;
     modeLinks();
     drawTree();
+    told();
   }}, `${name === 'physics' ? 'Physics prims' : 'All prims'} (${counts[name]})`));
   const modeLinks = () => links.forEach((a, i) => a.classList.toggle('on', ['physics', 'all'][i] === mode));
   modeLinks();
   const search = h('input', {type: 'text', placeholder: 'Find a prim by name or type', 'aria-label': 'Find a prim by name or type',
-    oninput: e => { query = e.target.value.trim().toLowerCase(); drawTree(); }});
+    value: shown.find || '', oninput: e => { query = e.target.value.trim().toLowerCase(); drawTree(); told(); }});
 
   drawTree();
   drawPanel();
