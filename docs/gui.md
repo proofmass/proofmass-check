@@ -830,11 +830,16 @@ the inspector (section 4.1). `player.js` reads the file and plays it; `viewer3d.
 - **Newton:** the note from section 6.7 on every Newton run.
 - **Settings:** a banner on every screen of a run whose settings are not the spec's.
 - **Errors:** the error from `results.json`, and the last lines of `run.log`.
-- Light and dark themes. The matrix and the tables work with the keyboard.
-- **Look:** that of proofmass.com and its reports: the Proofmass logo, Archivo for text and
-  headings, IBM Plex Mono for codes and values, one safety orange, square corners and 1 px rules.
-  The fonts come with the package and from the page's own server (SIL OFL 1.1, see NOTICE), so
-  the page still loads nothing from another computer.
+- The matrix and the tables work with the keyboard. The page fits a narrow window: the bar takes
+  two lines and leaves out the path, which the page's title gives.
+- **Look:** that of proofmass.com's "Work with us": graphite, whatever the system's theme, with
+  the Proofmass logo, Archivo for text and, condensed and heavy, the headings, IBM Plex Mono for
+  codes and values, one safety orange, square corners and 1 px rules. The main action is the
+  site's orange button, and a button that leads on (New batch, Open folder, Start the batch) has
+  its arrow. The 3D view and the replay's chart are ash, a lit window on the graphite, as the
+  site's 3D views. The HTML report keeps the light paper of the site's reports, for print. The
+  fonts come with the package and from the page's own server (SIL OFL 1.1, see NOTICE), so the
+  page still loads nothing from another computer.
 
 ## 8. Phases
 

@@ -12,7 +12,7 @@ function makeViewer(canvas, data, marks, onPick) {
   // marks: {joint name: 'fail' or 'close'}, from the measurements of a run. onPick(name) when a
   // click lands on a joint.
   const color = name => {
-    const hex = getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888888';
+    const hex = getComputedStyle(canvas).getPropertyValue(name).trim() || '#888888';  // the view's own colours (app.css)
     const n = parseInt(hex.slice(1), 16);
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   };
