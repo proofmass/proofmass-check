@@ -3,6 +3,7 @@
 import dataclasses
 
 from proofmass_check.checks import TITLES
+from proofmass_check.model import Mimic
 from proofmass_check.plan import make_plan
 from proofmass_check.rules import Settings
 
@@ -123,6 +124,36 @@ def test_fingers_without_a_gripper_site_are_noted(gripper, arm):
     assert any("look like a gripper's fingers" in n and "GRIP and SHAKE do not run" in n for n in plan.notes)
     assert make_plan(gripper, "physx", ALL, Settings()).gripper_without_site == ()
     assert make_plan(arm, "physx", ALL, Settings()).gripper_without_site == ()
+
+
+def _rockers(rocker, wheels_on_rockers=True):
+    """The rover of the rocker fixture with two rockers on its base in place of the bogie, the right one following
+    the left one (a mimic), as a rover's differential couples them. The wheels hang from the rockers, or stay on
+    the base."""
+    bogie = rocker.joint("bogie_joint")
+    left = dataclasses.replace(bogie, name="rocker_l_joint", body1="/rover/rocker_l")
+    right = dataclasses.replace(left, name="rocker_r_joint", body1="/rover/rocker_r", mimic=Mimic(left.name, 1.0))
+    hang = {"left_wheel_joint": "/rover/rocker_l", "right_wheel_joint": "/rover/rocker_r"} if wheels_on_rockers else {}
+    joints = [dataclasses.replace(j, body0=hang.get(j.name, j.body0)) for j in rocker.joints if j is not bogie]
+    bodies = {path: b for path, b in rocker.bodies.items() if path != bogie.body1}
+    for side in "lr":
+        path = f"/rover/rocker_{side}"
+        bodies[path] = dataclasses.replace(rocker.bodies[bogie.body1], path=path, name=f"rocker_{side}")
+    return dataclasses.replace(rocker, joints=(*joints, left, right), bodies=bodies)
+
+
+def test_a_rover_differential_is_not_a_gripper(rocker):
+    """Leo Rover's URDF couples its rockers by a mimic, as its differential does, and each rocker carries wheels."""
+    assert make_plan(_rockers(rocker), "physx", ALL, Settings()).gripper_without_site == ()
+    undescribed = dataclasses.replace(_rockers(rocker), wheeled=None)  # wheels known only by how they look
+    assert make_plan(undescribed, "physx", ALL, Settings()).gripper_without_site == ()
+    # the same pair with no wheel below it still looks like a gripper's fingers
+    bare = _rockers(rocker, wheels_on_rockers=False)
+    assert make_plan(bare, "physx", ALL, Settings()).gripper_without_site == ("rocker_l_joint", "rocker_r_joint")
+    # a leader that is not one of the asset's joints, as a D6 joint the reader split into axes
+    right = dataclasses.replace(bare.joint("rocker_r_joint"), mimic=Mimic("d6_joint", 1.0))
+    split = dataclasses.replace(bare, joints=tuple(right if j.name == right.name else j for j in bare.joints))
+    assert make_plan(split, "physx", ALL, Settings()).gripper_without_site == ("rocker_r_joint",)
 
 
 def _with_parts(asset, *parts):

@@ -159,7 +159,8 @@ drive) gets a note that names them, and `wheels_without_mobile` in `results.json
 checks do not run on it. In the same way, an asset without a gripper site whose joints look like a
 gripper's fingers (a joint that others follow, or driven sliding joints with limits on one body that
 move along one line) gets a note, and `gripper_without_site` lists them: GRIP and SHAKE do not run
-on it. A wheeled robot whose driven wheels have no force limit (a drive `maxForce` that is not set, infinite,
+on it. A joint that others follow is not a finger when it or its follower is a wheel or carries one,
+as a rover's rockers coupled as a differential do. A wheeled robot whose driven wheels have no force limit (a drive `maxForce` that is not set, infinite,
 or the largest float, 3.4e38, as Isaac Sim writes it) gets a note, and `wheels_without_force_limit` lists them: their motors give any torque, so no check
 tests whether they can move the robot. When LOAD
 finds that the engine did not build every joint, every other check reports `N/A`.

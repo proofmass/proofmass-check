@@ -219,11 +219,14 @@ def _unlimited_wheels(asset: Asset) -> list[str]:
 
 def _fingers(asset: Asset) -> list[str]:
     """Joints that look like a gripper's fingers: a joint that others follow (a mimic) and its followers, or
-    driven sliding joints with limits on one body that move along one line, as a pair of fingers. It decides
-    nothing but a note."""
+    driven sliding joints with limits on one body that move along one line, as a pair of fingers. A mimic pair
+    that is a wheel or carries one is a suspension, such as a rover's rockers coupled as a differential, not
+    fingers. It decides nothing but a note."""
     names = set()
+    by_name = {j.name: j for j in asset.joints}  # a leader can be a prim the reader split or did not read
     for j in asset.joints:
-        if j.mimic:
+        pair = (j, by_name.get(j.mimic.leader)) if j.mimic else ()
+        if pair and not any(p is not None and _carries_a_wheel(asset, p) for p in pair):
             names |= {j.name, j.mimic.leader}
     sliders = [j for j in asset.joints if j.kind == "prismatic" and j.limited and j.drive_kind == "position"
                and j.direction is not None]  # fmt: skip
@@ -232,6 +235,14 @@ def _fingers(asset: Asset) -> list[str]:
             if a is not b and a.body0 == b.body0 and abs(float(a.direction @ b.direction)) > 0.9:
                 names |= {a.name, b.name}
     return [j.name for j in asset.joints if j.name in names]
+
+
+def _carries_a_wheel(asset: Asset, joint: Joint) -> bool:
+    """True when the joint is a wheel or a wheel turns below it: a wheel of the robot's description, or a joint
+    that looks like one."""
+    described = {w.name for w in asset.wheeled.wheels} if asset.wheeled else set()
+    below = set(asset.carried(joint.body1))
+    return any((j is joint or j.body0 in below) and (j.name in described or is_wheel_joint(j)) for j in asset.joints)
 
 
 def _looks_like_a_wheel(joint: Joint) -> bool:

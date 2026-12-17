@@ -15,6 +15,12 @@ and the spec version.
   with the same verdict. Of PhysX's numbers for LeKiwi, only HOLD's changed from spec 0.12 to 0.16,
   most likely by spec 0.15's base hold (0.13.0). The DRIVE number there, PhysX 14.5 deg, holds. No
   check's rule or number changes.
+- "grip not checked" named a rover's rockers as a gripper's fingers: a joint that another one follows
+  (a mimic) looked like a finger, and a rover's differential couples its rockers that way. Leo
+  Rover's URDF from fictionlab got the note, and so would JPL's Open Source Rover as ProofmassEngine
+  builds it. A mimic pair whose joint or follower is a wheel or carries one is now a suspension,
+  not fingers (docs/spec.md, section 3). The note changes no verdict, so the spec version stays
+  0.16.
 
 ## [0.15.1] - 2026-12-16
 
