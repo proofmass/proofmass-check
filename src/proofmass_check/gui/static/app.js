@@ -1198,11 +1198,27 @@ async function inspectView(spec) {
   });
   // The prim picked, the search and the switch of the tree go into the page's address, without a new step in
   // the history: back, forward and a reload show the tree as the user left it.
-  const keepInAddress = ({prim, find, all}) => {
+  let address = {prim: spec.prim, find: spec.find, all: spec.all, look: spec.look};
+  const keepInAddress = changes => {
     if (mine !== viewNumber) return;
-    const href = inspectHref({...spec, prim: prim || undefined, find: find || undefined, all: all || undefined});
+    address = {...address, ...changes};
+    const href = inspectHref({...spec, ...Object.fromEntries(Object.entries(address).map(([k, v]) => [k, v || undefined]))});
     if (location.hash !== href) history.replaceState(history.state, '', href);
   };
+  // What the 3D view shows (docs/gui.md, section 6.6): the colliders, which the checks test, the render meshes,
+  // which show what the asset looks like, or both, the colliders see-through. It goes into the address too.
+  const LOOKS = [['colliders', 'Colliders'], ['both', 'Both'], ['render', 'Render meshes']];
+  let look = LOOKS.some(([name]) => name === spec.look) ? spec.look : 'both';
+  const lookLinks = LOOKS.map(([name, label]) => h('a', {href: '#', onclick: e => { e.preventDefault(); chooseLook(name); }}, label));
+  const chooseLook = name => {
+    look = name;
+    lookLinks.forEach((a, i) => a.classList.toggle('on', LOOKS[i][0] === name));
+    if (viewer) viewer.setLook(name);
+    keepInAddress({look: name === 'both' ? undefined : name});
+  };
+  const lookSwitch = h('span', {class: 'seg', role: 'group', 'aria-label': 'Show in the 3D view', hidden: true}, lookLinks);
+  const lookNote = h('span', {class: 'muted'});
+  lookLinks.forEach((a, i) => a.classList.toggle('on', LOOKS[i][0] === look));
   if (d.prims) tree = makePrimTree(d, pickPrim, {all: spec.all, find: spec.find}, keepInAddress);
 
   fill(main,
@@ -1218,11 +1234,12 @@ async function inspectView(spec) {
     sets.length ? h('p', {class: 'sub'}, 'Variant sets: ', sets.map(([k, vs]) => `${k} (${vs.join(', ')})`).join('; ')) : null,
     runName ? banner(`Joints are marked by the measurements of the run ${runName}: ${marked} failed. `
       + 'Red: a measurement failed. Amber: it passed close to its limit.', true) : null,
+    h('div', {class: 'toolbar'}, lookSwitch, lookNote),
     slot,
     h('p', {class: 'sub'}, 'Drag to turn, Shift+drag to move, the wheel to zoom, double-click to reset. '
       + 'Click a joint here or in the table to find it and see its range: an arc or a segment, with a tick at the file pose. '
-      + 'The view shows the colliders, which are what the engine collides. Dashed: the box GRIP closes on. '
-      + 'Below this view, a smaller one stays in the corner.'),
+      + 'Colliders are what the engine collides, which the checks test; render meshes show what the asset looks like, '
+      + 'and no check reads them. Dashed: the box GRIP closes on. Below this view, a smaller one stays in the corner.'),
     playerBox,
     h('h2', {}, 'Plan', h('span', {class: 'muted'}, `for ${engine}`)),
     banner(EXPECTED_NOTE, true),
@@ -1277,6 +1294,8 @@ async function inspectView(spec) {
     tree ? tree.element : banner(`This inspection has no prims: the Python that ran inspect has proofmass-check ${d.tool.version}. `
       + 'Install the same version as the page in it.', true));
   viewer = makeViewer(canvas, d, marks, pick);
+  viewer.setLook(look);
+  loadMeshes();  // not awaited: the replay below reads at the same time
   const kept = tree && spec.prim && d.prims.find(p => p.path === spec.prim);
   if (kept) { tree.select(kept.path); pickPrim(kept); }
 
@@ -1295,6 +1314,26 @@ async function inspectView(spec) {
   } else if (spec.play) {
     fill(playerBox, banner(r ? 'This run has no replay. Run it with --replay, or tick Replay in a new batch, to record one.'
       : 'The run of this replay is not open any more: open its folder again.', true));
+  }
+
+  // The render meshes of the inspection, from the server (inspect --render-meshes), drawn with WebGL (meshgl.js).
+  async function loadMeshes() {
+    const given = d.render_meshes || {missing: 'the server gave no render meshes'};
+    if (!given.id) { lookNote.textContent = `No render meshes: ${given.missing}.`; return; }
+    if (!given.triangles) { lookNote.textContent = 'The asset has no render meshes: the view shows the colliders.'; return; }
+    const count = `${given.triangles.toLocaleString('en')} triangles in ${given.meshes} render mesh${given.meshes === 1 ? '' : 'es'}`;
+    lookNote.textContent = `Reading ${count}…`;
+    try {
+      const res = await api(`/api/render-meshes?id=${encodeURIComponent(given.id)}`);
+      const meshes = parseRenderMeshes(await res.arrayBuffer());
+      if (mine !== viewNumber) return;
+      const reason = viewer.setMeshes(meshes);
+      if (reason) { lookNote.textContent = `The render meshes cannot be drawn: ${reason}.`; return; }
+      lookSwitch.hidden = false;
+      lookNote.textContent = count;
+    } catch (e) {
+      if (mine === viewNumber) lookNote.textContent = `The render meshes cannot be shown: ${e.message}`;
+    }
   }
 }
 

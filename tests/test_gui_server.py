@@ -375,5 +375,9 @@ def test_inspect_an_asset(gui, tmp_path):
     arm = usd_assets.arm(tmp_path / "arm.usda")
     found = api(port, "POST", "/api/inspect", {"file": str(arm), "engine": "newton"})
     assert found["engine"] == "newton" and [j["name"] for j in found["joints"]] == ["root_joint", "arm_joint"]
+    status, headers, text = request(port, "GET", f"/api/render-meshes?id={found['render_meshes']['id']}")
+    assert status == 200 and headers["Content-Type"] == "application/octet-stream" and text.startswith("PMMESHES")
+    status, _, text = request(port, "GET", "/api/render-meshes?id=0123456789abcdef")
+    assert status == 404 and json.loads(text)["error"].startswith("no render meshes of this inspection")
     status, _, text = request(port, "POST", "/api/inspect", {"file": str(tmp_path / "none.usda")})
     assert status == 400 and json.loads(text)["error"].startswith("no USD file")
