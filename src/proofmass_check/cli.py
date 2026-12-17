@@ -80,6 +80,10 @@ def _parser() -> argparse.ArgumentParser:
     inspect.add_argument("--variant", action="append", default=[], metavar="SET=VALUE", help="as for run")
     inspect.add_argument("--no-floor", action="store_true", help="as for run")
     inspect.add_argument("--geometry", action="store_true", help="add the colliders, for a 3D view")
+    inspect.add_argument(
+        "--render-meshes", type=Path, metavar="FILE",
+        help="write the render meshes, for a 3D view, to FILE (binary, render_meshes.py); the JSON gives their counts",
+    )  # fmt: skip
     inspect.add_argument("--out", type=Path, help="write the JSON to this file (default: stdout)")
     inspect.set_defaults(func=_inspect)
 
@@ -133,7 +137,7 @@ def _inspect(args) -> int:
         print(f"proofmass-check: no file {args.asset}", file=sys.stderr)
         return ERROR
     try:
-        from proofmass_check import inspection, usd_reader
+        from proofmass_check import inspection, render_meshes, usd_reader
     except ImportError as e:
         print(
             f"proofmass-check: inspect needs pxr ({e}). Install proofmass-check[usd] in this Python. In Isaac "
@@ -144,6 +148,8 @@ def _inspect(args) -> int:
     settings = Settings(floor=not args.no_floor)
     try:
         data = inspection.inspect_asset(args.asset, args.engine, args.variant, settings, args.geometry)
+        if args.render_meshes:
+            data["render_meshes"] = _render_meshes(render_meshes, args.asset, data["variants"], args.render_meshes)
     except usd_reader.AssetError as e:
         print(f"proofmass-check: {e}", file=sys.stderr)
         return ERROR
@@ -154,6 +160,19 @@ def _inspect(args) -> int:
     else:
         print(text)
     return PASSED
+
+
+def _render_meshes(module, asset: Path, variants: dict, out: Path) -> dict:
+    """Write the render meshes to out, and give their counts. They only show what the asset looks like, so a mesh
+    that cannot be read does not stop inspect: then no file is written, and `missing` says why."""
+    try:
+        header, points, triangles = module.read(asset, variants)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        module.write(out, header, points, triangles)
+    except (RuntimeError, ValueError, IndexError, OSError) as e:  # USD's errors are RuntimeErrors
+        out.unlink(missing_ok=True)
+        return {"missing": f"the render meshes could not be read: {e}"}
+    return {"meshes": len(header["meshes"]), "points": header["points"], "triangles": header["triangles"]}
 
 
 def _describe_wheels(args) -> int:

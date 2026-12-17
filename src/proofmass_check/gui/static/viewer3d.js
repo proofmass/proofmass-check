@@ -6,7 +6,8 @@
    A replay moves each body to the pose of a frame, with show() (section 6.11).
 
    No library: the triangles are sorted from far to near and filled on a 2D canvas. That is enough
-   for colliders, which are convex hulls of a few dozen faces. Z is up, as in the spec. */
+   for colliders, which are convex hulls of a few dozen faces. Z is up, as in the spec. The render
+   meshes, of hundreds of thousands of triangles, come from meshgl.js (setMeshes), drawn under the rest. */
 
 function makeViewer(canvas, data, marks, onPick) {
   // marks: {joint name: 'fail' or 'close'}, from the measurements of a run. onPick(name) when a
@@ -152,9 +153,11 @@ function makeViewer(canvas, data, marks, onPick) {
   let chosenBody = null;  // a body picked in the page, tinted
   let frame = null;
   let shown = [];  // where each joint's pivot is on the canvas, for a click
+  let meshLayer = null;  // the render meshes (meshgl.js), when the page gave them
+  let look = 'colliders';  // what the view shows: 'colliders', 'both' (the colliders see-through), or 'render'
 
   const palette = () => ({
-    part: color('--part'), fg: color('--fg'), dim: color('--dim'), grid: color('--grid'), accent: color('--accent'),
+    part: color('--part'), collider: color('--collider'), fg: color('--fg'), dim: color('--dim'), grid: color('--grid'), accent: color('--accent'),
     bad: color('--bad'), warn: color('--warn'), ok: color('--ok'), x: color('--ax-x'), y: color('--ax-y'), z: color('--ax-z'),
   });
 
@@ -250,7 +253,7 @@ function makeViewer(canvas, data, marks, onPick) {
       }
     }
 
-    // The colliders, and the grip box of a replay, far to near. A face is lit by how much it faces the camera.
+    // The bodies tinted: the body of a joint marked by a run, and the body or joint picked.
     const shownJoints = joints.map(placeJoint);
     const chosen = selected ? shownJoints.find(j => j.name === selected) : null;
     const tinted = new Map();
@@ -259,20 +262,32 @@ function makeViewer(canvas, data, marks, onPick) {
     }
     if (chosen && chosen.body1) tinted.set(chosen.body1, colours.accent);
     if (chosenBody) tinted.set(chosenBody, colours.accent);
-    const solids = placed().concat(overlay && overlay.box ? boxTriangles(overlay.box) : []);
+
+    // The render meshes, under the rest, when the view shows them. Over them, the colliders are see-through.
+    const meshes = Boolean(meshLayer && meshLayer.draw && look !== 'colliders' && meshLayer.draw({
+      width, height, ratio, camera: b, focal, near, far: camera.distance + view.span * 4,
+      poseOf, tintOf: path => tinted.get(path),
+    }));
+    if (meshes) ctx.drawImage(meshLayer.canvas, 0, 0, width, height);
+
+    // The colliders, and the grip box of a replay, far to near. A face is lit by how much it faces the camera.
+    const solids = (meshes && look === 'render' ? [] : placed()).concat(overlay && overlay.box ? boxTriangles(overlay.box) : []);
     const faces = [];
     for (const t of solids) {
       const facing = dot(t.n, unit(sub(b.eye, t.p[0])));
       if (facing <= 0) continue;  // it faces away from the camera
       const v = t.p.map(toView);
       if (v.some(p => p[2] < near)) continue;
-      faces.push({v, depth: (v[0][2] + v[1][2] + v[2][2]) / 3, light: 0.35 + 0.65 * facing, tint: t.box ? colours.accent : tinted.get(t.body)});
+      faces.push({v, depth: (v[0][2] + v[1][2] + v[2][2]) / 3, light: 0.35 + 0.65 * facing, box: t.box,
+        tint: t.box ? colours.accent : tinted.get(t.body)});
     }
     faces.sort((a, c) => c.depth - a.depth);
     for (const f of faces) {
-      const rgb = (f.tint ? colours.part.map((c, i) => c * 0.45 + f.tint[i] * 0.55) : colours.part).map(c => c * f.light);
+      const see = meshes && !f.box;
+      const base = see ? colours.collider : colours.part;
+      const rgb = (f.tint ? base.map((c, i) => c * 0.45 + f.tint[i] * 0.55) : base).map(c => c * f.light);
       const [a, c, d] = f.v.map(toScreen);
-      ctx.fillStyle = css(rgb);
+      ctx.fillStyle = css(rgb, see ? 0.16 : 1);
       ctx.strokeStyle = css(rgb);
       ctx.lineWidth = 0.6;
       ctx.beginPath();
@@ -281,7 +296,7 @@ function makeViewer(canvas, data, marks, onPick) {
       ctx.lineTo(d[0], d[1]);
       ctx.closePath();
       ctx.fill();
-      ctx.stroke();
+      if (!see) ctx.stroke();  // the edge hides the seam between two faces; see-through, it would draw every edge of a hull
     }
 
     // The joints: an axis through each pivot. A gripper site: its grasp centre and closing axis.
@@ -523,6 +538,16 @@ function makeViewer(canvas, data, marks, onPick) {
   draw();
 
   return {
+    // The render meshes, as parseRenderMeshes gives them. Gives null, or why the view cannot draw them.
+    setMeshes(meshes) {
+      const layer = makeMeshLayer(meshes, color('--part'));
+      if (layer.reason) return layer.reason;
+      meshLayer = layer;
+      redraw();
+      return null;
+    },
+    // What the view shows: 'colliders', 'both' or 'render'.
+    setLook(name) { look = name; redraw(); },
     select(name) { selected = name; redraw(); },
     selectBody(path) { chosenBody = path; redraw(); },
     // A frame of a replay: newPoses maps a body path to its pose (rows [r0 r1 r2 t]), or null for the

@@ -276,6 +276,7 @@ class Handler(BaseHTTPRequestHandler):
             ),
             ("POST", "/api/report"): lambda: self._report(body),
             ("POST", "/api/inspect"): lambda: self.app.inspector.inspect(body, self.app.settings()),
+            ("GET", "/api/render-meshes"): lambda: self._render_meshes(_one(query, "id")),
             ("GET", "/api/settings"): lambda: self._settings(),
             ("POST", "/api/settings"): lambda: self._save_settings(body),
             ("POST", "/api/check-python"): lambda: self._check_python(body),
@@ -339,6 +340,13 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(HTTPStatus.NOT_FOUND, str(e)) from None
         except ValueError as e:
             raise ApiError(HTTPStatus.CONFLICT, str(e)) from None
+
+    def _render_meshes(self, mesh_id: str) -> tuple[HTTPStatus, str, bytes]:
+        """The render meshes of an inspection the server keeps (docs/gui.md, section 6.6). The page reads them whole."""
+        try:
+            return HTTPStatus.OK, "application/octet-stream", self.app.inspector.render_meshes(mesh_id)
+        except (KeyError, OSError):
+            raise ApiError(HTTPStatus.NOT_FOUND, "no render meshes of this inspection: inspect again") from None
 
     def _report(self, body: dict) -> tuple[HTTPStatus, str, str]:
         chosen = self._runs(body, at_least=1)

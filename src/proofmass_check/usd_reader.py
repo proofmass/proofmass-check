@@ -406,16 +406,22 @@ def _mesh_collider(prim: Usd.Prim, rel: Gf.Matrix4d) -> Hull | Sphere:
 
 
 def _triangles(mesh: UsdGeom.Mesh) -> np.ndarray:
-    """A mesh's faces as triangles. A polygon is fanned from its first corner."""
-    indices = np.array(mesh.GetFaceVertexIndicesAttr().Get())
-    counts = np.array(mesh.GetFaceVertexCountsAttr().Get())
+    """A mesh's faces as triangles, (n, 3). A polygon is fanned from its first corner."""
+    return fan(np.array(mesh.GetFaceVertexIndicesAttr().Get()), np.array(mesh.GetFaceVertexCountsAttr().Get()))
+
+
+def fan(indices: np.ndarray, counts: np.ndarray) -> np.ndarray:
+    """Faces of `counts` corners, written one after another in `indices`, as triangles fanned from each face's
+    first corner, face after face. A face of fewer than 3 corners gives none. In numpy, not in a loop: a render
+    mesh from CAD can have a million faces of 4 corners."""
+    indices, counts = np.asarray(indices, np.int64), np.asarray(counts, np.int64)
     if np.all(counts == 3):
         return indices.reshape(-1, 3)
-    triangles, start = [], 0
-    for count in counts:
-        triangles += [(indices[start], indices[start + i], indices[start + i + 1]) for i in range(1, count - 1)]
-        start += count
-    return np.array(triangles)
+    starts = np.cumsum(counts) - counts
+    made = np.maximum(counts - 2, 0)  # triangles of each face
+    first = np.repeat(starts, made)  # each triangle's face's first corner
+    step = np.arange(made.sum()) - np.repeat(np.cumsum(made) - made, made) + 1  # 1, 2, ... in each face
+    return np.stack([indices[first], indices[first + step], indices[first + step + 1]], axis=1)
 
 
 @dataclass(frozen=True, eq=False)

@@ -30,7 +30,7 @@
    (its .viewer). viewer3d.js and player.js read these from their own canvas. Contrast on the ash: text 13.4,
    dim 5.7; --accent is the site's 3D orange (--v-accent). */
 canvas.viewer,canvas.force-chart{
-  --view:#F4F4F1; --line:#D3D3CF; --grid:#DCDBD6; --part:#C9C7C1;
+  --view:#F4F4F1; --line:#D3D3CF; --grid:#DCDBD6; --part:#C9C7C1; --collider:#2F5F9A;
   --fg:#141414; --muted:#403F3C; --dim:#53524E; --accent:#E85D0E;
   --ok:#1E6B34; --bad:#A3221B; --warn:#8A5300; --ax-x:#C8302A; --ax-y:#2E8B3E; --ax-z:#2F5FBF;
 }
@@ -86,7 +86,7 @@ h2{font-size:30px;line-height:1;font-weight:800;font-stretch:64%;letter-spacing:
 h2::before{content:"";align-self:center;flex:none;width:10px;height:10px;background:var(--fill)}
 h2 .muted{font-weight:400;font-stretch:100%;font-size:14px;letter-spacing:normal;line-height:1.4}
 h2 button{font-size:14px;letter-spacing:normal}
-.sub{color:var(--muted);font-size:15px}
+.sub{color:var(--muted);font-size:15px;overflow-wrap:anywhere}
 .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .toolbar .grow{flex:1}
 .status{font-size:13px;color:var(--muted);min-height:1.5em}

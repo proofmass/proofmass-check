@@ -8,7 +8,26 @@ and the spec version.
 
 ## [Unreleased]
 
+### Added
+
+- The GUI's 3D view draws the render meshes: what the asset looks like, beside the colliders,
+  which the checks test. A switch above the view shows the colliders, both (the colliders
+  see-through over the render meshes) or the render meshes, and a replay moves them with their
+  bodies. WebGL 2 draws them, so a robot from CAD fits: AgiBot's G2 has 548,025 triangles, LeKiwi
+  1.2 million, and a rover based on JPL's Open Source Rover 4.6 million, which the 2D canvas could
+  not draw. `inspect --render-meshes FILE` writes them to a binary file, in the frame of their
+  bodies, with each mesh's colour from its material (docs/gui.md, sections 5.3 and 6.6). No check
+  reads them.
+
+### Changed
+
+- The reader turns a mesh's faces into triangles without a loop over the faces: a mesh collider of
+  a million quads takes 0.06 s, not 1.4 s. The triangles are the same, in the same order.
+
 ### Fixed
+
+- In a narrow window, a long file path under the inspector's title made the page scroll sideways.
+  It now wraps.
 
 - The notes of 0.15.0 compared LeKiwi's elbow in HOLD, 42.111 deg in Newton 1.9, with PhysX's
   41.366 deg. That PhysX number comes from a run on spec 0.12. On spec 0.16, PhysX gives 35.388 deg,

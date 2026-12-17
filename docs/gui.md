@@ -299,8 +299,23 @@ without starting an engine. `--out FILE` writes the JSON to a file.
   runs only LOAD, INERTIA, DROP and PASSIVE on an asset without PhysicsArticulationRootAPI, and Newton does
   not run SPEED. The variant sets each engine reads, and whether it
   reads MjcActuator, are there too.
+- **Render meshes:** `--render-meshes FILE` writes the meshes a renderer draws (`render_meshes.py`)
+  to a binary file, and the JSON gives their counts as `render_meshes` (`meshes`, `points`,
+  `triangles`), or `missing` with the reason when they cannot be read; the inspection is still
+  good then. A render mesh is a UsdGeom.Mesh without PhysicsCollisionAPI, whose purpose is default
+  or render and which is not invisible, through instances too. Each is in the frame of its rigid
+  body, as the colliders are, with its colour: the diffuse colour of its bound material
+  (UsdPreviewSurface or OmniPBR), else its displayColor, else none. No check reads them. A robot
+  from CAD has hundreds of thousands of triangles, so they are not JSON. The file: "PMMESHES", the
+  format (1) and the header's length as little-endian uint32, the header (JSON, padded with spaces
+  to 4 bytes), then every mesh's points as float32 and every mesh's triangles as uint32, each
+  mesh's indices from 0. AgiBot's G2: 64 meshes, 548,025 triangles, 11 MB, read in 0.1 s; a rover
+  based on JPL's Open Source Rover: 1,265 meshes, 4.6 million triangles, 83 MB, 0.3 s.
 - **In the GUI:** the server runs inspect as a process of its own, never in its own process: in
-  the GUI's Python when it has pxr, else in Newton's Python. It keeps the last 8 inspections.
+  the GUI's Python when it has pxr, else in Newton's Python. It keeps the last 8 inspections, with
+  the render meshes of each in a temporary file that it serves at `/api/render-meshes?id=` and
+  deletes with the inspection. A Python whose proofmass-check is 0.15.1 or older has no
+  `--render-meshes`: the server runs inspect again without it, and the view shows the colliders.
 - **What only the engine knows:** two things are known only after the engine builds the asset.
   In Newton, DROP needs a free joint. And an engine can have joints it cannot drive or measure one
   by one (`LoadOutcome.not_addressable`). So inspect calls its plan "expected", and the GUI shows
@@ -658,11 +673,21 @@ A switch shows the plan for PhysX or for Newton.
 ### 6.6 3D view (phase 3, built)
 
 - **Colliders** from `inspect --geometry`: hulls, cylinders and spheres in the file pose. Past 100 000
-  hull triangles (a collider that is a full render mesh), the view leaves the hulls out and says so. No render meshes:
-  the view shows what the engine collides, which is what the checks test. A convex hull of more than 64
+  hull triangles (a collider that is a full render mesh), the view leaves the hulls out and says so. They
+  are what the engine collides, which is what the checks test. A convex hull of more than 64
   points, as a convexHull approximation of a fine mesh gives, comes from inspect as the hull of 64 of
   them, spread over it, and the view says how many hulls it draws so. The checks use the whole hull.
   LeKiwi's 81 hulls have 124,048 triangles, and the view left them out; drawn so, they have 9,620.
+- **Render meshes** from `inspect --render-meshes` (section 5.3): what the asset looks like. The
+  page reads them after the inspection, and WebGL 2 draws them (`meshgl.js`), on a canvas that is
+  not on the page: each frame of the 2D view copies it under the colliders, joints and marks,
+  with the same camera and the same light. A switch above the view chooses "Colliders", "Both"
+  (the render meshes, and over them the colliders see-through, in blue) or "Render meshes"; the
+  default is "Both", and the choice goes into the page's address. A tinted body is tinted in its
+  render meshes too, and in a replay they move with their bodies. Without WebGL 2, or when the
+  asset has none, the view shows the colliders and the switch's line says why. The 2D canvas
+  fills about 250,000 triangles a second; a rover based on JPL's Open Source Rover has 4.6
+  million, which WebGL draws in a few milliseconds.
 - **Joints:** pivot and axis. The selected joint shows its range where the body it moves goes:
   an arc about its axis through the centre of what it carries (revolute), or a segment along its
   axis (prismatic), with both limits written and a tick at the file pose.
@@ -884,9 +909,9 @@ run of the G2, and PhysX.
 ## 10. Not in this design
 
 - Editing the USD, or fixing an asset.
-- Render meshes in the replay. The frames of `replay.bin` could become a USD layer of time samples
-  over the asset, so that usdview or Isaac Sim plays a check with the asset's own meshes. That can
-  come later, from the same file.
+- A replay in usdview or Isaac Sim. The frames of `replay.bin` could become a USD layer of time
+  samples over the asset, so that they play a check with the asset's own meshes and materials. The
+  GUI's own replay draws the render meshes (section 6.6). That can come later, from the same file.
 - Two replays side by side, such as PhysX and Newton for one measurement.
 - Engines in the browser. proofmass-lab runs MuJoCo in the browser for lessons, not for checks.
 - An Isaac Sim extension. It would tie the GUI to PhysX.
