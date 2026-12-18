@@ -216,6 +216,38 @@ def test_a_robot_on_omni_wheels_drives_sideways(engine, omni):
     expect(results, "STEER", "N/A")
 
 
+def test_a_wheel_ramps_its_speed_at_its_max_acceleration(engine, rover):
+    """Spec 0.17: a wheel with max_acceleration gets its speed as a ramp. Ramped to its speed in 1 s, each of the
+    rover's wheels turns speed x t^2 / 2 in the first t = 0.5 s, a quarter of what its speed at once turns. DRIVE,
+    which measures the speed after 1.5 s, passes."""
+    import dataclasses
+
+    import numpy as np
+
+    from proofmass_check import rules
+    from proofmass_check.checks.wheeled import commands
+    from proofmass_check.geometry import run_floor
+
+    speed = abs(next(iter(commands(rover.wheeled, "DRIVE").wheels.values())))  # rad/s, the same for every wheel
+    wheels = tuple(dataclasses.replace(w, max_acceleration=speed) if w.driven else w for w in rover.wheeled.wheels)
+    ramped = dataclasses.replace(rover, wheeled=dataclasses.replace(rover.wheeled, wheels=wheels))
+    engine.open(ramped, run_floor(ramped, rules.Settings()), hold_base=True)
+    engine.load()
+    sent = commands(ramped.wheeled, "DRIVE")
+    assert sent.ramp == dict.fromkeys(sent.wheels, speed)
+
+    def turned(ramp):  # rad, each wheel, in the first 0.5 s
+        trace = engine.drive(sent.wheels, sent.steer, 1.0, 0.0, rules.BASE_SAMPLE_DT, ramp=ramp)
+        i = int(np.argmin(abs(trace.times - 0.5)))
+        return abs(trace.wheel_angles[i] - trace.wheel_angles[0]), trace.times[i]
+
+    angles, t = turned(sent.ramp)
+    np.testing.assert_allclose(angles, speed * t**2 / 2, rtol=0.15)
+    at_once, t = turned({})
+    np.testing.assert_allclose(at_once, speed * t, rtol=0.15)
+    expect(verdicts(engine, ramped), "DRIVE")
+
+
 def test_a_rover_on_slopes_passes_none_steeper_than_its_friction(engine, rover):
     """SLOPE gives each contact of the robot at most SLOPE_FRICTION, in both engines. So no case holds or climbs a
     slope steeper than atan(0.5) = 26.6 deg. In Newton the rover holds 5 deg facing up and down (at
