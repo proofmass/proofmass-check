@@ -8,7 +8,7 @@ centre of the driven axle, which the robot turns about (of an omni robot, the ce
 """
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -28,6 +28,7 @@ class Commands:
     speed: float = 0.0  # m/s, commanded
     yaw_rate: float | None = None  # rad/s, TURN
     radius: float | None = None  # m, STEER
+    ramp: dict[str, float] = field(default_factory=dict)  # rad/s2, by wheel joint: its max_acceleration
 
 
 def drive_speed(base: WheeledBase) -> float:
@@ -37,6 +38,12 @@ def drive_speed(base: WheeledBase) -> float:
 
 
 def commands(base: WheeledBase, check_id: str) -> Commands:
+    """The wheel speeds and steering angles of one check. A driven wheel with max_acceleration ramps its speed."""
+    ramp = {w.name: w.max_acceleration for w in base.wheels if w.driven and w.max_acceleration is not None}
+    return replace(_commands(base, check_id), ramp=ramp)
+
+
+def _commands(base: WheeledBase, check_id: str) -> Commands:
     driven = [w for w in base.wheels if w.driven]
     v = drive_speed(base)
     if check_id == "STAND":  # wheels braked
@@ -228,7 +235,7 @@ def wheeled(engine: Engine, asset: Asset, check_id: str) -> CheckResult:
     sent = commands(asset.wheeled, check_id)
     lift = rules.DROP_HEIGHT if check_id == "STAND" else 0.0
     with replay.label() as clip:
-        trace = engine.drive(sent.wheels, sent.steer, sent.seconds, lift, rules.BASE_SAMPLE_DT)
+        trace = engine.drive(sent.wheels, sent.steer, sent.seconds, lift, rules.BASE_SAMPLE_DT, ramp=sent.ramp)
     ok, detail, found = evaluate(asset.wheeled, check_id, sent, axle_path(asset, trace))
     clip.ok = ok
     return judge(check_id, ok, detail, found)

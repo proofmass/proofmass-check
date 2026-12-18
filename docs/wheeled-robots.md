@@ -29,6 +29,8 @@ own files do not change: run the checks on it. The GUI's inspector shows the sam
   wheel's `roll`, with spin +1. The axle centre is the centre of the driven wheels, and the track is
   twice their mean distance from it. Check that each wheel has rollers: a wheel modelled as one body
   looks the same here, and STRAFE finds it.
+- The proposal has no `max_acceleration`: the USD does not say how fast the wheel's controller
+  changes its speed. Add it from the controller's settings, such as a servo's acceleration register.
 - It is a proposal. Check that a positive speed of each wheel with spin +1 rolls the robot forward,
   and that the front faces +X: a wheel whose joint axis is the wrong way round gets spin -1 and
   looks right. A note says when the wheels do not stand on z = 0.
@@ -41,7 +43,8 @@ own files do not change: run the checks on it. The GUI's inspector shows the sam
 
 - The robot's front faces +X, left is +Y, up is +Z (ROS REP-103, as Isaac Sim's robots).
 - The wheels stand on z = 0 in the file.
-- Lengths in metres. Steering limits in degrees, as USD gives joint limits. Wheel speed limits in rad/s.
+- Lengths in metres. Steering limits in degrees, as USD gives joint limits. Wheel speed limits in rad/s,
+  wheel accelerations in rad/s².
 
 ## Fields
 
@@ -67,6 +70,7 @@ A wheel:
 | `spin` | +1 or −1 | the sign of the joint speed that rolls the robot forward (along `roll`, when given) |
 | `center` | [x, y, z] | centre of the wheel in the file, m |
 | `max_speed` | float | optional: the joint's speed limit, rad/s |
+| `max_acceleration` | float | optional: the fastest the wheel's controller changes the wheel's speed, rad/s², more than 0. The drive checks and SLOPE then ramp the wheel's speed up at this rate, as the controller does ([spec.md](spec.md), section 4.2). A USD drive cannot say it. Without it, the wheel gets its speed at once |
 | `roll` | [x, y] | optional, for an omni wheel: the direction in which the joint speed of sign `spin` rolls the robot. Forward, [1, 0], when not given |
 
 A steering joint (a revolute joint about Z with a wheel below it). Each one must be ahead of or behind

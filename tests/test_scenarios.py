@@ -85,8 +85,8 @@ class RockingEngine(IdealEngine):
     axle does in Newton: its lean swings between 0 and 3.5 times the slope's angle, and it rolls 0.1 m per radian of
     lean. The case ends mid-swing, at the swing's highest speed."""
 
-    def drive(self, wheels, steer, seconds, lift, sample, world=None):
-        trace = super().drive(wheels, steer, seconds, lift, sample, world)
+    def drive(self, wheels, steer, seconds, lift, sample, world=None, ramp=None):
+        trace = super().drive(wheels, steer, seconds, lift, sample, world, ramp)
         if world is None or any(wheels.values()):
             return trace
         gx, gy, gz = world.gravity
