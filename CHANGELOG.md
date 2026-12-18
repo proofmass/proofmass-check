@@ -8,6 +8,13 @@ and the spec version.
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-18
+
+The checks follow docs/spec.md, version 0.16, as in 0.15.1, and their verdicts and measurements do
+not change. The GUI's 3D view draws the render meshes, so a robot from CAD shows as it looks,
+beside the colliders the checks test. A rover whose rockers a mimic couples no longer gets the note
+"grip not checked", which named them a gripper's fingers.
+
 ### Added
 
 - The GUI's 3D view draws the render meshes: what the asset looks like, beside the colliders,
@@ -28,7 +35,6 @@ and the spec version.
 
 - In a narrow window, a long file path under the inspector's title made the page scroll sideways.
   It now wraps.
-
 - The notes of 0.15.0 compared LeKiwi's elbow in HOLD, 42.111 deg in Newton 1.9, with PhysX's
   41.366 deg. That PhysX number comes from a run on spec 0.12. On spec 0.16, PhysX gives 35.388 deg,
   with the same verdict. Of PhysX's numbers for LeKiwi, only HOLD's changed from spec 0.12 to 0.16,
@@ -916,7 +922,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.15.1...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.15.2...HEAD
+[0.15.2]: https://github.com/proofmass/proofmass-check/compare/v0.15.1...v0.15.2
 [0.15.1]: https://github.com/proofmass/proofmass-check/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/proofmass/proofmass-check/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/proofmass/proofmass-check/compare/v0.13.0...v0.14.0
