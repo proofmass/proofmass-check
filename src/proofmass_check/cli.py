@@ -4,10 +4,12 @@
 
     proofmass-check run asset.usd --engine physx
     proofmass-check run a.usd b.usd --engine newton --out results --events progress.jsonl
+    proofmass-check run robot.usd --engine newton --accept mobile-robot --strict
     proofmass-check list-checks
     proofmass-check gui folder-with-results
 
-Exit status: 0 when no check failed, 1 when a check failed, 2 when the run could not finish.
+Exit status: 0 when no check failed, 1 when a check failed, 2 when the run could not finish. With --strict,
+also 1 when a run passed without covering every check its profiles need (docs/spec.md, section 8).
 """
 
 import argparse
@@ -17,7 +19,7 @@ import time
 import traceback
 from pathlib import Path
 
-from proofmass_check import __version__, engines, replay, report
+from proofmass_check import __version__, acceptance, engines, replay, report
 from proofmass_check.checks import TITLES
 from proofmass_check.events import Events, asset_events
 from proofmass_check.rules import SETTLE_S, SPEC_VERSION, Settings
@@ -27,8 +29,19 @@ PASSED, FAILED, ERROR = 0, 1, 2
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
+    parser = _parser()
+    args = parser.parse_args(argv)
+    if getattr(args, "strict", False) and not args.accept:
+        parser.error("--strict needs --accept: without a profile, no check is needed")
     return args.func(args)
+
+
+def _profiles(text: str) -> tuple[str, ...]:
+    """--accept's value, for argparse."""
+    try:
+        return acceptance.parse(text)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from None
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -69,6 +82,19 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help=f"also write {replay.FILE_NAME} next to results.json: the motion of every body and the force at "
         "each joint in each check, for the GUI (docs/gui.md, section 5.5)",
+    )
+    run.add_argument(
+        "--accept",
+        type=_profiles,
+        default=(),
+        metavar="PROFILES",
+        help="say whether the run covered every check these profiles need, separated by commas: "
+        f"{', '.join(acceptance.PROFILES)} (docs/spec.md, section 8)",
+    )
+    run.add_argument(
+        "--strict",
+        action="store_true",
+        help="with --accept: exit with 1 also when the run passed without covering every check the profiles need",
     )
     run.set_defaults(func=_run)
 
@@ -304,16 +330,31 @@ def _run_in(engine, file: Path, args, settings: Settings, out: Path, events) -> 
         error = traceback.format_exc()
         print(error, file=sys.stderr)
         return _stopped(file, args.engine, error[-4000:], out, events, started, recorder)
-    path = report.write(_with_replay(report.to_dict(run), recorder, out), out)
+    accepted = acceptance.judge(args.accept, run.results, run.passed) if args.accept else None
+    path = report.write(_with_replay(report.to_dict(run, accepted), recorder, out), out)
     for result in run.results:
         print(f"{result.verdict:4} {result.id:8} {result.detail}")
     for scenario in run.scenarios or ():
         print(f"scenario {scenario.id}: {scenario.verdict}, {scenario.detail}")
     for note in run.notes:
         print(f"note: {note}")
+    if accepted is not None:
+        print(_acceptance_line(accepted))
     print(f"{'PASSED' if run.passed else f'FAILED ({run.failed})'} in {run.seconds} s; results in {path}")
     events("end", passed=run.passed, failed=run.failed, results=str(path), seconds=run.seconds)
-    return PASSED if run.passed else FAILED
+    if not run.passed:
+        return FAILED
+    if args.strict and accepted.status == "incomplete":
+        print("--strict: the run did not cover every check its profiles need, so it exits with 1")
+        return FAILED
+    return PASSED
+
+
+def _acceptance_line(accepted: acceptance.Acceptance) -> str:
+    """One line: the profiles, the status, and each gap with its code."""
+    line = f"acceptance ({', '.join(accepted.profiles)}): {accepted.status}"
+    gaps = "; ".join(f"{r.id} ({r.na_reason}): {r.detail}" for r in accepted.gaps)
+    return f"{line}; not covered: {gaps}" if gaps else line
 
 
 def _with_replay(data: dict, recorder: replay.Recorder | None, out: Path) -> dict:

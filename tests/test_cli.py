@@ -75,3 +75,31 @@ def test_an_engine_whose_packages_do_not_import(monkeypatch):
     with pytest.raises(engines.EngineUnavailableError, match="the newton engine needs Newton") as caught:
         engines.create("newton")
     assert "cannot import name 'OverflowType' from 'mujoco_warp'" in str(caught.value)
+
+
+def test_accept_and_strict(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(engines, "create", lambda name: IdealEngine())
+    asset = str(usd_assets.prop(tmp_path / "prop.usda"))
+    out = str(tmp_path / "out")
+    # a prop is not a mobile robot: the run passes, and the acceptance names what it did not cover
+    assert cli.main(["run", asset, "--out", out, "--accept", "mobile-robot"]) == cli.PASSED
+    printed = capsys.readouterr().out
+    assert "acceptance (mobile-robot): incomplete; not covered: INERTIA (no_data)" in printed
+    assert "STAND (no_data): not a wheeled robot" in printed
+    data = json.loads((tmp_path / "out" / "results.json").read_text(encoding="utf-8"))
+    assert data["passed"] is True and data["acceptance"]["status"] == "incomplete"
+    # --strict makes it exit with 1, as a failed check does, and says why
+    assert cli.main(["run", asset, "--out", out, "--accept", "mobile-robot", "--strict"]) == cli.FAILED
+    assert "--strict: the run did not cover every check its profiles need" in capsys.readouterr().out
+    data = json.loads((tmp_path / "out" / "results.json").read_text(encoding="utf-8"))
+    assert data["passed"] is True  # --strict changes the exit status, not the results
+
+
+def test_accept_takes_only_profiles_and_strict_needs_it(tmp_path, capsys):
+    asset = str(tmp_path / "prop.usda")
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["run", asset, "--accept", "mobile-robot,robot"])
+    assert stopped.value.code == 2 and "not a profile: robot" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["run", asset, "--strict"])
+    assert stopped.value.code == 2 and "--strict needs --accept" in capsys.readouterr().err

@@ -138,6 +138,29 @@
       }
     },
     "passed": {"type": "boolean", "description": "True when no check or scenario failed and the run did not stop with an error."},
+    "acceptance": {
+      "type": "object",
+      "description": "Only in a run with --accept: what the run covered of the checks its profiles need (docs/spec.md, section 8). It changes no verdict and not passed. Results of tool 0.16.0 and older do not have it.",
+      "required": ["profiles", "status", "requirements"],
+      "properties": {
+        "profiles": {"type": "array", "items": {"enum": ["rigid-prop", "articulated-prop", "manipulator", "gripper", "mobile-robot"]}},
+        "status": {"enum": ["complete", "incomplete", "failed"], "description": "complete: the run passed and covered every check the profiles need. incomplete: it passed with a gap. failed: the run failed."},
+        "requirements": {
+          "type": "array",
+          "description": "Each check the profiles need, in the order of checks.",
+          "items": {
+            "type": "object",
+            "required": ["id", "status"],
+            "properties": {
+              "id": {"$ref": "#/properties/checks/items/properties/id"},
+              "status": {"enum": ["covered", "failed", "gap", "not_required"], "description": "covered: it passed. failed: it failed. not_required: N/A with na_reason not_applicable. gap: N/A for any other reason."},
+              "na_reason": {"$ref": "#/properties/checks/items/properties/na_reason"},
+              "detail": {"type": "string", "description": "A gap's reason in words."}
+            }
+          }
+        }
+      }
+    },
     "seconds": {"type": "number"},
     "error": {"type": "string", "description": "Present when the run stopped with an error."},
     "replay": {

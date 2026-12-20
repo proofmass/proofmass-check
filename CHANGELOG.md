@@ -8,10 +8,22 @@ and the spec version.
 
 ## [Unreleased]
 
-The checks follow docs/spec.md, version 0.17, as in 0.16.0, and their verdicts and measurements do
-not change.
+The checks follow docs/spec.md, version 0.18. It adds acceptance profiles; the verdicts and
+measurements of 0.16.0 do not change.
 
 ### Added
+
+- Acceptance profiles (spec 0.18): `run --accept mobile-robot` (profiles separated by commas) adds
+  `acceptance` to `results.json`, with each check the profiles need as covered, failed, not required
+  or a gap, and the acceptance as complete, incomplete or failed. The profiles are `rigid-prop`,
+  `articulated-prop`, `manipulator`, `gripper` and `mobile-robot`, each with LOAD and INERTIA. A check
+  that is N/A with `na_reason` `not_applicable`, as STRAFE of an Ackermann robot, is not required; one
+  N/A for any other reason is a gap. A run passes when no check fails, so LeKiwi's URDF without its
+  mobile description passed in 0.11.0 with LOAD and INERTIA run; with `--accept mobile-robot` its
+  acceptance is incomplete, and names STAND, DRIVE, STRAFE, TURN and STEER as gaps (`no_data`).
+  `--strict` makes an incomplete acceptance exit with 1, as a failed check does (docs/spec.md,
+  section 8). Without `--accept`, nothing changes: `passed`, the verdicts and the exit status stay as
+  they are. It is a new optional field, so `schema_version` stays 1.
 
 - A note when a `convexHull` collider's hull has more than 64 vertices: how many such colliders, the
   most vertices of one, and the names of a few. PhysX keeps at most 64 vertices of a hull, and
