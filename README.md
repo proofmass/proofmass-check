@@ -108,14 +108,17 @@ proofmass-check list-checks
 | `--events FILE` | write the progress to FILE as JSON Lines, for a program that follows the run |
 | `--replay` | also write `replay.bin` next to `results.json`: the motion of every body and the force at each joint in each check ([docs/gui.md, section 5.5](docs/gui.md#55-the-replay)) |
 | `--scenarios` | after the checks, run the scenarios: `SLOPE` for a wheeled robot. Up to 28 more drives of each robot |
+| `--accept PROFILES` | say whether the run covered every check these profiles need: `rigid-prop`, `articulated-prop`, `manipulator`, `gripper`, `mobile-robot`, separated by commas ([docs/spec.md, section 8](docs/spec.md#8-acceptance-profiles)) |
+| `--strict` | with `--accept`: exit with 1 also when the run passed without covering every check its profiles need |
 
 Several assets run in one start of the engine, which saves the start of Isaac Sim for each. The
 exit status is 0 when no check or scenario failed, 1 when one failed, and 2 when the run could not
-finish. With several assets, it is the highest of theirs. `results.json` holds every verdict and
-number, the versions of the tool, the spec and the engine, the SHA-256 of the asset's root file,
-and `layers_sha256`, one SHA-256 of all its layers, which tells two versions of an asset apart. When
-the engine cannot run a check the asset needs, `engine_cannot_run` and a note name it: a pass does
-not cover it.
+finish. With several assets, it is the highest of theirs. A pass says that no check failed, not that
+the checks a use needs ran: `--accept` says that, and `--strict` makes a gap fail the command.
+`results.json` holds every verdict and number, the versions of the tool, the spec and the engine,
+the SHA-256 of the asset's root file, and `layers_sha256`, one SHA-256 of all its layers, which
+tells two versions of an asset apart. When the engine cannot run a check the asset needs,
+`engine_cannot_run` and a note name it: a pass does not cover it.
 [src/proofmass_check/results.schema.json](src/proofmass_check/results.schema.json) describes it.
 
 To see what the checks will read and which of them will run, before a run and without an engine:

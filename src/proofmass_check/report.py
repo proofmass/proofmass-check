@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 
 from proofmass_check import __version__
+from proofmass_check.acceptance import Acceptance
 from proofmass_check.checks import CheckResult, Measurement
 from proofmass_check.rules import SPEC_VERSION
 from proofmass_check.runner import Run
@@ -72,7 +73,8 @@ def header(file: str | Path, engine: str) -> dict:
     }
 
 
-def to_dict(run: Run) -> dict:
+def to_dict(run: Run, accepted: Acceptance | None = None) -> dict:
+    """accepted: what the run covered of its profiles' checks, in a run with --accept (docs/spec.md, section 8)."""
     data = header(run.asset.file, run.engine)
     data["asset"] |= {"name": run.asset.name, "variants": dict(run.asset.variants)}
     data["engine"]["versions"] = run.engine_version
@@ -94,8 +96,22 @@ def to_dict(run: Run) -> dict:
     if run.scenarios is not None:
         data["scenarios"] = [_check(r) for r in run.scenarios]
     data["passed"] = run.passed
+    if accepted is not None:
+        data["acceptance"] = _acceptance(accepted)
     data["seconds"] = run.seconds
     return data
+
+
+def _acceptance(accepted: Acceptance) -> dict:
+    requirements = []
+    for r in accepted.requirements:
+        requirement = {"id": r.id, "status": r.status}
+        if r.na_reason:  # a gap's
+            requirement["na_reason"] = r.na_reason
+        if r.status == "gap":
+            requirement["detail"] = r.detail
+        requirements.append(requirement)
+    return {"profiles": list(accepted.profiles), "status": accepted.status, "requirements": requirements}
 
 
 def _check(result: CheckResult | ScenarioResult) -> dict:

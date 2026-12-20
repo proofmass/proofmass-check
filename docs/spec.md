@@ -1,6 +1,8 @@
 # proofmass-check specification
 
-Version 0.17 (draft). Version 0.17 ramps a wheel's speed command up when the wheel's description gives
+Version 0.18 (draft). Version 0.18 adds acceptance profiles (`run --accept`): the checks one use of an
+asset needs, and whether a run covered them (section 8). No verdict changes.
+Version 0.17 ramps a wheel's speed command up when the wheel's description gives
 `max_acceleration`, as a servo or a motor controller ramps a new speed (section 4.2).
 Version 0.16 lets an Ackermann robot steer at the rear too, as a robot that steers at
 four corners does: STEER points every steered wheel at one centre on the line across the robot through its
@@ -614,7 +616,8 @@ Results of tool 0.6.0 and older do not have it. `bodies_of_one_density` lists th
 one density (section 3). Results of tool 0.11.0 and older do not have it. `scenarios` lists the
 verdicts of the scenarios, in the form of the checks', only in a run with `--scenarios` (section 7).
 Each check and scenario that is `N/A` gives `na_reason`, the code of its reason (section 3). Results of
-tool 0.16.0 and older do not have it.
+tool 0.16.0 and older do not have it. `acceptance`, only in a run with `--accept`, says what the run
+covered of the checks its profiles need (section 8). Results of tool 0.16.0 and older do not have it.
 
 **Measurements.** Each check that ran also lists the numbers it compared with its rule, so that a
 program can read them without the detail text. A measurement has a subject (a joint, a gripper
@@ -720,7 +723,50 @@ says why.
   gentlest). With `max_slope`, SLOPE passes when every case that ran reaches it. Without it, SLOPE is
   MEASURED. A fault fails SLOPE either way.
 
-## 8. Not in this version
+## 8. Acceptance profiles
+
+A run passes when no check fails, so a run that covers little can pass: LeKiwi's URDF without its
+mobile description passed in tool 0.11.0 with only LOAD and INERTIA run. A profile names the checks
+that one use of an asset needs. `run --accept` with profile names, separated by commas, adds
+`acceptance` to `results.json`: for each check the profiles need, whether the run covered it. It
+changes no verdict, not `passed`, and not the exit status, unless the run has `--strict` (below).
+
+| Profile | Needs, with LOAD |
+|---|---|
+| `rigid-prop` | DROP |
+| `articulated-prop` | PASSIVE |
+| `manipulator` | HOLD, TRACK, LIMIT, STABLE, SPEED |
+| `gripper` | HOLD, TRACK, LIMIT, STABLE, GRIP, SHAKE |
+| `mobile-robot` | STAND, DRIVE, STRAFE, TURN, STEER |
+
+No profile needs INERTIA. When it fails, the run fails, and so does the acceptance. When it is
+`N/A`, the USD gives no inertia that it can test, and the engine computes the inertia from the
+colliders, as the fix of Franka Panda's inertia did (section 4.1): that is no gap. A gripper's
+fingers rarely give a speed limit, so `gripper` does not need SPEED. A robot with an arm
+on wheels takes two profiles: `--accept mobile-robot,manipulator`. No profile needs a scenario: SLOPE
+stays a measurement unless the asset gives `max_slope` (section 7).
+
+Each check that a profile needs is:
+
+- **covered:** it passed;
+- **failed:** it failed;
+- **not required:** it is `N/A` with `na_reason` `not_applicable` (section 3), as STRAFE and TURN of
+  an Ackermann robot: what the asset has puts the check out;
+- **a gap:** it is `N/A` for any other reason, which the requirement gives as `na_reason` and in
+  words: SPEED in Newton (`engine`), the wheeled checks of a robot without `SimReady_Metadata.mobile`
+  (`no_data`).
+
+The acceptance is:
+
+- **failed:** the run failed, whether or not a check that the profiles need failed;
+- **incomplete:** the run passed with a gap;
+- **complete:** the run passed and covered every check that the profiles need.
+
+A run that stopped with an error has no acceptance. With `--strict`, an incomplete acceptance also
+gives exit status 1, as a failed check does, and the command line says why. `--strict` needs
+`--accept`.
+
+## 9. Not in this version
 
 - Mecanum wheels, whose rollers turn at 45 deg to the wheel's axis: the checks know omni wheels,
   whose rollers turn across it.
