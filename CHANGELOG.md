@@ -8,6 +8,22 @@ and the spec version.
 
 ## [Unreleased]
 
+The checks follow docs/spec.md, version 0.17, as in 0.16.0, and their verdicts and measurements do
+not change.
+
+### Added
+
+- A note when a `convexHull` collider's hull has more than 64 vertices: how many such colliders, the
+  most vertices of one, and the names of a few. PhysX keeps at most 64 vertices of a hull, and
+  Newton 64 unless `newton:maxHullVertices` gives more, so the collider they build is coarser than
+  the file's, and a round part rolls as a polyhedron. LeKiwi's omni rollers, hulls of 1035 vertices,
+  made the robot drift 5.0 degrees in DRIVE in PhysX; made of convex slices of 64 vertices, with the
+  ramp of its servos, 0.9 degrees. A change of friction only hid it. `inspect --geometry` gives each
+  `convexHull` collider's number of vertices as `hull_vertices` (docs/spec.md, section 3). The note
+  changes no verdict.
+
+## [0.16.0] - 2026-12-20
+
 The checks follow docs/spec.md, version 0.17. A wheel's controller can ramp its speed, and the
 wheeled checks now do the same when the wheel's description says how fast. Without that, the
 verdicts and measurements of 0.15.2 do not change.
@@ -21,14 +37,6 @@ verdicts and measurements of 0.15.2 do not change.
   a ramp, wheels that push harder than the floor's friction allows slip as they start: in Newton,
   LeKiwi with rollers of friction 0.8 turned 4.6 deg in DRIVE, and 2.5 deg with the ramp of its
   servos as LeRobot sets them (38.6 rad/s²). The inspector gives each wheel's `max_acceleration`.
-- A note when a `convexHull` collider's hull has more than 64 vertices: how many such colliders, the
-  most vertices of one, and the names of a few. PhysX keeps at most 64 vertices of a hull, and
-  Newton 64 unless `newton:maxHullVertices` gives more, so the collider they build is coarser than
-  the file's, and a round part rolls as a polyhedron. LeKiwi's omni rollers, hulls of 1035 vertices,
-  made the robot drift 5.0 degrees in DRIVE in PhysX; made of convex slices of 64 vertices, with the
-  ramp of its servos, 0.9 degrees. A change of friction only hid it. `inspect --geometry` gives each
-  `convexHull` collider's number of vertices as `hull_vertices` (docs/spec.md, section 3). The note
-  changes no verdict.
 
 ## [0.15.2] - 2026-12-18
 
@@ -944,7 +952,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.15.2...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/proofmass/proofmass-check/compare/v0.15.2...v0.16.0
 [0.15.2]: https://github.com/proofmass/proofmass-check/compare/v0.15.1...v0.15.2
 [0.15.1]: https://github.com/proofmass/proofmass-check/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/proofmass/proofmass-check/compare/v0.14.0...v0.15.0
