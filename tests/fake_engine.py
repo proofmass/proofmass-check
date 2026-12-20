@@ -64,6 +64,7 @@ class IdealEngine:
         self.weak_above = None  # deg: on a steeper slope the drives are too weak
         self.nan_above = None  # deg: on a steeper slope the simulation gives NaN
         self.worlds = []  # the World of each drive, None for the checks'
+        self.ramps = []  # the ramp of each drive: its wheels never slip, so a ramp changes nothing else here
 
     def version(self):
         return {"fake": "1"}
@@ -114,12 +115,13 @@ class IdealEngine:
     def grip_scene(self, setup):
         return IdealGrip(setup, self)
 
-    def drive(self, wheels, steer, seconds, lift, sample, world=None):
+    def drive(self, wheels, steer, seconds, lift, sample, world=None, ramp=None):
         """A robot on wheels that never slip: the left and right wheel speeds set its speed and yaw rate. Omni
         wheels set its velocity and yaw rate, as least squares fits them to what each wheel rolls along its roll.
         On a slope, see the module's text."""
         record(self.recorder, self.asset, seconds)
         self.worlds.append(world)
+        self.ramps.append(ramp)
         angle, downhill, slip = on_slope(world)
         weak = self.weak_above is not None and angle > self.weak_above
         turning = 0.5 if weak and any(wheels.values()) else 1.0

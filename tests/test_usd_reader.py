@@ -549,3 +549,23 @@ def test_a_rated_slope_is_read_in_degrees(rover, tmp_path):
     layer.Save()
     with pytest.raises(AssetError, match="max_slope"):
         read_asset(path)
+
+
+def test_a_wheel_reads_its_max_acceleration(rover, tmp_path):
+    assert all(w.max_acceleration is None for w in rover.wheeled.wheels)
+    path = usd_assets.rover(tmp_path / "ramped.usda")
+    layer = Sdf.Layer.FindOrOpen(str(path))
+    data = dict(layer.customLayerData)
+    wheels = data["SimReady_Metadata"]["mobile"]["wheels"]
+    first = next(iter(wheels))
+    wheels[first]["max_acceleration"] = 38.6
+    layer.customLayerData = data
+    layer.Save()
+    rates = {w.name: w.max_acceleration for w in read_asset(path).wheeled.wheels}
+    assert rates.pop(first) == 38.6
+    assert set(rates.values()) == {None}  # the others have none
+    wheels[first]["max_acceleration"] = 0.0
+    layer.customLayerData = data
+    layer.Save()
+    with pytest.raises(AssetError, match=f"{first}: max_acceleration"):
+        read_asset(path)

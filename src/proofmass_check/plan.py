@@ -91,6 +91,7 @@ def make_plan(
             f"{', '.join(fingers)} look like a gripper's fingers, but the asset has no gripper site "
             "(gripper_maxOpening, gripper_maxPayload), so GRIP and SHAKE do not run (docs/spec.md, GRIP)"
         )
+    notes += _ramp_notes(asset)
     unlimited = _unlimited_wheels(asset)
     if unlimited:  # an ideal motor gives any torque, so DRIVE passes however weak the real motor is
         notes.append(
@@ -175,6 +176,18 @@ def _one_density_note(bodies: list[str], density: float, share: float) -> list[s
         f"{len(bodies)} bodies, {share:.0%} of the mass, have one density, {density:.0f} kg/m3{known}: their masses "
         "likely come from one material given to every part, as a CAD tool gives a part without a material its "
         "default, and no check tests a body's mass (docs/spec.md, section 3)"
+    ]
+
+
+def _ramp_notes(asset: Asset) -> list[str]:
+    """A ramp changes how the robot starts, so a reader comparing runs must know of it."""
+    ramps = [w for w in asset.wheeled.wheels if w.driven and w.max_acceleration] if asset.wheeled else []
+    if not ramps:
+        return []
+    rates = ", ".join(f"{w.name} {w.max_acceleration:.3g} rad/s2" for w in ramps)
+    return [
+        f"the wheels' speed commands ramp up at their max_acceleration ({rates}), as their controllers do "
+        "(docs/spec.md, section 4.2)"
     ]
 
 

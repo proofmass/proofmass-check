@@ -177,7 +177,7 @@ def _one(engine: Engine, asset: Asset, shape: "_Shape", case: Case, angle: float
     world = World(gravity(angle, case.downhill), rules.SLOPE_FRICTION)
     sent = commands(asset.wheeled, "DRIVE" if case.climb else "STAND")
     seconds = sent.seconds if case.climb else rules.SLOPE_HOLD_SECONDS
-    trace = engine.drive(sent.wheels, sent.steer, seconds, 0.0, rules.BASE_SAMPLE_DT, world)
+    trace = engine.drive(sent.wheels, sent.steer, seconds, 0.0, rules.BASE_SAMPLE_DT, world, ramp=sent.ramp)
     fault = shape.fault(trace)
     if fault == "NaN":
         return Outcome(False, "NaN", fault)

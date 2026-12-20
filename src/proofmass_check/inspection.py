@@ -266,6 +266,7 @@ def _wheeled(asset: Asset) -> dict | None:
                 "driven": w.driven,
                 "radius": _number(w.radius),
                 "centre": _vector(w.centre),
+                "max_acceleration": _number(w.max_acceleration) if w.max_acceleration is not None else None,
             }
             for w in base.wheels
         ],

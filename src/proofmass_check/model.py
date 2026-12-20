@@ -195,6 +195,8 @@ class Wheel:
     spin: int  # +1 or -1: the sign of the joint speed that rolls the robot forward
     centre: np.ndarray  # m, in the file pose
     max_speed: float | None = None  # rad/s
+    # rad/s2: its controller changes its speed at most this fast, so the checks ramp its command (docs/spec.md, 4.2)
+    max_acceleration: float | None = None
     # (x, y): the direction in which the speed `spin` rolls the robot. Forward (+X) unless the description gives
     # another: an omni wheel rolls the robot across its axis, whichever way that points.
     roll: tuple[float, float] = (1.0, 0.0)

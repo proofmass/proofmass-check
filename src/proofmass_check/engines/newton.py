@@ -51,6 +51,8 @@ from proofmass_check.engines.base import (
     LoadOutcome,
     Motion,
     World,
+    ramp_seconds,
+    ramped,
 )
 from proofmass_check.engines.capabilities import CAPABILITIES, supported
 from proofmass_check.geometry import quat_to_matrix
@@ -58,6 +60,7 @@ from proofmass_check.model import Asset
 from proofmass_check.replay import Recorder
 from proofmass_check.rules import DEFAULT_FRICTION, GRAVITY, MIN_FRICTION
 
+RAMP_STEPS = 2  # a ramping wheel's speed target changes every 2 steps (0.001 s), the shortest graph (advance())
 STEP = 0.0005  # s: 2000 Hz. At 0.002 s, stiff drives on light links missed their targets (docs/spec.md, section 5)
 CHUNK = 50  # steps in one CUDA graph. An even number, so the two states end in their first order.
 RECORD_CHUNK = 64  # steps in one CUDA graph when the run records a replay: a frame after each, 31 per second
@@ -214,7 +217,7 @@ class NewtonEngine:
             max_speed=float(np.max(np.abs(sim.s0.joint_qd.numpy()), initial=0.0)),
         )
 
-    def drive(self, wheels, steer, seconds, lift, sample, world: World | None = None) -> BaseTrace:
+    def drive(self, wheels, steer, seconds, lift, sample, world: World | None = None, ramp=None) -> BaseTrace:
         """The wheels get speed targets: Newton's importer makes a drive with damping and no stiffness a velocity
         drive. The steering joints get position targets.
 
@@ -229,9 +232,9 @@ class NewtonEngine:
             self._free = free
         sim = self._free
         _set_world(sim, world)
-        trace = _drive(sim, self.asset.root_body, wheels, steer, seconds, lift, sample)
+        trace = _drive(sim, self.asset.root_body, wheels, steer, seconds, lift, sample, ramp or {})
         while sim.grow():
-            trace = _drive(sim, self.asset.root_body, wheels, steer, seconds, lift, sample)
+            trace = _drive(sim, self.asset.root_body, wheels, steer, seconds, lift, sample, ramp or {})
         return trace
 
     def move(self, targets, seconds, step) -> Motion:
@@ -515,12 +518,14 @@ def _set_world(sim: _Sim, world: World | None) -> None:
     sim.world = world
 
 
-def _drive(sim: _Sim, root: str, wheels, steer, seconds: float, lift: float, sample: float) -> BaseTrace:
+def _drive(sim: _Sim, root: str, wheels, steer, seconds: float, lift: float, sample: float, ramp) -> BaseTrace:
     """Engine.drive on a model whose robot is free: the root body's pose, and the wheels' angles, every `sample`
-    seconds."""
+    seconds. While a wheel's speed ramps, its target changes every RAMP_STEPS steps, to the ramp's at the end of
+    them."""
     sim.reset(lift=lift)
     sim.targets(steer)
-    sim.speeds(wheels)
+    ramp_end = ramp_seconds(wheels, ramp)
+    sim.speeds(ramped(wheels, ramp, RAMP_STEPS * STEP))
     every = max(2, 2 * round(sample / STEP / 2))  # steps between two poses: an even number, as the graphs run
     total = 2 * round(seconds / STEP / 2)
     body = sim.bodies[root]
@@ -530,7 +535,10 @@ def _drive(sim: _Sim, root: str, wheels, steer, seconds: float, lift: float, sam
     done = 0
     while done < total:
         count = min(every, total - done)
-        sim.advance(count)
+        if done * STEP < ramp_end:
+            _advance_ramped(sim, wheels, ramp, done, count)
+        else:
+            sim.advance(count)
         done += count
         x, y, z, qx, qy, qz, qw = np.asarray(sim.s0.body_q.numpy()[body], float)
         times.append(done * STEP)
@@ -541,6 +549,14 @@ def _drive(sim: _Sim, root: str, wheels, steer, seconds: float, lift: float, sam
     sim.end()
     wheel_angles = np.unwrap(np.array(angles, float).reshape(len(times), len(coordinates)), axis=0)
     return BaseTrace(np.array(times), np.array(positions), np.array(rotations), wheel_angles)
+
+
+def _advance_ramped(sim: _Sim, wheels, ramp, done: int, count: int) -> None:
+    """count steps from step `done` of a drive, with the wheels' ramped targets every RAMP_STEPS steps."""
+    for start in range(done, done + count, RAMP_STEPS):
+        if start:  # the first target was set before begin()
+            sim.speeds(ramped(wheels, ramp, (start + RAMP_STEPS) * STEP))
+        sim.advance(min(RAMP_STEPS, done + count - start))
 
 
 def _hard_limits(stage: Usd.Stage) -> None:
