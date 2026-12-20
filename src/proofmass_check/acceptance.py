@@ -14,7 +14,9 @@ from typing import Literal
 
 from proofmass_check.checks import TITLES, CheckResult, NaReason
 
-EVERY_PROFILE = ("LOAD", "INERTIA")  # every profile needs these
+# Every profile needs LOAD. Not INERTIA: when it fails, the run fails, and so does the acceptance; when it is N/A,
+# the USD gives no inertia it can test, and the engine computes the inertia from the colliders.
+EVERY_PROFILE = ("LOAD",)
 PROFILES = {
     "rigid-prop": ("DROP",),
     "articulated-prop": ("PASSIVE",),  # a door, a drawer

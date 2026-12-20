@@ -731,7 +731,7 @@ that one use of an asset needs. `run --accept` with profile names, separated by 
 `acceptance` to `results.json`: for each check the profiles need, whether the run covered it. It
 changes no verdict, not `passed`, and not the exit status, unless the run has `--strict` (below).
 
-| Profile | Needs, with LOAD and INERTIA |
+| Profile | Needs, with LOAD |
 |---|---|
 | `rigid-prop` | DROP |
 | `articulated-prop` | PASSIVE |
@@ -739,7 +739,10 @@ changes no verdict, not `passed`, and not the exit status, unless the run has `-
 | `gripper` | HOLD, TRACK, LIMIT, STABLE, GRIP, SHAKE |
 | `mobile-robot` | STAND, DRIVE, STRAFE, TURN, STEER |
 
-A gripper's fingers rarely give a speed limit, so `gripper` does not need SPEED. A robot with an arm
+No profile needs INERTIA. When it fails, the run fails, and so does the acceptance. When it is
+`N/A`, the USD gives no inertia that it can test, and the engine computes the inertia from the
+colliders, as the fix of Franka Panda's inertia did (section 4.1): that is no gap. A gripper's
+fingers rarely give a speed limit, so `gripper` does not need SPEED. A robot with an arm
 on wheels takes two profiles: `--accept mobile-robot,manipulator`. No profile needs a scenario: SLOPE
 stays a measurement unless the asset gives `max_slope` (section 7).
 

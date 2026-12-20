@@ -35,10 +35,10 @@ def test_profiles_from_the_command_line():
         parse("mobile-robot,robot")
     with pytest.raises(ValueError, match="not a profile"):
         parse(" , ")
-    # every profile needs LOAD and INERTIA; two profiles need what each needs, in the order of the checks
-    assert required(["rigid-prop"]) == ("LOAD", "INERTIA", "DROP")
+    # every profile needs LOAD; two profiles need what each needs, in the order of the checks
+    assert required(["rigid-prop"]) == ("LOAD", "DROP")
     both = required(["mobile-robot", "manipulator"])
-    assert both == tuple(c for c in TITLES if c in {"LOAD", "INERTIA", "HOLD", "TRACK", "LIMIT", "STABLE", "SPEED",
+    assert both == tuple(c for c in TITLES if c in {"LOAD", "HOLD", "TRACK", "LIMIT", "STABLE", "SPEED",
                                                    "STAND", "DRIVE", "STRAFE", "TURN", "STEER"})  # fmt: skip
 
 
@@ -54,7 +54,7 @@ def test_a_pass_with_a_gap_is_incomplete_and_a_check_that_cannot_apply_is_not_re
     ]
     accepted = judge(["mobile-robot"], results, passed=True)
     assert accepted.status == "incomplete"
-    assert statuses(accepted) == {"LOAD": "covered", "INERTIA": "covered", "STAND": "covered", "DRIVE": "covered",
+    assert statuses(accepted) == {"LOAD": "covered", "STAND": "covered", "DRIVE": "covered",
                                   "STRAFE": "not_required", "TURN": "not_required", "STEER": "gap"}  # fmt: skip
     (gap,) = accepted.gaps
     assert gap.na_reason == "engine" and gap.detail == "the newton engine cannot run this check on this asset yet"
@@ -71,23 +71,21 @@ def test_a_failed_run_is_not_accepted():
     assert judge(["rigid-prop"], results, passed=False).status == "failed"
 
 
-def with_inertia(results):
-    """The results as if the asset gave each body its inertia: the test assets do not, so INERTIA is N/A."""
-    return [CheckResult("INERTIA", "PASS", "") if r.id == "INERTIA" else r for r in results]
-
-
-def test_an_asset_without_its_inertia_has_a_gap(prop):
+def test_no_profile_needs_inertia(prop):
+    """The test assets give no inertia, so INERTIA is N/A: the engine computes it from the colliders, no gap."""
     run = run_checks(IdealEngine(), prop, Settings())
+    assert next(r for r in run.results if r.id == "INERTIA").verdict == "N/A"
     accepted = judge(["rigid-prop"], run.results, run.passed)
-    assert run.passed and accepted.status == "incomplete"
-    assert [(r.id, r.na_reason) for r in accepted.gaps] == [("INERTIA", "no_data")]
-    assert judge(["rigid-prop"], with_inertia(run.results), run.passed).status == "complete"
+    assert accepted.status == "complete" and "INERTIA" not in statuses(accepted)
+    # an inertia that does not fit fails the run, and so the acceptance
+    results = [CheckResult("INERTIA", "FAIL", "") if r.id == "INERTIA" else r for r in run.results]
+    assert judge(["rigid-prop"], results, passed=False).status == "failed"
 
 
 def test_a_robot_on_wheels_without_its_description(prop):
     """As LeKiwi's URDF without its mobile description: the run passes, the acceptance as a mobile robot does not."""
     run = run_checks(IdealEngine(), prop, Settings())
-    accepted = judge(["mobile-robot"], with_inertia(run.results), run.passed)
+    accepted = judge(["mobile-robot"], run.results, run.passed)
     assert run.passed and accepted.status == "incomplete"
     assert [(r.id, r.na_reason) for r in accepted.gaps] == [
         (c, "no_data") for c in ("STAND", "DRIVE", "STRAFE", "TURN", "STEER")
@@ -107,7 +105,7 @@ def test_a_robot_on_wheels_without_its_description(prop):
 )
 def test_each_profile_on_an_asset_it_fits(builder, profile, not_required, request):
     run = run_checks(IdealEngine(), request.getfixturevalue(builder), Settings())
-    accepted = judge([profile], with_inertia(run.results), run.passed)
+    accepted = judge([profile], run.results, run.passed)
     assert accepted.status == "complete", accepted.gaps
     assert [r.id for r in accepted.requirements if r.status == "not_required"] == not_required
 
@@ -117,7 +115,7 @@ def test_speed_an_engine_cannot_run_stays_a_gap(arm):
         supported = frozenset(TITLES) - {"SPEED"}
 
     run = run_checks(NoSpeed(), arm, Settings())
-    accepted = judge(["manipulator"], with_inertia(run.results), run.passed)
+    accepted = judge(["manipulator"], run.results, run.passed)
     assert run.passed and accepted.status == "incomplete"
     assert [(r.id, r.na_reason) for r in accepted.gaps] == [("SPEED", "engine")]
 

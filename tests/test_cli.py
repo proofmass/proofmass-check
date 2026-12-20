@@ -84,8 +84,7 @@ def test_accept_and_strict(tmp_path, capsys, monkeypatch):
     # a prop is not a mobile robot: the run passes, and the acceptance names what it did not cover
     assert cli.main(["run", asset, "--out", out, "--accept", "mobile-robot"]) == cli.PASSED
     printed = capsys.readouterr().out
-    assert "acceptance (mobile-robot): incomplete; not covered: INERTIA (no_data)" in printed
-    assert "STAND (no_data): not a wheeled robot" in printed
+    assert "acceptance (mobile-robot): incomplete; not covered: STAND (no_data): not a wheeled robot" in printed
     data = json.loads((tmp_path / "out" / "results.json").read_text(encoding="utf-8"))
     assert data["passed"] is True and data["acceptance"]["status"] == "incomplete"
     # --strict makes it exit with 1, as a failed check does, and says why
