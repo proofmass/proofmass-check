@@ -8,8 +8,11 @@ and the spec version.
 
 ## [Unreleased]
 
-The checks follow docs/spec.md, version 0.18. It adds acceptance profiles; the verdicts and
-measurements of 0.16.0 do not change.
+## [0.17.0] - 2026-12-20
+
+The checks follow docs/spec.md, version 0.18. A run can say whether it covered the checks its kind
+of asset needs, each N/A gives its reason as a code, and a note names the round colliders the
+engines simplify. The verdicts and measurements of 0.16.0 do not change.
 
 ### Added
 
@@ -22,10 +25,9 @@ measurements of 0.16.0 do not change.
   is not required; one N/A for any other reason is a gap. A run passes when no check fails, so
   LeKiwi's URDF without its mobile description passed in 0.11.0 with LOAD and INERTIA run; with
   `--accept mobile-robot` its acceptance is incomplete, and names STAND, DRIVE, STRAFE, TURN and
-  STEER as gaps (`no_data`). `--strict` makes an incomplete acceptance exit with 1, as a failed check
-  does (docs/spec.md, section 8). Without `--accept`, nothing changes: `passed`, the verdicts and the
-  exit status stay as they are. It is a new optional field, so `schema_version` stays 1.
-
+  STEER as gaps (`no_data`). `--strict` makes an incomplete acceptance exit with 1, as a failed
+  check does (docs/spec.md, section 8). Without `--accept`, nothing changes: `passed`, the verdicts
+  and the exit status stay as they are. It is a new optional field, so `schema_version` stays 1.
 - A note when a `convexHull` collider's hull has more than 64 vertices: how many such colliders, the
   most vertices of one, and the names of a few. PhysX keeps at most 64 vertices of a hull, and
   Newton 64 unless `newton:maxHullVertices` gives more, so the collider they build is coarser than
@@ -34,15 +36,16 @@ measurements of 0.16.0 do not change.
   ramp of its servos, 0.9 degrees. A change of friction only hid it. `inspect --geometry` gives each
   `convexHull` collider's number of vertices as `hull_vertices` (docs/spec.md, section 3). The note
   changes no verdict.
-- `na_reason` in `results.json`: each check and scenario that is N/A gives its reason as a code, next to
-  the reason in words. `not_applicable`: what the asset has puts the check out (STRAFE of an Ackermann
-  robot); `no_data`: the asset lacks what the check needs (SPEED without a speed limit); `engine`: the
-  engine cannot run it yet (SPEED in Newton); `setting`: the run has no floor; `not_built`: LOAD found
-  the asset not built; `prerequisite`: a check it needs did not pass. Until now a program could tell
-  these apart only from the text, or from the lists of three cases. LeKiwi's URDF without its mobile
-  description passed in 0.11.0 with LOAD and INERTIA run and 13 checks N/A, which only the text told
-  apart (docs/spec.md, sections 3 and 6). `inspect` gives each check's `na_reason` in its plan. It is a
-  new optional field, so `schema_version` stays 1, and the code changes no verdict.
+- `na_reason` in `results.json`: each check and scenario that is N/A gives its reason as a code,
+  next to the reason in words. `not_applicable`: what the asset has puts the check out (STRAFE of an
+  Ackermann robot); `no_data`: the asset lacks what the check needs (SPEED without a speed limit);
+  `engine`: the engine cannot run it yet (SPEED in Newton); `setting`: the run has no floor;
+  `not_built`: LOAD found the asset not built; `prerequisite`: a check it needs did not pass. Until
+  now a program could tell these apart only from the text, or from the lists of three cases.
+  LeKiwi's URDF without its mobile description passed in 0.11.0 with LOAD and INERTIA run and 13
+  checks N/A, which only the text told apart (docs/spec.md, sections 3 and 6). `inspect` gives each
+  check's `na_reason` in its plan. It is a new optional field, so `schema_version` stays 1, and the
+  code changes no verdict.
 
 ## [0.16.0] - 2026-12-20
 
@@ -974,7 +977,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/proofmass/proofmass-check/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/proofmass/proofmass-check/compare/v0.15.2...v0.16.0
 [0.15.2]: https://github.com/proofmass/proofmass-check/compare/v0.15.1...v0.15.2
 [0.15.1]: https://github.com/proofmass/proofmass-check/compare/v0.15.0...v0.15.1
