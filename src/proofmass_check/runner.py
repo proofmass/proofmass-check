@@ -100,15 +100,19 @@ def run_checks(
         watched = _Watched(engine, emit, recorder, floor, hold_base) if events or recorder else None
         results |= _run_planned(watched or engine, with_engine_masses(asset, outcome), plan, settings, floor, emit)
     for check_id in TITLES:
-        if check_id not in results:
-            results[check_id] = not_applicable(check_id, plan.skip.get(check_id, not_built))
+        if check_id in results:
+            continue
+        if check_id in plan.skip:
+            results[check_id] = not_applicable(check_id, plan.skip[check_id], plan.reasons[check_id])
+        else:
+            results[check_id] = not_applicable(check_id, not_built, "not_built")
     found = None
     if scenarios:
         if built(outcome):
             # The engine itself, not _Watched: a scenario's drives are not clips of the replay.
             found = run_scenarios(engine, asset, results, floor, emit)
         else:
-            found = tuple(ScenarioResult(s, "N/A", not_built) for s in SCENARIOS)
+            found = tuple(ScenarioResult(s, "N/A", not_built, na_reason="not_built") for s in SCENARIOS)
     notes = list(plan.notes) + [f"settings differ from the spec: {change}" for change in settings.changes()]
     if outcome.not_addressable:
         names = ", ".join(outcome.not_addressable)

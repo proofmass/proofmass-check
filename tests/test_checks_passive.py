@@ -104,4 +104,5 @@ def test_a_joint_its_damper_holds_is_not_pushed(cabinet):
     engine.open(asset, floor=0.0)
     result = passive(engine, asset, passive_joints(asset), SETTINGS)
     assert result.verdict == "N/A" and not [call for call in engine.calls if call[0] == "push"]
+    assert result.na_reason == "not_applicable"  # a damper holds each joint, as a lock
     assert result.detail.startswith("drawer_joint is held by its damper") and "door_joint is held" in result.detail

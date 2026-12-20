@@ -107,7 +107,7 @@ def passive(engine: Engine, asset: Asset, joints: Sequence[Joint], settings: Set
         for j in held
     ]
     if held and len(held) == len(joints):
-        return not_applicable("PASSIVE", "; ".join(held_rows))
+        return not_applicable("PASSIVE", "; ".join(held_rows), "not_applicable")  # a damper holds it, as a lock
     rows, measurements = [], []
     for joint in joints:
         if joint in held:

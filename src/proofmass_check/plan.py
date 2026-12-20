@@ -7,10 +7,10 @@ depends on what the engine measures, so every engine gets the same plan for the 
 """
 
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from proofmass_check import rules
-from proofmass_check.checks import TITLES
+from proofmass_check.checks import TITLES, NaReason
 from proofmass_check.checks.grip import choose_site
 from proofmass_check.checks.inertia import judged_bodies
 from proofmass_check.checks.passive import passive_joints
@@ -33,9 +33,13 @@ class Plan:
     wheels_without_mobile: tuple[str, ...] = ()  # joints that look like wheels, on an asset with no mobile description
     wheels_without_force_limit: tuple[str, ...] = ()  # driven wheels whose drive has no maxForce
     bodies_of_one_density: tuple[str, ...] = ()  # bodies whose masses share one density, as from a CAD default
+    reasons: Mapping[str, NaReason] = field(default_factory=dict)  # check ID: why it does not run, as a code
 
     def runs(self, check_id: str) -> bool:
         return check_id not in self.skip
+
+
+Skips = dict[str, tuple[str, NaReason]]  # check ID: why it does not run, in words and as a code
 
 
 def make_plan(
@@ -49,19 +53,21 @@ def make_plan(
     site, notes = choose_site(asset)
 
     has_drives = any(j.moves and j.drive_kind == "position" for j in asset.joints)  # excluded joints count here
-    skip = (
+    skips = (
         _drop_skip(asset, has_drives, settings)
         | _drive_skips(driven, limited, speed_limited)
         | _wheel_skips(asset, settings)
     )
-    skip |= _data_skips(asset, passive)
+    skips |= _data_skips(asset, passive)
     if site is None:
         why = "; ".join(notes) if notes else "the asset has no gripper site (gripper_maxOpening)"
-        skip["GRIP"] = skip["SHAKE"] = why
+        skips["GRIP"] = skips["SHAKE"] = (why, "no_data")
         notes = []
-    cannot = tuple(c for c in TITLES if c not in supported and c not in skip)
+    cannot = tuple(c for c in TITLES if c not in supported and c not in skips)
     for check_id in cannot:
-        skip[check_id] = f"the {engine} engine cannot run this check on this asset yet"
+        skips[check_id] = (f"the {engine} engine cannot run this check on this asset yet", "engine")
+    skip = {c: why for c, (why, _) in skips.items()}
+    reasons = {c: reason for c, (_, reason) in skips.items()}
     notes = list(notes)
     if asset.free_roots:
         names = ", ".join(path.rsplit("/", 1)[-1] for path in asset.free_roots)
@@ -114,6 +120,7 @@ def make_plan(
         tuple(wheels),
         tuple(unlimited),
         tuple(uniform),
+        reasons,
     )
 
 
@@ -295,34 +302,36 @@ def _looks_like_a_wheel(joint: Joint) -> bool:
     return is_wheel_joint(joint) and joint.drive_kind == "velocity"
 
 
-def _drop_skip(asset: Asset, has_drives: bool, settings: Settings) -> dict[str, str]:
+def _drop_skip(asset: Asset, has_drives: bool, settings: Settings) -> Skips:
     if not settings.floor:
-        return {"DROP": "the run has no floor (--no-floor)"}
+        return {"DROP": ("the run has no floor (--no-floor)", "setting")}
     if asset.world_fixed:
-        return {"DROP": f"the asset is fixed to the world by {', '.join(asset.world_fixed)}"}
+        return {"DROP": (f"the asset is fixed to the world by {', '.join(asset.world_fixed)}", "not_applicable")}
     if asset.wheeled:
-        return {"DROP": "a wheeled robot: STAND drops it instead"}
+        return {"DROP": ("a wheeled robot: STAND drops it instead", "not_applicable")}
     if has_drives:
-        return {"DROP": "the asset has position drives, so its joints are checked instead"}
+        return {"DROP": ("the asset has position drives, so its joints are checked instead", "not_applicable")}
     return {}
 
 
-def _data_skips(asset: Asset, passive) -> dict[str, str]:
-    skip = {}
+def _data_skips(asset: Asset, passive) -> Skips:
+    skips: Skips = {}
     if not judged_bodies(asset):
-        skip["INERTIA"] = "no body has its mass, its inertia (diagonalInertia) and colliders in the USD"
+        skips["INERTIA"] = ("no body has its mass, its inertia (diagonalInertia) and colliders in the USD", "no_data")
     if not passive:
-        skip["PASSIVE"] = "no joint without a position drive has limits"
-    return skip
+        skips["PASSIVE"] = ("no joint without a position drive has limits", "no_data")
+    return skips
 
 
-def _drive_skips(driven, limited, speed_limited) -> dict[str, str]:
+def _drive_skips(driven, limited, speed_limited) -> Skips:
     if not driven:
-        return dict.fromkeys(("HOLD", "TRACK", "LIMIT", "STABLE", "SPEED"), "no joint has a position drive")
+        why = "no joint has a position drive"
+        return dict.fromkeys(("HOLD", "TRACK", "LIMIT", "STABLE", "SPEED"), (why, "no_data"))
     if not limited:
-        return dict.fromkeys(("TRACK", "LIMIT", "STABLE", "SPEED"), "no joint with a position drive has limits")
+        why = "no joint with a position drive has limits"
+        return dict.fromkeys(("TRACK", "LIMIT", "STABLE", "SPEED"), (why, "no_data"))
     if not speed_limited:
-        return {"SPEED": "no joint with a position drive has a speed limit"}
+        return {"SPEED": ("no joint with a position drive has a speed limit", "no_data")}
     return {}
 
 
@@ -335,17 +344,18 @@ ROBOT_OF_DRIVE = {
 }
 
 
-def _wheel_skips(asset: Asset, settings: Settings) -> dict[str, str]:
+def _wheel_skips(asset: Asset, settings: Settings) -> Skips:
     wheel_checks = ("STAND", "DRIVE", "STRAFE", "TURN", "STEER")
-    if asset.wheeled is None:
-        return dict.fromkeys(wheel_checks, "not a wheeled robot (no SimReady_Metadata.mobile)")
+    if asset.wheeled is None:  # no data: a robot on wheels without its description is not told from a cupboard
+        return dict.fromkeys(wheel_checks, ("not a wheeled robot (no SimReady_Metadata.mobile)", "no_data"))
     if not settings.floor:
-        return dict.fromkeys(wheel_checks, "the run has no floor (--no-floor)")
+        return dict.fromkeys(wheel_checks, ("the run has no floor (--no-floor)", "setting"))
     drive = asset.wheeled.drive
     robot = ROBOT_OF_DRIVE[drive]
-    sideways = f"{robot} does not drive sideways: only omni wheels do"
+    sideways = (f"{robot} does not drive sideways: only omni wheels do", "not_applicable")
+    no_steer = (f"{robot} does not steer: see TURN", "not_applicable")
     if drive == "ackermann":
-        return {"TURN": f"{robot} turns by steering: see STEER", "STRAFE": sideways}
+        return {"TURN": (f"{robot} turns by steering: see STEER", "not_applicable"), "STRAFE": sideways}
     if drive == "omni":
-        return {"STEER": f"{robot} does not steer: see TURN"}
-    return {"STEER": f"{robot} does not steer: see TURN", "STRAFE": sideways}
+        return {"STEER": no_steer}
+    return {"STEER": no_steer, "STRAFE": sideways}

@@ -119,3 +119,13 @@ def test_gripped(gripper):
     assert gripped(fingers, {"finger_l_joint": 0.0245, "finger_r_joint": -0.0005}, targets, SETTINGS)
     # both at their limits: closed past the box
     assert not gripped(fingers, {"finger_l_joint": 0.0245, "finger_r_joint": -0.0245}, targets, SETTINGS)
+
+
+def test_shake_waits_for_grip_to_find_the_fingers(gripper):
+    joints = tuple(dataclasses.replace(j, drive=None) for j in gripper.joints)
+    without_drives = dataclasses.replace(gripper, joints=joints)
+    engine = IdealEngine()
+    engine.open(without_drives, floor=0.0)
+    grip, shake = grip_and_shake(engine, without_drives, without_drives.sites[0], SETTINGS)
+    assert grip.verdict == "FAIL" and grip.na_reason is None
+    assert shake.verdict == "N/A" and shake.na_reason == "prerequisite"
