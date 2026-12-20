@@ -401,7 +401,7 @@ def _mesh_collider(prim: Usd.Prim, rel: Gf.Matrix4d) -> Hull | Sphere:
         kept = np.unique(hull.simplices)
         index = np.full(len(points), -1)
         index[kept] = np.arange(len(kept))
-        return Hull(prim.GetName(), points[kept], index[hull.simplices])
+        return Hull(prim.GetName(), points[kept], index[hull.simplices], convex_hull=True)
     return Hull(prim.GetName(), points, _triangles(mesh))
 
 

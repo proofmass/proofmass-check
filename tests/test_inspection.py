@@ -64,8 +64,10 @@ def test_a_hull_of_many_points_is_drawn_with_fewer(tmp_path):
     assert hull["shown_of"] == len(whole.points) > SHOWN_POINTS and len(hull["points"]) <= SHOWN_POINTS
     assert all(np.isclose(whole.points, p).all(axis=1).any() for p in hull["points"])  # some of the hull's own points
     assert max(max(t) for t in hull["triangles"]) == len(hull["points"]) - 1
+    assert hull["hull_vertices"] == len(whole.points)  # of the whole hull: PhysX and Newton keep at most 64
     (box,) = next(b for b in data["bodies"] if b["name"] == "base")["hulls"]
     assert box["shown_of"] is None and len(box["points"]) == 8
+    assert box["hull_vertices"] is None  # a cube, not a convexHull
 
 
 def test_geometry_for_a_3d_view(tmp_path):

@@ -275,7 +275,8 @@ without starting an engine. `--out FILE` writes the JSON to a file.
 
 - **What it gives:** the variant sets with their values and the ones selected; bodies (path, mass
   or none, centre of mass, principal moments of inertia or none, the volume of the colliders as
-  written and the density it gives, pose, and with `--geometry` the colliders); joints (every field
+  written and the density it gives, pose, and with `--geometry` the colliders, with the number of
+  vertices of a `convexHull` collider's hull as `hull_vertices`: docs/spec.md, section 3); joints (every field
   of `model.Joint`, in SI units, and of the drive its type and targets, which no check reads);
   gripper sites; the wheeled base; the floor height; the plan (each check runs, or is `N/A` with
   the reason); and the notes.

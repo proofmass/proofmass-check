@@ -8,6 +8,20 @@ and the spec version.
 
 ## [Unreleased]
 
+The checks follow docs/spec.md, version 0.17, as in 0.16.0, and their verdicts and measurements do
+not change.
+
+### Added
+
+- A note when a `convexHull` collider's hull has more than 64 vertices: how many such colliders, the
+  most vertices of one, and the names of a few. PhysX keeps at most 64 vertices of a hull, and
+  Newton 64 unless `newton:maxHullVertices` gives more, so the collider they build is coarser than
+  the file's, and a round part rolls as a polyhedron. LeKiwi's omni rollers, hulls of 1035 vertices,
+  made the robot drift 5.0 degrees in DRIVE in PhysX; made of convex slices of 64 vertices, with the
+  ramp of its servos, 0.9 degrees. A change of friction only hid it. `inspect --geometry` gives each
+  `convexHull` collider's number of vertices as `hull_vertices` (docs/spec.md, section 3). The note
+  changes no verdict.
+
 ## [0.16.0] - 2026-12-20
 
 The checks follow docs/spec.md, version 0.17. A wheel's controller can ramp its speed, and the

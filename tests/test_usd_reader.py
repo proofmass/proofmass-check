@@ -312,6 +312,7 @@ def test_a_mesh_collider_follows_its_approximation(tmp_path):
     assert sorted(map(tuple, hull.points.round(6))) == sorted(map(tuple, box.round(6)))
     assert len(hulls["plain"].points) == len(hulls["pieces"].points) == len(points)
     assert len(hulls["flat"].points) == 4  # a flat mesh has no hull: kept as it is
+    assert [name for name, h in sorted(hulls.items()) if h.convex_hull] == ["hull"]  # its points are the hull's
     (ball,) = part.spheres
     assert ball.name == "ball" and ball.centre == pytest.approx(points.mean(axis=0))
     assert ball.radius == pytest.approx(np.linalg.norm(points - points.mean(axis=0), axis=1).max())

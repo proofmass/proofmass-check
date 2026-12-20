@@ -93,6 +93,26 @@ def prop_in_a_world(path: Path) -> Path:
     return path
 
 
+def mesh_disc(path: Path, sides: int = 100) -> Path:
+    """A 1 kg disc, 0.1 m in radius and 0.04 m thick, lying flat on z = 0. Its collider is a mesh of 2 x `sides`
+    points on its rim, with physics:approximation convexHull: each point is a vertex of the hull, 200 by default, as
+    the fine CAD mesh of a wheel or an omni roller gives (LeKiwi's rollers have hulls of 1035 vertices)."""
+    stage = new_stage(path, "disc")
+    body(stage, "/disc/disc", (0, 0, 0.02), 1.0)
+    around = np.linspace(0.0, 2 * math.pi, sides, endpoint=False)
+    points = [Gf.Vec3f(0.1 * math.cos(a), 0.1 * math.sin(a), z) for z in (-0.02, 0.02) for a in around]
+    faces = [[k, (k + 1) % sides, sides + (k + 1) % sides, sides + k] for k in range(sides)]  # the rim
+    faces += [list(range(sides))[::-1], list(range(sides, 2 * sides))]  # the two faces
+    mesh = UsdGeom.Mesh.Define(stage, "/disc/disc/collider")
+    mesh.CreatePointsAttr(points)
+    mesh.CreateFaceVertexCountsAttr([len(f) for f in faces])
+    mesh.CreateFaceVertexIndicesAttr([i for f in faces for i in f])
+    UsdPhysics.CollisionAPI.Apply(mesh.GetPrim())
+    UsdPhysics.MeshCollisionAPI.Apply(mesh.GetPrim()).CreateApproximationAttr("convexHull")
+    stage.Save()
+    return path
+
+
 def arm(path: Path) -> Path:
     """A base fixed to the world, and a 0.4 m bar on a hinge about Y, 0.25 m up.
 
