@@ -8,6 +8,12 @@ and the spec version.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-20
+
+The checks follow docs/spec.md, version 0.18, as in 0.17.0. The GUI shows the acceptance profiles
+and each N/A's reason code, and a note names wheels that have no drive at all. The verdicts and
+measurements of 0.17.0 do not change.
+
 ### Added
 
 - The GUI shows the acceptance profiles and the reason codes of 0.17.0. A new batch can tick the
@@ -17,13 +23,13 @@ and the spec version.
   acceptance is incomplete carries "acceptance incomplete" next to its verdict, in the GUI and in
   the HTML report. The CSV gets three columns after the old ones: `na_reason`, `acceptance` and
   `requirement` (docs/gui.md, sections 6.2, 6.3, 6.4 and 6.8).
-- A note when an asset with no `SimReady_Metadata.mobile` has wheels with no drive at all, as LeKiwi's
-  URDF does: its three wheels have neither a drive nor limits, so the run passed on LOAD and INERTIA
-  with no word on its wheels. Such a wheel is a revolute joint without limits about a near horizontal
-  axis that no other one carries (an omni wheel's rollers are not wheels) and whose colliders reach
-  lower than every body no such joint carries, so the joints of an arm above the wheels are not taken
-  for wheels. The note does not change a verdict, and `wheels_without_mobile` still lists only wheels
-  with a velocity drive, which `describe-wheels` can describe.
+- A note when an asset with no `SimReady_Metadata.mobile` has wheels with no drive at all, as
+  LeKiwi's URDF does: its three wheels have neither a drive nor limits, so the run passed on LOAD
+  and INERTIA with no word on its wheels. Such a wheel is a revolute joint without limits about a
+  near horizontal axis that no other one carries (an omni wheel's rollers are not wheels) and whose
+  colliders reach lower than every body no such joint carries, so the joints of an arm above the
+  wheels are not taken for wheels. The note does not change a verdict, and `wheels_without_mobile`
+  still lists only wheels with a velocity drive, which `describe-wheels` can describe.
 
 ## [0.17.0] - 2026-12-20
 
@@ -994,7 +1000,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/proofmass/proofmass-check/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/proofmass/proofmass-check/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/proofmass/proofmass-check/compare/v0.15.2...v0.16.0
 [0.15.2]: https://github.com/proofmass/proofmass-check/compare/v0.15.1...v0.15.2
