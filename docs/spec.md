@@ -179,7 +179,11 @@ cupboard has no wheels. An asset whose joints look like wheels or fingers gets a
 root layer has `SimReady_Metadata.mobile` ([wheeled-robots.md](wheeled-robots.md)). An asset without it
 whose joints look like wheels (a revolute joint without limits, about a near horizontal axis, with a velocity
 drive) gets a note that names them, and `wheels_without_mobile` in `results.json` lists them: the wheeled
-checks do not run on it. In the same way, an asset without a gripper site whose joints look like a
+checks do not run on it. When none has a velocity drive, joints like these with no drive at all, as a URDF
+without drives gives them, get a note of their own, which the list does not repeat: those that no other such
+joint carries, as it carries an omni wheel's rollers, and whose colliders, with all they carry, reach lower
+than every body no such joint carries. A robot stands on its wheels, and an arm's joints are above them. In
+the same way, an asset without a gripper site whose joints look like a
 gripper's fingers (a joint that others follow, or driven sliding joints with limits on one body that
 move along one line) gets a note, and `gripper_without_site` lists them: GRIP and SHAKE do not run
 on it. A joint that others follow is not a finger when it or its follower is a wheel or carries one,

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import dataclasses
 import json
+import math
 
 import numpy as np
 import pytest
@@ -99,3 +100,17 @@ def test_the_derived_description_of_an_omni_robot(omni):
         assert got["roll"] == pytest.approx(list(wheel.roll), abs=1e-6) and got["spin"] == 1
         assert got["center"] == pytest.approx(list(wheel.centre), abs=1e-9)
     assert any("check that each wheel has rollers" in n for n in notes)
+
+
+def free(asset):
+    """The asset as a URDF without drives gives it: no drive, no limit, no mobile description."""
+    joints = tuple(dataclasses.replace(j, drive=None, lower=-math.inf, upper=math.inf) for j in asset.joints)
+    return dataclasses.replace(asset, wheeled=None, joints=joints)
+
+
+def test_free_wheels_are_the_wheels_it_stands_on(omni, rover, arm):
+    """A wheel with no drive: not a roller under another wheel, and lower than every body no wheel carries."""
+    assert wheels.free_wheels(free(omni)) == [f"wheel_{n}_joint" for n in range(4)]  # its 48 rollers are not
+    assert wheels.free_wheels(free(rover)) == ["left_wheel_joint", "right_wheel_joint"]
+    assert wheels.free_wheels(free(arm)) == []  # its joint has a horizontal axis, but the link is above the base
+    assert wheels.free_wheels(rover) == []  # a velocity drive: the note on driven wheels names them

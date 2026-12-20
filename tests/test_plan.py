@@ -122,6 +122,27 @@ def test_wheels_without_their_description_are_noted(rover, cabinet):
     assert not any("look like wheels" in n for n in make_plan(cabinet, "physx", ALL, Settings()).notes)
 
 
+def test_wheels_without_a_drive_are_noted(rover):
+    # LeKiwi's URDF: wheels with no drive and no mobile description; nothing else in the run says it never drove
+    joints = tuple(dataclasses.replace(j, drive=None) for j in rover.joints)
+    free = dataclasses.replace(rover, wheeled=None, joints=joints)
+    note = (
+        "left_wheel_joint, right_wheel_joint look like wheels without a drive (no limits, a horizontal axis), and "
+        "the asset has no SimReady_Metadata.mobile: a robot that drives on them needs a velocity drive on each driven "
+        "wheel and the description, else STAND, DRIVE, STRAFE, TURN and STEER do not run (docs/wheeled-robots.md)"
+    )
+    plan = make_plan(free, "physx", ALL, Settings())
+    assert note in plan.notes
+    assert plan.wheels_without_mobile == ()  # the list keeps the driven wheels describe-wheels can describe
+    # the driven wheels' note covers a robot that has both, as one with free casters
+    mixed = tuple(dataclasses.replace(j, drive=None) if j.name == "right_wheel_joint" else j for j in rover.joints)
+    plan = make_plan(dataclasses.replace(rover, wheeled=None, joints=mixed), "physx", ALL, Settings())
+    assert plan.wheels_without_mobile == ("left_wheel_joint",)
+    assert not any("without a drive" in n for n in plan.notes)
+    described = make_plan(dataclasses.replace(rover, joints=joints), "physx", ALL, Settings())
+    assert not any("without a drive" in n for n in described.notes)
+
+
 def test_wheels_without_a_force_limit_are_noted(rover, arm):
     note = (
         "left_wheel_joint, right_wheel_joint have no force limit (maxForce), so their motors give any torque: STAND, "
