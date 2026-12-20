@@ -62,6 +62,33 @@ def collider_points(body: Body) -> np.ndarray:
     return np.vstack(pts) @ r.T + t
 
 
+def free_wheels(asset: Asset) -> list[str]:
+    """Joints that look like wheels and have no drive at all, as the wheels of LeKiwi's URDF. It decides only a note.
+
+    Without a drive an arm's joints with no limits look the same, and so do the rollers of an omni wheel. So a free
+    wheel is not carried by another one, as a roller is, and its colliders, with all it carries, reach lower than
+    those of every body that no such joint carries: a robot stands on its wheels, and its arm is above them. A
+    rover's middle wheels, 11 mm up in the file, still reach lower than its body.
+    """
+    free = [j for j in asset.joints if is_wheel_joint(j) and j.drive_kind is None and j.body1]
+    if not free:
+        return []
+    below = {j.name: asset.carried(j.body1) for j in free}
+    carried = {path for paths in below.values() for path in paths}
+    body = _lowest(asset, [path for path in asset.bodies if path not in carried])
+    return [
+        j.name
+        for j in free
+        if not any(j.body0 in below[k.name] for k in free if k is not j) and _lowest(asset, below[j.name]) < body
+    ]
+
+
+def _lowest(asset: Asset, paths: list[str]) -> float:
+    """The lowest z of the colliders of these bodies, in the file pose (m); inf without colliders."""
+    points = [collider_points(asset.bodies[p]) for p in paths if p in asset.bodies]
+    return min((float(p[:, 2].min()) for p in points if len(p)), default=math.inf)
+
+
 def derive(asset: Asset) -> tuple[dict | None, list[str]]:
     """The description in the form of SimReady_Metadata.mobile, or None, and notes for a person.
 

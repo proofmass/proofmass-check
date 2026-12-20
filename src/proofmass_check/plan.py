@@ -16,7 +16,7 @@ from proofmass_check.checks.inertia import judged_bodies
 from proofmass_check.checks.passive import passive_joints
 from proofmass_check.model import Asset, Body, GripperSite, Joint
 from proofmass_check.rules import Settings
-from proofmass_check.wheels import is_wheel_joint
+from proofmass_check.wheels import free_wheels, is_wheel_joint
 
 
 @dataclass(frozen=True)
@@ -85,12 +85,7 @@ def make_plan(
     if engine != "physx":
         notes += _friction_notes(asset, engine)
     wheels = [j.name for j in asset.joints if _looks_like_a_wheel(j)] if asset.wheeled is None else []
-    if wheels:  # a robot on wheels without its description would pass on LOAD and DROP alone
-        notes.append(
-            f"{', '.join(wheels)} look like wheels (no limits, a horizontal axis, a velocity drive), but the asset "
-            "has no SimReady_Metadata.mobile, so STAND, DRIVE, STRAFE, TURN and STEER do not run: proofmass-check "
-            "describe-wheels proposes one (docs/wheeled-robots.md)"
-        )
+    notes += _undescribed_wheel_notes(asset, wheels)
     fingers = _fingers(asset) if not asset.sites else []
     if fingers:  # a gripper without its site would pass with GRIP and SHAKE never run
         notes.append(
@@ -294,6 +289,26 @@ def _carries_a_wheel(asset: Asset, joint: Joint) -> bool:
     described = {w.name for w in asset.wheeled.wheels} if asset.wheeled else set()
     below = set(asset.carried(joint.body1))
     return any((j is joint or j.body0 in below) and (j.name in described or is_wheel_joint(j)) for j in asset.joints)
+
+
+def _undescribed_wheel_notes(asset: Asset, wheels: list[str]) -> list[str]:
+    """A note on the wheels of an asset with no mobile description: the wheeled checks do not run on it, so a robot
+    on wheels would pass on LOAD and DROP alone. It decides nothing but a note."""
+    if wheels:
+        return [
+            f"{', '.join(wheels)} look like wheels (no limits, a horizontal axis, a velocity drive), but the asset "
+            "has no SimReady_Metadata.mobile, so STAND, DRIVE, STRAFE, TURN and STEER do not run: proofmass-check "
+            "describe-wheels proposes one (docs/wheeled-robots.md)"
+        ]
+    # wheels with no drive at all, as in LeKiwi's URDF; a cart's free wheels look the same, so the note says "if"
+    free = free_wheels(asset) if asset.wheeled is None else []
+    if not free:
+        return []
+    return [
+        f"{', '.join(free)} look like wheels without a drive (no limits, a horizontal axis), and the asset has no "
+        "SimReady_Metadata.mobile: a robot that drives on them needs a velocity drive on each driven wheel and the "
+        "description, else STAND, DRIVE, STRAFE, TURN and STEER do not run (docs/wheeled-robots.md)"
+    ]
 
 
 def _looks_like_a_wheel(joint: Joint) -> bool:

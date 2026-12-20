@@ -8,6 +8,16 @@ and the spec version.
 
 ## [Unreleased]
 
+### Added
+
+- A note when an asset with no `SimReady_Metadata.mobile` has wheels with no drive at all, as LeKiwi's
+  URDF does: its three wheels have neither a drive nor limits, so the run passed on LOAD and INERTIA
+  with no word on its wheels. Such a wheel is a revolute joint without limits about a near horizontal
+  axis that no other one carries (an omni wheel's rollers are not wheels) and whose colliders reach
+  lower than every body no such joint carries, so the joints of an arm above the wheels are not taken
+  for wheels. The note does not change a verdict, and `wheels_without_mobile` still lists only wheels
+  with a velocity drive, which `describe-wheels` can describe.
+
 ## [0.17.0] - 2026-12-20
 
 The checks follow docs/spec.md, version 0.18. A run can say whether it covered the checks its kind
