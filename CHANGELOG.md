@@ -21,6 +21,15 @@ not change.
   ramp of its servos, 0.9 degrees. A change of friction only hid it. `inspect --geometry` gives each
   `convexHull` collider's number of vertices as `hull_vertices` (docs/spec.md, section 3). The note
   changes no verdict.
+- `na_reason` in `results.json`: each check and scenario that is N/A gives its reason as a code, next to
+  the reason in words. `not_applicable`: what the asset has puts the check out (STRAFE of an Ackermann
+  robot); `no_data`: the asset lacks what the check needs (SPEED without a speed limit); `engine`: the
+  engine cannot run it yet (SPEED in Newton); `setting`: the run has no floor; `not_built`: LOAD found
+  the asset not built; `prerequisite`: a check it needs did not pass. Until now a program could tell
+  these apart only from the text, or from the lists of three cases. LeKiwi's URDF without its mobile
+  description passed in 0.11.0 with LOAD and INERTIA run and 13 checks N/A, which only the text told
+  apart (docs/spec.md, sections 3 and 6). `inspect` gives each check's `na_reason` in its plan. It is a
+  new optional field, so `schema_version` stays 1, and the code changes no verdict.
 
 ## [0.16.0] - 2026-12-20
 

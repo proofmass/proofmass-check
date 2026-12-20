@@ -7,11 +7,19 @@ numbers in rules.py. No check knows which engine it runs on.
 """
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, get_args
 
 from proofmass_check import rules
 
 Verdict = Literal["PASS", "FAIL", "N/A"]
+
+# Why a check or a scenario is N/A, as a program can read it (docs/spec.md, section 3). The detail gives the reason
+# in words. not_applicable: what the asset has puts the check out (another check covers it, or a robot of its kind
+# does not do it); no_data: the asset lacks what the check needs; engine: the engine cannot run it yet; setting:
+# the run's settings put it out; not_built: LOAD found the engine did not build the asset as the USD describes it;
+# prerequisite: a check it needs did not pass.
+NaReason = Literal["not_applicable", "no_data", "engine", "setting", "not_built", "prerequisite"]
+NA_REASONS: tuple[str, ...] = get_args(NaReason)
 
 # Every check, in the order a run reports them, with a one-line title.
 TITLES = {
@@ -60,6 +68,7 @@ class CheckResult:
     verdict: Verdict
     detail: str
     measurements: tuple[Measurement, ...] = ()
+    na_reason: NaReason | None = None  # only for N/A
 
     @property
     def title(self) -> str:
@@ -70,5 +79,6 @@ def judge(check_id: str, ok: bool, detail: str, measurements=()) -> CheckResult:
     return CheckResult(check_id, "PASS" if ok else "FAIL", detail, tuple(measurements))
 
 
-def not_applicable(check_id: str, reason: str) -> CheckResult:
-    return CheckResult(check_id, "N/A", reason)
+def not_applicable(check_id: str, reason: str, na_reason: NaReason) -> CheckResult:
+    """N/A: reason in words, for the detail, and na_reason as a program reads it."""
+    return CheckResult(check_id, "N/A", reason, na_reason=na_reason)

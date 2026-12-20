@@ -24,7 +24,7 @@ from typing import Literal
 import numpy as np
 
 from proofmass_check import rules
-from proofmass_check.checks import CheckResult, Measurement
+from proofmass_check.checks import CheckResult, Measurement, NaReason
 from proofmass_check.checks.wheeled import Commands, axle_path, commands
 from proofmass_check.engines.base import BaseTrace, Engine, EngineBuildError, World
 from proofmass_check.model import Asset
@@ -44,6 +44,7 @@ class ScenarioResult:
     verdict: ScenarioVerdict
     detail: str
     measurements: tuple[Measurement, ...] = ()
+    na_reason: NaReason | None = None  # only for N/A, as for a check
 
     @property
     def title(self) -> str:
@@ -89,7 +90,8 @@ def run_scenarios(
     try:
         result = slope(engine, asset, results, floor, emit)
     except EngineBuildError as e:  # the engine cannot set up the scenario's world for this asset
-        result = ScenarioResult("SLOPE", "N/A", f"the {engine.name} engine cannot run this scenario: {e}")
+        why = f"the {engine.name} engine cannot run this scenario: {e}"
+        result = ScenarioResult("SLOPE", "N/A", why, na_reason="engine")
     return (result,)
 
 
@@ -104,12 +106,13 @@ def slope(
     stand = results.get("STAND")
     if asset.wheeled is None or stand is None or stand.verdict == "N/A":
         reason = stand.detail if stand is not None else "the asset has no mobile description"
-        return ScenarioResult("SLOPE", "N/A", f"STAND does not apply: {reason}")
+        code = stand.na_reason if stand is not None and stand.na_reason else "no_data"  # as STAND's
+        return ScenarioResult("SLOPE", "N/A", f"STAND does not apply: {reason}", na_reason=code)
     cases, skipped = _runnable(results)
     if not cases:
-        return ScenarioResult("SLOPE", "N/A", "; ".join(skipped))
+        return ScenarioResult("SLOPE", "N/A", "; ".join(skipped), na_reason="prerequisite")
     if floor is None:
-        return ScenarioResult("SLOPE", "N/A", "the run has no floor (--no-floor)")
+        return ScenarioResult("SLOPE", "N/A", "the run has no floor (--no-floor)", na_reason="setting")
     rated = asset.wheeled.max_slope
     angles = sorted(set(rules.SLOPE_ANGLES) | ({rated} if rated is not None else set()))
     shape = _Shape(asset, floor)

@@ -28,6 +28,8 @@ def test_inspect_the_arm(tmp_path):
     plan = plan_of(data)
     assert plan["HOLD"] == (True, None) and plan["SPEED"] == (True, None)
     assert plan["DROP"] == (False, "the asset is fixed to the world by root_joint")
+    codes = {p["id"]: p["na_reason"] for p in data["plan"]}
+    assert codes["DROP"] == "not_applicable" and codes["STAND"] == "no_data" and codes["HOLD"] is None
     hinge = next(j for j in data["joints"] if j["name"] == "arm_joint")
     assert hinge["prim"] == "/unit_arm/arm_joint" and hinge["drive_from"] == "PhysicsDriveAPI"
     assert hinge["lower"] == pytest.approx(-math.radians(30)) and hinge["max_speed"] == pytest.approx(math.radians(90))

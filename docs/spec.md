@@ -82,7 +82,7 @@ joint's speed limit (section 2), when it has one.
 **Finite.** A NaN or an infinite value in a pose or a speed fails the check that measured it.
 
 **Verdicts.** Each check gives `PASS`, `FAIL` or `N/A`, and one line of detail with the measured
-numbers. `N/A` always gives the reason. A run passes when no check fails.
+numbers. `N/A` always gives the reason, in words and as a code (section 3). A run passes when no check fails.
 
 ## 2. Reading the asset
 
@@ -154,6 +154,24 @@ Missing data is not a failure of a check. A check that needs it reports `N/A`.
 | STRAFE | a wheeled robot with omni drive | other robots do not drive sideways |
 | TURN | a wheeled robot with differential, skid-steer or omni drive | an Ackermann robot steers instead |
 | STEER | a wheeled robot with Ackermann drive | other robots turn instead |
+
+**Why `N/A`, as a code.** Each `N/A` also gives its reason as a code, `na_reason` in `results.json`,
+so that a program can tell a check that cannot apply from one that lacks data. The code changes no
+verdict, and a run with any of them passes when no check fails.
+
+| `na_reason` | Means | For |
+|---|---|---|
+| `not_applicable` | what the asset has puts the check out: another check covers it, or a robot of its kind does not do it | DROP of an asset fixed to the world, of a wheeled robot or of one with position drives; STRAFE, TURN and STEER that do not fit the robot's drive; PASSIVE when a damper holds each joint |
+| `no_data` | the asset lacks what the check needs | INERTIA, HOLD, TRACK, LIMIT, STABLE, SPEED and PASSIVE without the joints, drives, limits or masses they need; GRIP and SHAKE without a gripper site they can test; the wheeled checks without `SimReady_Metadata.mobile` |
+| `engine` | the engine cannot run it yet (section 5) | a check outside the engine's supported set; SLOPE when the engine cannot build its world |
+| `setting` | the run's settings put it out | DROP, the wheeled checks and SLOPE in a run without a floor |
+| `not_built` | the engine did not build the asset as the USD describes it (LOAD) | each check the plan would run, but LOAD and INERTIA; SLOPE |
+| `prerequisite` | a check it needs did not pass | SHAKE when GRIP finds no finger drive; SLOPE when neither STAND nor DRIVE passed on the level floor |
+
+A check that the plan puts out keeps its code when LOAD then finds the asset not built. SLOPE, when
+STAND does not apply, gives STAND's code. `no_data` does not say the asset should have the data: a
+cupboard has no wheels. An asset whose joints look like wheels or fingers gets a note, and a list in
+`results.json`, as below.
 
 "Fixed to the world" means a fixed joint with one side empty. A wheeled robot is an asset whose
 root layer has `SimReady_Metadata.mobile` ([wheeled-robots.md](wheeled-robots.md)). An asset without it
@@ -595,6 +613,8 @@ older do not have it. `wheels_without_force_limit` lists the driven wheels with 
 Results of tool 0.6.0 and older do not have it. `bodies_of_one_density` lists the bodies whose masses share
 one density (section 3). Results of tool 0.11.0 and older do not have it. `scenarios` lists the
 verdicts of the scenarios, in the form of the checks', only in a run with `--scenarios` (section 7).
+Each check and scenario that is `N/A` gives `na_reason`, the code of its reason (section 3). Results of
+tool 0.16.0 and older do not have it.
 
 **Measurements.** Each check that ran also lists the numbers it compared with its rule, so that a
 program can read them without the detail text. A measurement has a subject (a joint, a gripper
@@ -641,7 +661,7 @@ against a rating that the asset gives:
 - **PASS:** the robot meets the asset's rating.
 - **FAIL:** the robot misses the asset's rating, or the simulation went wrong (a fault, below),
   rated or not. A scenario that fails fails the run, as a check does.
-- **N/A:** the scenario does not apply, with the reason.
+- **N/A:** the scenario does not apply, with the reason, in words and as a code (section 3).
 
 **Faults.** A simulation must never do these, so each one fails the scenario: a value of the
 robot's pose or of its wheels' angles is not finite (NaN); the robot goes through the floor, as a

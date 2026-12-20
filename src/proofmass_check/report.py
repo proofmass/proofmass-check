@@ -100,6 +100,8 @@ def to_dict(run: Run) -> dict:
 
 def _check(result: CheckResult | ScenarioResult) -> dict:
     data = {"id": result.id, "title": result.title, "verdict": result.verdict, "detail": result.detail}
+    if result.verdict == "N/A" and result.na_reason:
+        data["na_reason"] = result.na_reason
     if result.measurements:
         data["measurements"] = [_measurement(m) for m in result.measurements]
     return data

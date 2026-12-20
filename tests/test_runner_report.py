@@ -6,6 +6,7 @@ import json
 from importlib import resources
 
 import jsonschema
+import pytest
 from fake_engine import IdealEngine
 
 from proofmass_check import report
@@ -39,11 +40,27 @@ def test_other_checks_wait_for_load(arm):
         def load(self):
             return LoadOutcome(missing=("arm_joint",), masses={"/unit_arm/base": 8.0, "/unit_arm/arm": 1.44})
 
-    run = run_checks(DropsAJoint(), arm, Settings())
+    run = run_checks(DropsAJoint(), arm, Settings(), scenarios=True)
     assert not run.passed
     by_id = {r.id: r for r in run.results}
     assert by_id["HOLD"].verdict == "N/A"
     assert by_id["HOLD"].detail == "the engine did not build the asset as the USD describes it (LOAD)"
+    assert by_id["HOLD"].na_reason == run.scenarios[0].na_reason == "not_built"
+    assert by_id["DROP"].na_reason == "not_applicable"  # the plan put it out first: the arm is fixed to the world
+
+
+def test_only_n_a_gives_a_code_and_older_results_follow_the_schema(prop):
+    data = report.to_dict(run_checks(IdealEngine(), prop, Settings()))
+    jsonschema.validate(data, SCHEMA)
+    by_id = {c["id"]: c for c in data["checks"]}
+    assert "na_reason" not in by_id["DROP"] and by_id["HOLD"]["na_reason"] == "no_data"
+    assert all(("na_reason" in c) == (c["verdict"] == "N/A") for c in data["checks"])
+    for check in data["checks"]:  # as tool 0.16.0 and older write them
+        check.pop("na_reason", None)
+    jsonschema.validate(data, SCHEMA)
+    by_id["HOLD"]["na_reason"] = "missing"
+    with pytest.raises(jsonschema.ValidationError):  # a code the schema does not know
+        jsonschema.validate(data, SCHEMA)
 
 
 def test_only_an_engine_that_reads_mjc_actuators_drives_a_joint_with_one(actuated_arm):

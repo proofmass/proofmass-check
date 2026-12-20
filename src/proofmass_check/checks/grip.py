@@ -100,7 +100,7 @@ def grip_and_shake(engine: Engine, asset: Asset, site: GripperSite, settings: Se
     if not targets:
         return [
             judge("GRIP", False, f"site {site.name}: no position drive closes the fingers"),
-            not_applicable("SHAKE", "GRIP found no finger drive"),
+            not_applicable("SHAKE", "GRIP found no finger drive", "prerequisite"),
         ]
     fingers = [asset.joint(name) for name in targets]
     hold = {j.name: j.rest for j in asset.joints if j.drive_kind == "position" and j.name not in targets}

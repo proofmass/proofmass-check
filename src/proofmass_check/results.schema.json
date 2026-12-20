@@ -95,6 +95,10 @@
           "title": {"type": "string"},
           "verdict": {"enum": ["PASS", "FAIL", "N/A"]},
           "detail": {"type": "string", "description": "The measured numbers, or why the check does not apply."},
+          "na_reason": {
+            "enum": ["not_applicable", "no_data", "engine", "setting", "not_built", "prerequisite"],
+            "description": "Only with N/A: why, as a program reads it (docs/spec.md, section 3). not_applicable: what the asset has puts the check out; no_data: the asset lacks what the check needs; engine: the engine cannot run it yet; setting: the run's settings put it out; not_built: the engine did not build the asset as the USD describes it (LOAD); prerequisite: a check it needs did not pass. Results of tool 0.16.0 and older do not have it."
+          },
           "measurements": {
             "type": "array",
             "description": "Each number the check compared with its rule (docs/spec.md, section 6). A check that did not apply has none.",
@@ -128,6 +132,7 @@
           "verdict": {"enum": ["PASS", "FAIL", "MEASURED", "N/A"],
                       "description": "FAIL: a simulation fault, or the robot misses a rating the asset gives. PASS: it meets the rating. MEASURED: no rating, so nothing is judged. N/A: does not apply."},
           "detail": {"type": "string", "description": "The measured numbers, or why the scenario does not apply."},
+          "na_reason": {"$ref": "#/properties/checks/items/properties/na_reason"},
           "measurements": {"$ref": "#/properties/checks/items/properties/measurements"}
         }
       }

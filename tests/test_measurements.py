@@ -121,3 +121,10 @@ def test_grip_measures_the_load_held_against_a_lower_bound(gripper):
     ]
     assert all(m.value >= m.limit == pytest.approx(GRIP_LOAD * site.payload) for m in grip.measurements)
     assert [m.quantity for m in shake.measurements] == ["slip along the pads"]
+
+
+@pytest.mark.parametrize("name", ASSETS)
+def test_every_check_that_does_not_apply_gives_its_code(name, request):
+    data = written(run_checks(IdealEngine(), request.getfixturevalue(name), Settings(), scenarios=True))
+    for found in data["checks"] + data["scenarios"]:
+        assert ("na_reason" in found) == (found["verdict"] == "N/A"), found["id"]

@@ -12,8 +12,9 @@ from fake_engine import IdealEngine
 
 from proofmass_check import report, rules
 from proofmass_check.checks import CheckResult
+from proofmass_check.engines.base import EngineBuildError
 from proofmass_check.runner import run_checks
-from proofmass_check.scenarios import CASES, gravity, slope
+from proofmass_check.scenarios import CASES, gravity, run_scenarios, slope
 
 SCHEMA = json.loads((Path(report.__file__).parent / "results.schema.json").read_text(encoding="utf-8"))
 HELD = ["braked, facing up", "braked, facing down", "braked, sideways", "climbing"]
@@ -127,9 +128,28 @@ def test_the_slope_needs_stand_and_drive_to_pass_on_the_level_floor(rover, arm):
     assert result.detail.endswith("climbing: not run, DRIVE is FAIL on the level floor; friction 0.5")
     assert [m.case for m in result.measurements] == HELD[:3]
     stand_failed = {"STAND": CheckResult("STAND", "FAIL", ""), "DRIVE": failed}
-    assert slope(engine, rover, stand_failed, 0.0, lambda *a, **k: None).verdict == "N/A"
+    not_run = slope(engine, rover, stand_failed, 0.0, lambda *a, **k: None)
+    assert not_run.verdict == "N/A" and not_run.na_reason == "prerequisite"
     on_arm = run_checks(IdealEngine(), arm, rules.Settings(), scenarios=True).scenarios[0]
     assert on_arm.verdict == "N/A" and on_arm.detail.startswith("STAND does not apply: ")
+    assert on_arm.na_reason == "no_data"  # STAND's: the arm has no mobile description
+
+
+def test_the_code_of_a_slope_that_does_not_apply(rover):
+    passed = {"STAND": CheckResult("STAND", "PASS", ""), "DRIVE": CheckResult("DRIVE", "PASS", "")}
+    engine = IdealEngine()
+    engine.open(rover, 0.0)
+    assert slope(engine, rover, passed, None, lambda *a, **k: None).na_reason == "setting"  # no floor
+
+    class NoWorld(IdealEngine):
+        def drive(self, *args, **kwargs):
+            raise EngineBuildError("the slope's world")
+
+    engine = NoWorld()
+    engine.open(rover, 0.0)
+    (result,) = run_scenarios(engine, rover, passed, 0.0)
+    assert result.verdict == "N/A" and result.na_reason == "engine"
+    assert result.detail == "the fake engine cannot run this scenario: the slope's world"
 
 
 def test_an_omni_robot_climbs_with_drives_command(omni):

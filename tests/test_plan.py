@@ -4,7 +4,7 @@ import dataclasses
 
 import usd_assets
 
-from proofmass_check.checks import TITLES
+from proofmass_check.checks import NA_REASONS, TITLES
 from proofmass_check.model import Mimic
 from proofmass_check.plan import make_plan
 from proofmass_check.rules import Settings
@@ -52,6 +52,27 @@ def test_no_floor_and_checks_an_engine_cannot_run(prop, arm):
     assert make_plan(arm, "fake", ALL, Settings()).engine_cannot_run == ()
     # a check the asset does not need is not one the engine could not run
     assert make_plan(prop, "newton", ALL - {"SPEED"}, Settings()).engine_cannot_run == ()
+
+
+def test_every_check_the_plan_puts_out_has_a_code(prop, arm, gripper, cabinet, rover, car, omni):
+    for asset in (prop, arm, gripper, cabinet, rover, car, omni):
+        for settings in (Settings(), Settings(floor=False)):
+            plan = make_plan(asset, "newton", ALL - {"SPEED"}, settings)
+            assert set(plan.reasons) == set(plan.skip), asset.name
+            assert set(plan.reasons.values()) <= set(NA_REASONS), asset.name
+
+
+def test_the_code_tells_a_check_that_cannot_apply_from_one_that_lacks_data(prop, arm, car, omni):
+    on_prop = make_plan(prop, "fake", ALL, Settings()).reasons
+    assert on_prop["HOLD"] == on_prop["SPEED"] == "no_data"  # no position drive
+    assert on_prop["GRIP"] == on_prop["SHAKE"] == "no_data"  # no gripper site
+    assert on_prop["STAND"] == on_prop["DRIVE"] == "no_data"  # no mobile description
+    assert make_plan(prop, "fake", ALL, Settings(floor=False)).reasons["DROP"] == "setting"
+    assert make_plan(arm, "fake", ALL, Settings()).reasons["DROP"] == "not_applicable"  # fixed to the world
+    assert make_plan(arm, "newton", ALL - {"SPEED"}, Settings()).reasons["SPEED"] == "engine"
+    ackermann = make_plan(car, "fake", ALL, Settings()).reasons
+    assert ackermann["STRAFE"] == ackermann["TURN"] == "not_applicable"
+    assert make_plan(omni, "fake", ALL, Settings()).reasons["STEER"] == "not_applicable"
 
 
 def test_physx_joint_friction_is_noted_in_the_engines_that_do_not_read_it(cabinet):
