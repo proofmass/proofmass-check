@@ -94,8 +94,9 @@ The reader never repairs the asset. It reads the USD as an engine would:
 - A mesh collider is read as its `physics:approximation` builds it, as Newton builds it:
   `convexHull` gives the convex hull of its points, `boundingSphere` a sphere about the mean of its
   points through the farthest one, and `boundingCube` a box along the principal axes of its points.
-  PhysX limits a hull to 64 vertices (`physxConvexHullCollision:hullVertexLimit`) and may fit its
-  sphere and box in another way: the reader does not copy that. A mesh with `none`,
+  PhysX keeps at most 64 vertices of a hull (`physxConvexHullCollision:hullVertexLimit`), Newton 64
+  by default, and PhysX may fit its sphere and box in another way: the reader does not copy that,
+  and a note says when a hull has more vertices (section 3). A mesh with `none`,
   `convexDecomposition` or `meshSimplification` keeps all its points: the pieces of a decomposition
   are the engine's.
 - A mass of 0, or no PhysicsMassAPI, means the engine computes the mass. LOAD then reads it from
@@ -179,6 +180,20 @@ such groups, the heaviest). It is a note, not a check: a robot can be made of on
 arms and grippers and 6 wheeled robots of Isaac Sim, 10 appliances of Lightwheel, and PreciseFlex,
 no group holds that share; Jackal's four wheels, the only bodies it gives a mass, are copies of one
 part.
+
+**Hulls of more than 64 vertices.** PhysX keeps at most 64 vertices of a `convexHull` collider:
+Isaac Sim gives `physxConvexHullCollision:hullVertexLimit` the range 8 to 64, and 255 changed
+nothing in a run. Newton also keeps 64 (`Mesh.MAX_HULL_VERTICES`), unless the collider has
+`NewtonMeshCollisionAPI` with a larger `newton:maxHullVertices`. Both engines simplify a larger hull,
+so the collider they build is coarser than the one in the file, which the checks read (section 2),
+and a round part becomes a polyhedron. LeKiwi's omni rollers, CAD meshes of 1280 points with hulls
+of 1035 vertices, made the robot drift 5.0 degrees in DRIVE in PhysX at roller friction 1.0, and 13
+degrees at 0.5, while its wheels turned at their commanded speeds. With each roller made of 8 convex
+slices of 64 vertices, it drifted 0.9 degrees. A change of friction only hides such a drift. So an
+asset with a `convexHull` collider whose hull has more than 64 vertices gets a note: how many such
+colliders, the most vertices of one, and the names of a few. `inspect --geometry` gives each such
+collider's number of vertices as `hull_vertices`. It is a note, not a check: the simplified hull
+matters most where a round part rolls.
 
 **A base that is not fixed.** An asset with a position drive that is not fixed to the world and is
 not a wheeled robot is held: every check runs with its root body fixed where the file puts it, as a

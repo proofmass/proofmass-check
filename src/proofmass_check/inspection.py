@@ -117,9 +117,11 @@ def _shown_hull(hull: Hull) -> dict:
     A convex hull of more than SHOWN_POINTS points, as a convexHull approximation of a fine render mesh
     gives (LeKiwi's 81 hulls have 124,048 triangles), is drawn as the hull of SHOWN_POINTS of them, spread
     over it, and `shown_of` gives how many it has. The checks use the whole hull: this changes only the view.
-    A mesh that is not convex is drawn as it is.
+    A mesh that is not convex is drawn as it is. `hull_vertices` gives the vertices of a convexHull collider's hull
+    (None for another collider): PhysX and Newton keep at most 64 (docs/spec.md, section 3).
     """
     points, triangles, of = hull.points, hull.triangles, None
+    vertices = len(hull.points) if hull.convex_hull else None
     if len(points) > SHOWN_POINTS:
         try:
             convex = len(ConvexHull(points).vertices) == len(points)
@@ -132,7 +134,13 @@ def _shown_hull(hull: Hull) -> dict:
                 points, triangles, of = picked[kept], index[simplices], len(hull.points)
         except QhullError:  # flat: drawn as it is
             pass
-    return {"name": hull.name, "points": [_vector(p) for p in points], "triangles": triangles.tolist(), "shown_of": of}
+    return {
+        "name": hull.name,
+        "points": [_vector(p) for p in points],
+        "triangles": triangles.tolist(),
+        "shown_of": of,
+        "hull_vertices": vertices,
+    }
 
 
 def _spread(points: np.ndarray, count: int) -> np.ndarray:

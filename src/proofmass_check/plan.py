@@ -99,6 +99,7 @@ def make_plan(
         )
     uniform, density, share = _one_density(asset)
     notes += _one_density_note(uniform, density, share)
+    notes += _fine_hull_notes(asset)
     return Plan(
         skip,
         driven,
@@ -174,6 +175,36 @@ def _one_density_note(bodies: list[str], density: float, share: float) -> list[s
         f"{len(bodies)} bodies, {share:.0%} of the mass, have one density, {density:.0f} kg/m3{known}: their masses "
         "likely come from one material given to every part, as a CAD tool gives a part without a material its "
         "default, and no check tests a body's mass (docs/spec.md, section 3)"
+    ]
+
+
+ENGINE_HULL_VERTICES = 64  # PhysX, and Newton by default, keep at most this many vertices of a convexHull collider
+FINE_HULLS_NAMED = 3  # the note names this many such colliders, those with the most vertices first
+
+
+def _fine_hull_notes(asset: Asset) -> list[str]:
+    """The note on convexHull colliders whose hulls have more than ENGINE_HULL_VERTICES vertices, or none. PhysX
+    keeps at most 64 (physxConvexHullCollision:hullVertexLimit takes 8 to 64), and Newton 64 unless
+    newton:maxHullVertices gives more, so such a collider is coarser in the engine than in the file: a round roller
+    rolls as a polyhedron. The checks read the whole hull (docs/spec.md, section 2). It decides nothing but a note."""
+    fine = [(len(h.points), f"{body.name}/{h.name}") for body in asset.bodies.values() for h in body.hulls
+            if h.convex_hull and len(h.points) > ENGINE_HULL_VERTICES]  # fmt: skip
+    if not fine:
+        return []
+    fine.sort(key=lambda hull: -hull[0])  # stable: in the file's order among equals
+    names = ", ".join(name for _, name in fine[:FINE_HULLS_NAMED]) + (", ..." if len(fine) > FINE_HULLS_NAMED else "")
+    if len(fine) == 1:
+        colliders = f"1 convexHull collider has a hull of {fine[0][0]} vertices"
+    else:
+        colliders = (
+            f"{len(fine)} convexHull colliders have hulls of more than {ENGINE_HULL_VERTICES} vertices, "
+            f"up to {fine[0][0]}"
+        )
+    return [
+        f"{colliders} ({names}): PhysX and Newton (by default) keep at most {ENGINE_HULL_VERTICES} vertices of a "
+        "hull, so the engine's collider is coarser than the file's, and round parts such as wheels and omni rollers "
+        f"roll as polyhedra; split such a part into convex pieces of at most {ENGINE_HULL_VERTICES} vertices each, "
+        "as a change of friction does not fix it (docs/spec.md, section 3)"
     ]
 
 

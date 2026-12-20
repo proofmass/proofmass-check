@@ -2,10 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 import dataclasses
 
+import usd_assets
+
 from proofmass_check.checks import TITLES
 from proofmass_check.model import Mimic
 from proofmass_check.plan import make_plan
 from proofmass_check.rules import Settings
+from proofmass_check.usd_reader import read_asset
 
 ALL = frozenset(TITLES)
 
@@ -198,3 +201,34 @@ def test_which_masses_count_as_one_density(arm):
     assert uniform(("base", 7.85, 1e-3), ("arm", 1.57 * 1.02, 2e-4), ("bracket", 0.3925 * 1.04, 5e-5)) == ()
     # a body without a volume is counted in the mass only
     assert uniform(("base", 7.85, None), ("arm", 1.57, 2e-4), ("bracket", 0.3925, 5e-5), ("plate", 0.785, 1e-4)) == ()
+
+
+def test_hulls_of_more_than_64_vertices_are_noted(tmp_path, omni):
+    """PhysX and Newton keep at most 64 vertices of a convexHull collider: LeKiwi's omni rollers, hulls of 1035
+    vertices, rolled as polyhedra, and the robot drifted in DRIVE whatever their friction."""
+    disc = read_asset(usd_assets.mesh_disc(tmp_path / "disc.usda"))
+    assert len(disc.bodies["/disc/disc"].hulls[0].points) == 200
+    plan = make_plan(disc, "fake", ALL, Settings())
+    assert (
+        "1 convexHull collider has a hull of 200 vertices (disc/collider): PhysX and Newton (by default) keep at "
+        "most 64 vertices of a hull, so the engine's collider is coarser than the file's, and round parts such as "
+        "wheels and omni rollers roll as polyhedra; split such a part into convex pieces of at most 64 vertices "
+        "each, as a change of friction does not fix it (docs/spec.md, section 3)"
+    ) in plan.notes
+    assert ran(plan) == ["LOAD", "DROP"]  # a note, not a check
+    # the omni robot's 48 rollers, barrels of 16 sides x 9 rings: those with the most vertices first, three named
+    rollers = [(len(h.points), b.name) for b in omni.bodies.values() for h in b.hulls if h.convex_hull]
+    most = max(rollers)[0]
+    first = [name for count, name in rollers if count == most][:3]
+    (note,) = [n for n in make_plan(omni, "fake", ALL, Settings()).notes if "convexHull" in n]
+    assert note.startswith(
+        f"48 convexHull colliders have hulls of more than 64 vertices, up to {most} "
+        f"({first[0]}/collider, {first[1]}/collider, {first[2]}/collider, ...): "
+    )
+
+
+def test_hulls_of_at_most_64_vertices_get_no_note(tmp_path, prop):
+    disc = read_asset(usd_assets.mesh_disc(tmp_path / "disc.usda", sides=32))
+    assert len(disc.bodies["/disc/disc"].hulls[0].points) == 64
+    assert not [n for n in make_plan(disc, "fake", ALL, Settings()).notes if "convexHull" in n]
+    assert not [n for n in make_plan(prop, "physx", ALL, Settings()).notes if "convexHull" in n]  # a box

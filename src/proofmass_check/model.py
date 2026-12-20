@@ -27,6 +27,7 @@ class Hull:
     name: str
     points: np.ndarray  # (n, 3), m
     triangles: np.ndarray  # (k, 3), indices into points
+    convex_hull: bool = False  # a mesh's physics:approximation convexHull: its points are the hull's vertices
 
 
 @dataclass(frozen=True, eq=False)
