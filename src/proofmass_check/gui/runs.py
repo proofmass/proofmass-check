@@ -186,6 +186,7 @@ def summary(run: Run) -> dict:
         "wheels_without_mobile": list(data.get("wheels_without_mobile", [])),  # tool 0.3.2 and older do not
         "wheels_without_force_limit": list(data.get("wheels_without_force_limit", [])),  # tool 0.6.0 and older do not
         "bodies_of_one_density": list(data.get("bodies_of_one_density", [])),  # tool 0.11.0 and older do not
+        "acceptance": data.get("acceptance"),  # only a run with --accept has it; tool 0.16.0 and older do not
         "measured": bool(found),
         "worst_margin": max(margins) if margins else None,
     }
@@ -217,6 +218,7 @@ def _listed(found: list[dict]) -> list[dict]:
             "title": by_id[check_id].get("title") or TITLES.get(check_id, ""),
             "verdict": by_id[check_id]["verdict"],
             "detail": by_id[check_id]["detail"],
+            "na_reason": by_id[check_id].get("na_reason"),  # an N/A's code; tool 0.16.0 and older do not write it
             "measurements": [measurement(m, check_id) for m in by_id[check_id].get("measurements", [])],
         }
         for check_id in check_order(by_id)

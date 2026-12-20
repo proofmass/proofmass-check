@@ -101,6 +101,53 @@ def test_html_marks_a_pass_that_does_not_cover_every_check():
     assert "did not run every check" not in report.to_html([_run("arm.json", results())], made="today")
 
 
+ACCEPTED = {  # a rover run with --accept mobile-robot, whose STAND did not run
+    "profiles": ["mobile-robot"],
+    "status": "incomplete",
+    "requirements": [
+        {"id": "LOAD", "status": "covered"},
+        {"id": "STAND", "status": "gap", "na_reason": "engine", "detail": "the engine cannot run it"},
+        {"id": "STRAFE", "status": "not_required"},
+    ],
+}
+
+
+def test_csv_gives_the_reason_codes_and_the_acceptance():
+    rover = results(
+        "rover",
+        verdicts={"LOAD": "PASS", "STAND": "N/A", "STRAFE": "N/A"},
+        na_reasons={"STAND": "engine", "STRAFE": "not_applicable"},
+        acceptance=ACCEPTED,
+    )
+    rows = _rows(report.to_csv([_run("rover.json", rover), _run("arm.json", results())]))
+    assert list(rows[0])[-3:] == ["na_reason", "acceptance", "requirement"]  # after the columns of 0.16.0
+    assert [(r["check"], r["na_reason"], r["acceptance"], r["requirement"]) for r in rows] == [
+        ("LOAD", "", "mobile-robot: incomplete", "covered"),
+        ("STAND", "engine", "mobile-robot: incomplete", "gap"),
+        ("STRAFE", "not_applicable", "mobile-robot: incomplete", "not_required"),
+        ("LOAD", "", "", ""),  # a run without --accept
+        ("HOLD", "", "", ""),
+    ]
+
+
+def test_html_shows_the_reason_codes_and_the_acceptance():
+    rover = results(
+        "rover",
+        verdicts={"LOAD": "PASS", "STAND": "N/A", "STRAFE": "N/A"},
+        na_reasons={"STAND": "engine", "STRAFE": "not_applicable"},
+        acceptance=ACCEPTED,
+    )
+    page = report.to_html([_run("rover.json", rover), _run("arm.json", results())], made="today")
+    assert '<span class=badge title="Acceptance (mobile-robot): incomplete. Not covered: STAND (engine): the ' in page
+    assert page.count(">acceptance incomplete</span>") == 2  # the matrix and the rover's section
+    assert "1 of these runs did not cover every check the acceptance profiles they were run with need" in page
+    assert "Acceptance (mobile-robot): <b>incomplete</b>" in page
+    assert "<td class=mono>STRAFE</td><td>not required</td>" in page
+    assert '<span class="mono na">(not_applicable)</span>' in page
+    plain = report.to_html([_run("arm.json", results())], made="today")
+    assert "acceptance incomplete" not in plain and "Acceptance (" not in plain  # a run without --accept
+
+
 def test_html_marks_wheels_that_were_not_checked():
     wheels = ["left_wheel", "right_wheel"]
     rover = results("rover", verdicts={"LOAD": "PASS", "DROP": "PASS"}, wheels_without_mobile=wheels)

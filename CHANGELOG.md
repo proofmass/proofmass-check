@@ -10,6 +10,13 @@ and the spec version.
 
 ### Added
 
+- The GUI shows the acceptance profiles and the reason codes of 0.17.0. A new batch can tick the
+  profiles of its assets (`--accept`); a batch does not start on an engine's Python with
+  proofmass-check older than 0.17.0, which has no `--accept`. The page of a run lists what its
+  profiles need and how the run covered each, and gives each N/A's `na_reason`. A run whose
+  acceptance is incomplete carries "acceptance incomplete" next to its verdict, in the GUI and in
+  the HTML report. The CSV gets three columns after the old ones: `na_reason`, `acceptance` and
+  `requirement` (docs/gui.md, sections 6.2, 6.3, 6.4 and 6.8).
 - A note when an asset with no `SimReady_Metadata.mobile` has wheels with no drive at all, as LeKiwi's
   URDF does: its three wheels have neither a drive nor limits, so the run passed on LOAD and INERTIA
   with no word on its wheels. Such a wheel is a revolute joint without limits about a near horizontal

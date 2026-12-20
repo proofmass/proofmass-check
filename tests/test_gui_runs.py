@@ -75,6 +75,17 @@ def test_summary():
     assert s["spec_url"] == "https://github.com/proofmass/proofmass-check/blob/v0.2.0/docs/spec.md"
 
 
+def test_a_run_with_acceptance_and_reason_codes():
+    accepted = {"profiles": ["rigid-prop"], "status": "complete", "requirements": [{"id": "DROP", "status": "covered"}]}
+    data = results(verdicts={"LOAD": "PASS", "HOLD": "N/A"}, na_reasons={"HOLD": "no_data"}, acceptance=accepted)
+    data["tool"]["version"], data["spec_version"] = "0.17.0", "0.18"  # the schema of 0.17.0 has both fields
+    jsonschema.validate(data, SCHEMA)
+    run = runs.Run("x.json", Path("x.json"), data)
+    assert runs.summary(run)["acceptance"] == accepted
+    assert [(c["id"], c["na_reason"]) for c in runs.details(run)["checks"]] == [("LOAD", None), ("HOLD", "no_data")]
+    assert runs.summary(runs.Run("y.json", Path("y.json"), results()))["acceptance"] is None  # no --accept
+
+
 def test_summary_of_a_run_that_stopped():
     s = runs.summary(runs.Run("e.json", Path("e.json"), error_results()))
     assert s["error"].endswith("the engine stopped") and s["verdicts"] == {} and not s["passed"]
