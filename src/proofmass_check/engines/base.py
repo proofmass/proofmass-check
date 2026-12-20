@@ -134,6 +134,20 @@ class World:
     friction: float
 
 
+def ramped(wheels: Mapping[str, float], ramp: Mapping[str, float], t: float) -> dict[str, float]:
+    """The wheels' speed targets t seconds after a drive starts from rest: a wheel in ramp (rad/s2) reaches its speed
+    (rad/s) at that rate, as its controller does; the others have theirs from the start (docs/spec.md, 4.2)."""
+    return {
+        name: speed if name not in ramp else float(np.sign(speed)) * min(abs(speed), ramp[name] * t)
+        for name, speed in wheels.items()
+    }
+
+
+def ramp_seconds(wheels: Mapping[str, float], ramp: Mapping[str, float]) -> float:
+    """How long the slowest ramp of ramped() lasts: 0 without one."""
+    return max((abs(speed) / ramp[name] for name, speed in wheels.items() if name in ramp), default=0.0)
+
+
 class GripScene(Protocol):
     def trial(self, mass: float, direction: np.ndarray, shake: bool) -> GripOutcome:
         """From the rest pose, close the fingers on a box of this mass, then pull the box.
@@ -194,12 +208,14 @@ class Engine(Protocol):
         lift: float,
         sample: float,
         world: World | None = None,
+        ramp: Mapping[str, float] | None = None,
     ) -> BaseTrace:
         """A wheeled robot, free on the floor, from its rest pose lifted by lift (m).
 
         Wheel joints get these speeds (rad/s) and steering joints these angles (rad). The root
         body's pose, and the angle of each wheel joint, are recorded every `sample` seconds.
         world: the gravity and friction of a scenario; None for the checks' own.
+        ramp: by wheel joint, the rate (rad/s2) at which its speed target grows from 0 to its speed (ramped()).
         """
         ...
 

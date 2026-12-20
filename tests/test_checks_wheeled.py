@@ -9,6 +9,7 @@ from fake_engine import IdealEngine
 
 from proofmass_check.checks import TITLES
 from proofmass_check.checks.wheeled import Commands, commands, drive_speed, evaluate
+from proofmass_check.engines.base import ramp_seconds, ramped
 from proofmass_check.model import SteeringJoint, Wheel, WheeledBase
 from proofmass_check.plan import make_plan
 from proofmass_check.rules import Settings
@@ -230,3 +231,26 @@ def test_the_bogie_of_a_wheeled_robot_is_pushed_to_its_limits(rocker):
     run = run_checks(engine, rocker, Settings())
     assert engine.hold_base is True
     assert {r.id: r.verdict for r in run.results}["PASSIVE"] == "PASS"
+
+
+def test_a_wheel_with_max_acceleration_ramps_in_every_drive(omni):
+    # spec 0.17: a driven wheel's max_acceleration reaches the engine with each drive, STAND's braked wheels included
+    wheels = tuple(dataclasses.replace(w, max_acceleration=38.6) if w.driven else w for w in omni.wheeled.wheels)
+    ramped = dataclasses.replace(omni, wheeled=dataclasses.replace(omni.wheeled, wheels=wheels))
+    engine = IdealEngine()
+    run = run_checks(engine, ramped, Settings())
+    driven = {w.name for w in wheels if w.driven}
+    assert engine.ramps and all(r == dict.fromkeys(driven, 38.6) for r in engine.ramps)
+    assert {r.id: r.verdict for r in run.results}["DRIVE"] == "PASS"
+    assert any(n.startswith("the wheels' speed commands ramp up at their max_acceleration (") for n in run.notes)
+    assert not any("max_acceleration" in n for n in run_checks(IdealEngine(), omni, Settings()).notes)
+
+
+def test_a_ramp_reaches_each_speed_at_its_own_rate():
+    wheels, ramp = {"a": 2.0, "b": -1.0, "c": 3.0}, {"a": 40.0, "b": 40.0}
+    assert ramped(wheels, ramp, 0.0) == {"a": 0.0, "b": 0.0, "c": 3.0}  # c has no ramp: its speed from the start
+    assert ramped(wheels, ramp, 0.02) == pytest.approx({"a": 0.8, "b": -0.8, "c": 3.0})
+    assert ramped(wheels, ramp, 0.03) == pytest.approx({"a": 1.2, "b": -1.0, "c": 3.0})  # b has its speed
+    assert ramped(wheels, ramp, 1.0) == {"a": 2.0, "b": -1.0, "c": 3.0}
+    assert ramp_seconds(wheels, ramp) == pytest.approx(0.05)
+    assert ramp_seconds(wheels, {}) == 0.0

@@ -30,6 +30,8 @@ from proofmass_check.engines.base import (
     LoadOutcome,
     Motion,
     World,
+    ramp_seconds,
+    ramped,
 )
 from proofmass_check.engines.capabilities import CAPABILITIES, supported
 from proofmass_check.geometry import matrix_to_quat, quat_to_matrix
@@ -222,7 +224,8 @@ class PhysxEngine:
     def grip_scene(self, setup: GripSetup) -> "PhysxGrip":
         return PhysxGrip(self, setup)
 
-    def drive(self, wheels, steer, seconds, lift, sample, world: World | None = None) -> BaseTrace:
+    def drive(self, wheels, steer, seconds, lift, sample, world: World | None = None, ramp=None) -> BaseTrace:
+        """While a wheel's speed ramps, each step's target is the ramp's at the end of that step."""
         from isaacsim.core.utils.types import ArticulationAction
 
         scene = self.scene(held=False, world=world)
@@ -230,19 +233,23 @@ class PhysxEngine:
         if lift:
             position, rotation = scene.art.get_world_pose()
             scene.art.set_world_pose(position + np.array([0.0, 0.0, lift]), rotation)
-        actions = [
-            ArticulationAction(
-                joint_velocities=np.array(list(wheels.values()), float),
-                joint_indices=np.array([scene.names.index(n) for n in wheels]),
-            )
-        ]
+        dofs = [scene.names.index(n) for n in wheels]
+        ramp = ramp or {}
+        ramp_end = ramp_seconds(wheels, ramp)
+
+        def speeds(t):
+            targets = np.array(list(ramped(wheels, ramp, t).values()), float)
+            return ArticulationAction(joint_velocities=targets, joint_indices=np.array(dofs))
+
+        actions = [speeds(scene.step)]
         if steer:
             actions.append(scene.action(steer))
         every = max(1, round(sample / scene.step))
-        dofs = [scene.names.index(n) for n in wheels]
         times, positions, rotations, angles = [], [], [], []
         scene.begin()
         for k in range(int(seconds / scene.step)):
+            if 0 < k * scene.step < ramp_end:
+                actions[0] = speeds((k + 1) * scene.step)
             for action in actions:
                 scene.controller.apply_action(action)
             scene.advance()

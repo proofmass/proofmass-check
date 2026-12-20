@@ -1,6 +1,8 @@
 # proofmass-check specification
 
-Version 0.16 (draft). Version 0.16 lets an Ackermann robot steer at the rear too, as a robot that steers at
+Version 0.17 (draft). Version 0.17 ramps a wheel's speed command up when the wheel's description gives
+`max_acceleration`, as a servo or a motor controller ramps a new speed (section 4.2).
+Version 0.16 lets an Ackermann robot steer at the rear too, as a robot that steers at
 four corners does: STEER points every steered wheel at one centre on the line across the robot through its
 axle centre, and gives each driven wheel the speed of its own circle (section 4.2).
 Version 0.15 holds a wheeled robot's base where the file puts it, with no floor, for
@@ -340,6 +342,23 @@ wheels; on an Ackermann robot, the centre of the axle whose wheels do not steer)
 Speeds and rates are measured after a start-up of `STARTUP_S` = 1.5 s, or of
 `STARTUP_FRACTION` = 0.4 of the run when that is shorter.
 
+**Ramps.** A wheel's controller can limit how fast the wheel's speed changes: a Feetech STS3215
+servo in wheel mode ramps to a new speed at the rate its Acceleration register sets. A USD drive
+cannot say so, so the wheel's description can: `max_acceleration`, in rad/s²
+([wheeled-robots.md](wheeled-robots.md)). Each driven wheel that has one gets its speed as a ramp:
+from 0 when the drive starts, its target grows at that rate until it reaches the check's speed.
+Each wheel ramps on its own, as its own controller does, so a wheel with a lower speed reaches it
+sooner. A wheel without one gets its speed at once, as from an ideal controller. The run's notes
+name each ramp. PhysX sets a ramping wheel's target at each of its steps, Newton every 0.001 s:
+each time to the ramp's value at the end of that interval. A ramp longer than the start-up shows in
+the speed, as the robot is still speeding up when the measurement starts.
+
+Without a ramp, wheels that can push harder than the floor's friction allows slip as they start,
+and while all of them slip, the robot goes where the slip pushes it, not where the command says.
+In Newton, LeKiwi, on three omni wheels at 120 deg, with rollers of friction 0.8, turned 4.6 deg in
+DRIVE with its speeds at once, and 2.5 deg with ramps of 38.6 rad/s²: its servos' Acceleration of
+254, as LeRobot sets it, at 8.7 deg/s² a unit.
+
 **Omni wheels.** An omni wheel has rollers around its rim. It rolls the robot along one direction,
 its roll ([wheeled-robots.md](wheeled-robots.md)), and slides across it on its rollers, so a robot
 on three or more of them can drive in any direction and turn at the same time. Each driven wheel
@@ -636,7 +655,8 @@ says why.
   - **braked, facing up**, **braked, facing down** and **braked, sideways** (downhill toward -X,
     +X and -Y): every driven wheel braked (speed 0), as in STAND, for
     `SLOPE_HOLD_SECONDS` = 4.0 s;
-  - **climbing** (downhill toward -X): DRIVE's command, for `DRIVE_SECONDS`.
+  - **climbing** (downhill toward -X): DRIVE's command, with its ramps (section 4.2), for
+    `DRIVE_SECONDS`.
 - **Rule, braked:** it holds when its axle centre never gets farther than `SLOPE_HOLD_MOVE` = 0.05 m
   from where it started, and it never leans more than `SLOPE_TIPPED_DEG` = 45.0 degrees. So a robot
   that creeps slower than 0.05 m in the case's 4 s holds, and so does one that rocks in place,

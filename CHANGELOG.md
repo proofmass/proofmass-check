@@ -8,6 +8,20 @@ and the spec version.
 
 ## [Unreleased]
 
+The checks follow docs/spec.md, version 0.17. A wheel's controller can ramp its speed, and the
+wheeled checks now do the same when the wheel's description says how fast. Without that, the
+verdicts and measurements of 0.15.2 do not change.
+
+### Added
+
+- A wheel's description can give `max_acceleration`, the fastest its controller changes the
+  wheel's speed, in rad/s² (docs/wheeled-robots.md). STAND, DRIVE, STRAFE, TURN, STEER and SLOPE
+  then ramp the wheel's speed up at that rate from rest, in PhysX and in Newton, and a note names
+  each ramp (docs/spec.md, version 0.17, section 4.2). A USD drive has no attribute for it. Without
+  a ramp, wheels that push harder than the floor's friction allows slip as they start: in Newton,
+  LeKiwi with rollers of friction 0.8 turned 4.6 deg in DRIVE, and 2.5 deg with the ramp of its
+  servos as LeRobot sets them (38.6 rad/s²). The inspector gives each wheel's `max_acceleration`.
+
 ## [0.15.2] - 2026-12-18
 
 The checks follow docs/spec.md, version 0.16, as in 0.15.1, and their verdicts and measurements do
