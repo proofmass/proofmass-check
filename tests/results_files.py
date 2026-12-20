@@ -24,12 +24,15 @@ def results(
     bodies_of_one_density=None,
     scenarios=None,
     layers_sha=None,
+    na_reasons=None,
+    acceptance=None,
 ) -> dict:
     """A results file. verdicts: {check ID: verdict}. measurements: {check or scenario ID: [measurement, ...]}.
 
     scenarios: {scenario ID: verdict}, of a run with --scenarios; None leaves the field out.
     engine_cannot_run: left out by default, as tool 0.3.0 and older leave it out.
-    layers_sha: asset.layers_sha256, of one layer; None leaves it out, as tool 0.12.0 and older leave it out."""
+    layers_sha: asset.layers_sha256, of one layer; None leaves it out, as tool 0.12.0 and older leave it out.
+    na_reasons: {check ID: na_reason} of N/A checks; acceptance: the field of a run with --accept."""
     verdicts = verdicts or {"LOAD": "PASS", "HOLD": "PASS"}
 
     def listed(found):
@@ -41,6 +44,8 @@ def results(
                 "verdict": verdict,
                 "detail": (details or {}).get(check_id, f"the detail of {check_id}"),
             }
+            if na_reasons and check_id in na_reasons:
+                check["na_reason"] = na_reasons[check_id]
             if measurements and check_id in measurements:
                 check["measurements"] = measurements[check_id]
             out.append(check)
@@ -62,16 +67,16 @@ def results(
     }
     if scenarios is not None:
         data["scenarios"] = listed(scenarios)
-    if engine_cannot_run is not None:
-        data["engine_cannot_run"] = list(engine_cannot_run)
-    if gripper_without_site is not None:
-        data["gripper_without_site"] = list(gripper_without_site)
-    if wheels_without_mobile is not None:
-        data["wheels_without_mobile"] = list(wheels_without_mobile)
-    if wheels_without_force_limit is not None:
-        data["wheels_without_force_limit"] = list(wheels_without_force_limit)
-    if bodies_of_one_density is not None:
-        data["bodies_of_one_density"] = list(bodies_of_one_density)
+    lists = {
+        "engine_cannot_run": engine_cannot_run,
+        "gripper_without_site": gripper_without_site,
+        "wheels_without_mobile": wheels_without_mobile,
+        "wheels_without_force_limit": wheels_without_force_limit,
+        "bodies_of_one_density": bodies_of_one_density,
+    }
+    data |= {name: list(found) for name, found in lists.items() if found is not None}
+    if acceptance is not None:
+        data["acceptance"] = acceptance
     return data
 
 

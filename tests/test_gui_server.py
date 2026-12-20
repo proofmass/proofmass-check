@@ -171,6 +171,9 @@ def test_settings_are_saved_in_their_file(gui, tmp_path):
     found = api(port, "GET", "/api/settings")
     assert found["pythons"] == {} and found["workspace"] == str(tmp_path / "ws") and found["workspace_for_session"]
     assert [e["name"] for e in found["engines"]] == ["physx", "newton"]
+    assert found["profiles"][0] == {"name": "rigid-prop", "checks": ["LOAD", "DROP"]}  # what a new batch offers
+    assert [p["name"] for p in found["profiles"]] == ["rigid-prop", "articulated-prop", "manipulator", "gripper",
+                                                      "mobile-robot"]  # fmt: skip
     saved = api(port, "POST", "/api/settings", {"pythons": {"newton": f'"{sys.executable}"'}, "workspace": "elsewhere"})
     assert saved["pythons"] == {"newton": sys.executable} and saved["workspace"] == str(tmp_path / "ws")
     on_disk = json.loads((tmp_path / "settings" / "gui.json").read_text(encoding="utf-8"))

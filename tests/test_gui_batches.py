@@ -34,7 +34,9 @@ def manager(settings, monkeypatch):
     """A manager whose workers are fake_worker.py, and whose Pythons all pass their test."""
     monkeypatch.setattr(batches, "check_python", lambda python: (True, "proofmass-check 0.2.0 (spec 0.3)"))
 
-    def fake_command(python, engine, assets, run_dir, events, settle_s, floor, variants, replay=False, scenarios=False):
+    def fake_command(
+        python, engine, assets, run_dir, events, settle_s, floor, variants, replay=False, scenarios=False, accept=()
+    ):
         return [sys.executable, str(FAKE_WORKER), str(events), str(run_dir), *assets]
 
     monkeypatch.setattr(batches, "command", fake_command)
@@ -96,6 +98,8 @@ def test_the_command_of_a_worker(tmp_path):
     assert recorded == [*one, "--replay"]
     both = REAL_COMMAND("py", "physx", ["C:/a/arm.usda"], run_dir, events, SETTLE_S, True, (), True, True)
     assert both == [*one, "--replay", "--scenarios"]
+    judged = REAL_COMMAND("py", "physx", ["C:/a/arm.usda"], run_dir, events, SETTLE_S, True, (), accept=("gripper",))
+    assert judged == [*one, "--accept", "gripper"]
 
 
 def test_a_request_for_a_replay(tmp_path, settings):
@@ -119,6 +123,29 @@ def test_a_request_for_scenarios(tmp_path, settings):
     assert batches.parse_request(body | {"scenarios": 1}, settings).scenarios is False  # only true is true
     asked = batches.parse_request(body | {"scenarios": True}, settings)
     assert batches.preview(asked, settings)[0]["command"].endswith("--scenarios")
+
+
+def test_a_request_with_acceptance_profiles(tmp_path, settings):
+    body = {"assets": [str(usd(tmp_path, "arm.usda"))], "engines": ["physx"]}
+    assert batches.parse_request(body, settings).accept == ()
+    asked = batches.parse_request(body | {"accept": ["mobile-robot", "manipulator"]}, settings)
+    assert asked.accept == ("manipulator", "mobile-robot")  # in the order of the spec's table
+    assert batches.preview(asked, settings)[0]["command"].endswith("--accept manipulator,mobile-robot")
+    for wrong in (["arm"], "manipulator"):
+        with pytest.raises(batches.BatchError, match="the acceptance profiles are rigid-prop, articulated-prop"):
+            batches.parse_request(body | {"accept": wrong}, settings)
+
+
+def test_a_batch_with_acceptance_profiles(tmp_path, manager, monkeypatch):
+    asked = {"assets": [str(usd(tmp_path, "arm.usda"))], "engines": ["physx"], "accept": ["manipulator"]}
+    need = r"has proofmass-check 0\.2\.0 \(spec 0\.3\): acceptance profiles need 0\.17\.0"
+    with pytest.raises(batches.BatchError, match=need):
+        manager.create(asked)  # the manager's Pythons have 0.2.0, which has no --accept
+    monkeypatch.setattr(batches, "check_python", lambda python: (True, "proofmass-check 0.17.0 (spec 0.18)"))
+    folder = manager.create(asked)
+    assert json.loads((folder / "batch.json").read_text(encoding="utf-8"))["accept"] == ["manipulator"]
+    assert manager.state(folder)["accept"] == ["manipulator"]
+    assert manager.state(manager.create(asked | {"accept": []}))["accept"] == []
 
 
 def test_a_batch_with_scenarios(tmp_path, manager):

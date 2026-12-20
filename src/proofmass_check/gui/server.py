@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from proofmass_check import __version__, engines
+from proofmass_check import __version__, acceptance, engines
 from proofmass_check.gui import batches, brand, inspector, picker, report, runs
 from proofmass_check.gui import settings as gui_settings
 from proofmass_check.rules import SPEC_VERSION
@@ -378,6 +378,8 @@ class Handler(BaseHTTPRequestHandler):
                 }
                 for name, (_, needs) in engines.ENGINES.items()
             ],
+            # what a new batch offers: each profile with the checks it needs (docs/spec.md, section 8)
+            "profiles": [{"name": name, "checks": list(acceptance.required([name]))} for name in acceptance.PROFILES],
         }
 
     def _save_settings(self, body: dict) -> dict:

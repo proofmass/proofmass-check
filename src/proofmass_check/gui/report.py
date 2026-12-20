@@ -21,8 +21,9 @@ from proofmass_check.gui.runs import TITLES, Run, check_order, details
 CSV_FIELDS = (
     "run", "asset", "file", "sha256", "layers_sha256", "engine", "engine_versions", "tool_version", "spec_version",
     "passed", "error", "check", "verdict", "detail", "subject", "case", "quantity", "value", "limit", "bound",
-    "unit", "ok",
+    "unit", "ok", "na_reason", "acceptance", "requirement",
 )  # fmt: skip
+MEASURED = CSV_FIELDS[CSV_FIELDS.index("subject") : CSV_FIELDS.index("ok") + 1]  # a measurement's own columns
 SIGNS = {"PASS": "✓", "FAIL": "✕", "N/A": "·", "MEASURED": "○"}
 CSS = {"PASS": "pass", "FAIL": "fail", "N/A": "na", "MEASURED": "measured"}
 ASSET = "<span class=na>asset</span>"  # a measurement with no subject is of the whole asset
@@ -55,14 +56,22 @@ def to_csv(runs: list[Run], full_paths: bool = False) -> str:
             "spec_version": d["spec_version"],
             "passed": d["passed"],
             "error": d["error"] or "",
+            "acceptance": _acceptance_cell(d["acceptance"]),
         }
+        required = {r["id"]: r["status"] for r in d["acceptance"]["requirements"]} if d["acceptance"] else {}
         rows = [base] if not d["checks"] + d["scenarios"] else []
         for check in d["checks"] + d["scenarios"]:
             row = base | {"check": check["id"], "verdict": check["verdict"]}
-            rows.append(row | {"detail": check["detail"]})
-            rows += [row | {k: m[k] for k in CSV_FIELDS[CSV_FIELDS.index("subject") :]} for m in check["measurements"]]
+            reason = {"na_reason": check["na_reason"] or "", "requirement": required.get(check["id"], "")}
+            rows.append(row | {"detail": check["detail"]} | reason)
+            rows += [row | {k: m[k] for k in MEASURED} for m in check["measurements"]]
         writer.writerows({k: _cell(v) for k, v in row.items()} for row in rows)
     return out.getvalue()
+
+
+def _acceptance_cell(accepted: dict | None) -> str:
+    """The profiles a run judged and its status, as "mobile-robot,manipulator: incomplete"; empty without --accept."""
+    return f"{','.join(accepted['profiles'])}: {accepted['status']}" if accepted else ""
 
 
 def _cell(value):
@@ -137,6 +146,13 @@ def to_html(runs: list[Run], title: str = "proofmass-check results", full_paths:
             "CAD tool gives every part its default material. No check tests a body's mass, so their masses may be "
             "wrong. They carry the mark &quot;mass not checked&quot;.</p>"
         )
+    unaccepted = sum(_gaps(d) != [] for d in runs_details)
+    if unaccepted:
+        parts.append(
+            f"<p class=callout>{unaccepted} of these runs did not cover every check the acceptance profiles they "
+            "were run with need (run --accept, spec section 8). They carry the mark &quot;acceptance "
+            "incomplete&quot;, and each run below lists what it did not cover, with the reason.</p>"
+        )
     undescribed = sum(bool(d.get("wheels_without_mobile")) for d in runs_details)
     if undescribed:
         parts.append(
@@ -172,6 +188,12 @@ def _result(d: dict) -> str:
     else:
         main = f'<span class="v fail">✕ failed ({d["failed"]})</span>'
     marks = []
+    if _gaps(d):
+        accepted = d["acceptance"]
+        why = f"Acceptance ({', '.join(accepted['profiles'])}): incomplete. Not covered: " + "; ".join(
+            f"{r['id']} ({r.get('na_reason', '')}): {r.get('detail', '')}" for r in _gaps(d)
+        )
+        marks.append(f'<span class=badge title="{escape(why)}">acceptance incomplete</span>')
     gaps = d.get("engine_cannot_run", [])
     if gaps:
         names = ", ".join(gaps)
@@ -206,6 +228,30 @@ def _result(d: dict) -> str:
         )
         marks.append(f'<span class=badge title="{escape(why)}">mass not checked</span>')
     return " ".join([main, *marks])
+
+
+def _gaps(d: dict) -> list[dict]:
+    """The checks a run's acceptance profiles need that it did not cover; none without --accept."""
+    accepted = d.get("acceptance")
+    return [r for r in accepted["requirements"] if r["status"] == "gap"] if accepted else []
+
+
+def _acceptance(d: dict) -> str:
+    """What the acceptance profiles of a run need, and how the run covered each (spec.md, section 8)."""
+    accepted = d.get("acceptance")
+    if not accepted:
+        return ""
+    rows = "".join(
+        f"<tr><td class=mono>{escape(r['id'])}</td><td>{escape(r['status'].replace('_', ' '))}</td>"
+        f"<td class=mono>{escape(r.get('na_reason', ''))}</td><td class=detail>{escape(r.get('detail', ''))}</td></tr>"
+        for r in accepted["requirements"]
+    )
+    return (
+        f"<p>Acceptance ({escape(', '.join(accepted['profiles']))}): <b>{escape(accepted['status'])}</b>. "
+        "Covered: it passed. Not required: N/A because the asset's kind does not do it. A gap: N/A for another "
+        "reason, with its code.</p><div class=scroll><table class=checks><thead><tr><th>Check</th><th>Requirement"
+        f"</th><th>Reason</th><th>Detail</th></tr></thead><tbody>{rows}</tbody></table></div>"
+    )
 
 
 def _matrix(runs_details: list[dict]) -> str:
@@ -263,13 +309,15 @@ def _run_section(n: int, d: dict, full_paths: bool) -> str:
         out.append("<ul class=notes>" + "".join(f"<li>{escape(str(note))}</li>" for note in d["notes"]) + "</ul>")
     if d["error"]:
         out.append(f"<p>The run stopped with an error:</p><pre>{escape(d['error'])}</pre>")
+    if d.get("acceptance"):
+        out.append(_acceptance(d))
     for name, found in (("Check", d["checks"]), ("Scenario", d["scenarios"])):
         found = sorted(found, key=lambda c: c["verdict"] == "N/A")  # N/A last, each with its reason
         if not found:
             continue
         rows = "".join(
             f"<tr><td><span class=mono>{escape(c['id'])}</span><br><span class=na>{escape(c['title'])}</span></td>"
-            f"<td>{_verdict(c['verdict'])}</td><td class=detail>{_detail(c['detail'])}</td></tr>"
+            f"<td>{_verdict(c['verdict'])}</td><td class=detail>{_detail(c['detail'])}{_code(c)}</td></tr>"
             for c in found
         )
         out.append(f"<div class=scroll><table class=checks><thead><tr><th>{name}</th><th>Verdict</th><th>Detail</th>"
@@ -292,6 +340,11 @@ def _run_section(n: int, d: dict, full_paths: bool) -> str:
         )
     out.append("</section>")
     return "\n".join(out)
+
+
+def _code(check: dict) -> str:
+    """An N/A's na_reason, after its reason in words."""
+    return f' <span class="mono na">({escape(check["na_reason"])})</span>' if check.get("na_reason") else ""
 
 
 def _judged(m: dict, scenarios: set[str]) -> str:

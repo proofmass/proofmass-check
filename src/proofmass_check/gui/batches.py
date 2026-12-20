@@ -33,7 +33,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from proofmass_check import engines
+from proofmass_check import acceptance, engines
 from proofmass_check.gui.settings import GuiSettings, check_python
 from proofmass_check.rules import SETTLE_S
 
@@ -42,6 +42,7 @@ MAX_USD_FILES = 2000  # the most USD files listed under one folder
 MAX_REPEATS = 20
 VARIANT = re.compile(r"^[^=\s]+=[^=\s]+$")
 BATCH_ID = re.compile(r"^[\w.-]+$")
+ACCEPT_SINCE = (0, 17, 0)  # the first proofmass-check with run --accept
 LOG_LINES = 200  # the lines of a worker's log the page shows
 
 
@@ -87,6 +88,7 @@ class Request:
     variants: tuple[str, ...]  # SET=VALUE
     replay: bool = False  # run --replay: each run also records the motion and forces of each check (docs/gui.md, 5.5)
     scenarios: bool = False  # run --scenarios: each run also runs the scenarios, after the checks (docs/spec.md, 8)
+    accept: tuple[str, ...] = ()  # run --accept: the acceptance profiles each run judges (docs/spec.md, section 8)
 
     def runs(self) -> list[tuple[str, str]]:
         """(run ID, engine) of each run. PhysX gives the same numbers in every run, so it runs once."""
@@ -110,6 +112,7 @@ def parse_request(body: dict, settings: GuiSettings) -> Request:
         variants=_variants(body.get("variants", [])),
         replay=body.get("replay") is True,
         scenarios=body.get("scenarios") is True,
+        accept=_profiles(body.get("accept", [])),
     )
 
 
@@ -145,6 +148,19 @@ def _variants(variants) -> tuple[str, ...]:
     return tuple(found)
 
 
+def _profiles(chosen) -> tuple[str, ...]:
+    if not isinstance(chosen, list) or not set(chosen) <= set(acceptance.PROFILES):
+        raise BatchError(f"the acceptance profiles are {', '.join(acceptance.PROFILES)}")
+    return tuple(p for p in acceptance.PROFILES if p in chosen)
+
+
+def _accepts(version: str) -> bool:
+    """Whether a Python's proofmass-check, as check_python gives it, has run --accept. True when the text is not a
+    version: the run then says what it lacks."""
+    found = re.search(r"proofmass-check (\d+)\.(\d+)\.(\d+)", version)
+    return found is None or tuple(int(n) for n in found.groups()) >= ACCEPT_SINCE
+
+
 def _numbers(body: dict) -> tuple[int, float]:
     """The repeats and the settle time (s)."""
     try:
@@ -170,6 +186,7 @@ def command(
     variants,
     replay: bool = False,
     scenarios: bool = False,
+    accept=(),
 ) -> list[str]:
     """The command of one worker. Each asset's results go to <run_dir>/<file name>/results.json."""
     out = run_dir / Path(assets[0]).stem if len(assets) == 1 else run_dir
@@ -185,6 +202,8 @@ def command(
         line.append("--replay")
     if scenarios:
         line.append("--scenarios")
+    if accept:
+        line += ["--accept", ",".join(accept)]
     return line
 
 
@@ -203,7 +222,7 @@ def preview(request: Request, settings: GuiSettings) -> list[dict]:
                 command(
                     settings.python(engine), engine, list(request.assets), folder / run_id,
                     folder / run_id / "events-1.jsonl", request.settle_s, request.floor, request.variants,
-                    request.replay, request.scenarios,
+                    request.replay, request.scenarios, request.accept,
                 )
             ),
         }
@@ -399,6 +418,8 @@ class Manager:
             ok, text = check_python(settings.python(engine))
             if not ok:
                 raise BatchError(f"the Python of {engine} cannot run proofmass-check: {text}")
+            if request.accept and not _accepts(text):
+                raise BatchError(f"the Python of {engine} has {text}: acceptance profiles need 0.17.0 or later")
             versions[engine] = text
         slug = re.sub(r"[^\w.-]+", "-", request.name).strip("-")[:40] or "batch"
         stamp = time.strftime("%Y-%m-%d_%H%M%S")
@@ -419,6 +440,7 @@ class Manager:
             "variants": list(request.variants),
             "replay": request.replay,
             "scenarios": request.scenarios,
+            "accept": list(request.accept),
             "runs": [
                 {"id": run_id, "engine": engine, "python": settings.python(engine), "version": versions[engine]}
                 for run_id, engine in request.runs()
@@ -474,7 +496,7 @@ class Manager:
             line = command(
                 run["python"], run["engine"], data["assets"], folder / run["id"],
                 folder / run["id"] / "events-1.jsonl", data["settle_s"], data["floor"], data["variants"],
-                data.get("replay", False), data.get("scenarios", False),
+                data.get("replay", False), data.get("scenarios", False), data.get("accept", []),
             )  # fmt: skip
             runs.append(run_state(folder, run, data["assets"], live, started) | {"command": shown(line)})
         busy = any(r["state"] in ("running", "queued") for r in runs)
@@ -489,6 +511,7 @@ class Manager:
             "variants": data["variants"],
             "replay": data.get("replay", False),  # a batch.json from before the replay has none
             "scenarios": data.get("scenarios", False),  # nor one from before the scenarios
+            "accept": data.get("accept", []),  # nor one from before the acceptance profiles
             "assets": [{"file": a, "name": Path(a).stem} for a in data["assets"]],
             "runs": runs,
             "state": "running" if busy else "done" if all(r["state"] == "done" for r in runs) else "stopped",
@@ -563,6 +586,7 @@ class Manager:
                 data["variants"],
                 data.get("replay", False),
                 data.get("scenarios", False),
+                data.get("accept", []),
             )
             self._work(line, run_dir / f"log-{number}.txt", run_dir, folder, run_id)
             if not any(e.get("event") == "asset" for e in read_events(events)):

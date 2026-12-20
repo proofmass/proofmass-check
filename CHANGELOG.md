@@ -8,6 +8,16 @@ and the spec version.
 
 ## [Unreleased]
 
+### Added
+
+- The GUI shows the acceptance profiles and the reason codes of 0.17.0. A new batch can tick the
+  profiles of its assets (`--accept`); a batch does not start on an engine's Python with
+  proofmass-check older than 0.17.0, which has no `--accept`. The page of a run lists what its
+  profiles need and how the run covered each, and gives each N/A's `na_reason`. A run whose
+  acceptance is incomplete carries "acceptance incomplete" next to its verdict, in the GUI and in
+  the HTML report. The CSV gets three columns after the old ones: `na_reason`, `acceptance` and
+  `requirement` (docs/gui.md, sections 6.2, 6.3, 6.4 and 6.8).
+
 ## [0.17.0] - 2026-12-20
 
 The checks follow docs/spec.md, version 0.18. A run can say whether it covered the checks its kind

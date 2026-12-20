@@ -72,7 +72,12 @@ function result(run, big) {
   const fingers = run.gripper_without_site || [];
   const unlimited = run.wheels_without_force_limit || [];
   const uniform = run.bodies_of_one_density || [];
+  const notCovered = acceptanceGaps(run);
   const marks = [
+    notCovered.length ? h('span', {class: 'badge',
+      title: `Acceptance (${run.acceptance.profiles.join(', ')}): incomplete. Not covered: `
+        + notCovered.map(r => `${r.id} (${r.na_reason}): ${r.detail}`).join('; ')},
+    'acceptance incomplete') : null,
     gaps.length ? h('span', {class: 'badge',
       title: `The ${run.engine} engine cannot run ${gaps.join(', ')} on this asset yet, so this result does not cover them.`},
     `${gaps.length} not run`) : null,
@@ -95,6 +100,11 @@ function result(run, big) {
   ].filter(Boolean);
   if (!marks.length) return main;
   return h('span', {}, main, marks.map(m => [' ', m]));
+}
+
+// The checks a run's acceptance profiles need that it did not cover (run --accept, spec.md, section 8).
+function acceptanceGaps(run) {
+  return run.acceptance ? run.acceptance.requirements.filter(r => r.status === 'gap') : [];
 }
 
 function order(ids) {
@@ -531,7 +541,20 @@ async function runView(folderId, runId) {
   const checkList = found => h('div', {}, ranFirst(found).map(c => h('div', {class: `check ${cls(c.verdict)}`},
     h('div', {class: 'id'}, c.id), h('div', {}, sign(c.verdict, c.verdict), ' '),
     h('div', {class: 'title'}, c.title),
-    h('div', {class: 'detail'}, c.verdict === 'N/A' ? c.detail : detailLines(c.detail)))));
+    h('div', {class: 'detail'}, c.verdict === 'N/A' ? c.detail : detailLines(c.detail),
+      c.na_reason ? h('span', {class: 'mono muted', title: 'na_reason: why the check is N/A, as a program reads it'},
+        ` (${c.na_reason})`) : null))));
+  const accepted = d.acceptance ? [
+    h('h2', {}, 'Acceptance', h('span', {class: 'muted'},
+      `${d.acceptance.profiles.join(', ')}: ${d.acceptance.status}. Covered: it passed. Not required: N/A because `
+      + 'the asset\'s kind does not do it. A gap: N/A for another reason (spec.md, section 8)')),
+    h('div', {class: 'scroll'}, h('table', {},
+      h('thead', {}, h('tr', {}, ['Check', 'Requirement', 'Reason', 'Detail'].map(t => h('th', {}, t)))),
+      h('tbody', {}, d.acceptance.requirements.map(r => h('tr', {},
+        h('td', {class: 'mono'}, r.id),
+        h('td', {class: r.status === 'gap' || r.status === 'failed' ? 'fail-text' : null}, r.status.replace('_', ' ')),
+        h('td', {class: 'mono'}, r.na_reason || ''), h('td', {}, r.detail || '')))))),
+  ] : null;
   const measured = d.measurements.length
     ? [h('h2', {}, 'Measurements', h('span', {class: 'muted'}, 'of each joint, body and site, the ones that failed first, then by margin')),
       h('div', {class: 'scroll'}, h('table', {},
@@ -561,6 +584,7 @@ async function runView(folderId, runId) {
     d.notes.length ? h('ul', {class: 'notes banner'}, d.notes.map(n => h('li', {}, n))) : null,
     h('dl', {class: 'facts'}, facts.flatMap(([name, value]) => [h('dt', {}, name), h('dd', {}, value)])),
     d.error ? [h('h2', {}, 'The run stopped with an error'), h('pre', {class: 'error'}, d.error)] : null,
+    accepted,
     measured,
     d.checks.length ? h('h2', {}, 'Checks', h('span', {class: 'muted'}, 'the ones that ran first, then N/A with the reason')) : null,
     checkList(d.checks),
@@ -750,7 +774,8 @@ function drawPanel(panel, b, refresh) {
   }
   keepFocus(panel.top, () => fill(panel.top,
     h('h2', {}, 'Runs', h('span', {class: 'muted'}, `${b.created} · settle ${b.settle_s} s · `
-      + `${b.floor ? 'floor' : 'no floor'}${b.variants.length ? ` · ${b.variants.join(' ')}` : ''}${b.replay ? ' · replay' : ''}${b.scenarios ? ' · scenarios' : ''}`),
+      + `${b.floor ? 'floor' : 'no floor'}${b.variants.length ? ` · ${b.variants.join(' ')}` : ''}${b.replay ? ' · replay' : ''}${b.scenarios ? ' · scenarios' : ''}`
+      + `${(b.accept || []).length ? ` · accept ${b.accept.join(',')}` : ''}`),
       busy ? h('button', {onclick: () => cancelRun(b, null, refresh)}, 'Cancel the batch') : null),
     b.runs.filter(r => r.error).map(r => banner(`${r.id}: the engine did not start: ${r.error}. Its log says more.`)),
     other.map(r => banner(`${r.id} ran ${r.version}, and this page is ${state.version}.`)),
@@ -866,12 +891,15 @@ async function newBatchView() {
   const scenariosBox = h('input', {type: 'checkbox', checked: Boolean(draft.scenarios)});
   const variants = h('input', {type: 'text', size: 40, placeholder: 'Physics=PhysX', 'aria-label': 'Variants, SET=VALUE',
     value: draft.variants || ''});
+  // none ticked: a run without --accept judges no profile (spec.md, section 8)
+  const profileBoxes = (s.profiles || []).map(p => ({name: p.name, checks: p.checks,
+    box: h('input', {type: 'checkbox', checked: (draft.accept || []).includes(p.name)})}));
   function saveDraft() {
     try {
       sessionStorage.setItem(DRAFT, JSON.stringify({where: where.value, filter: filter.value, files, found: foundText,
         name: name.value, engines: engineBoxes.filter(e => e.box.checked).map(e => e.name), repeats: repeats.value,
         settle: settle.value, floor: floor.checked, replay: replayBox.checked, scenarios: scenariosBox.checked,
-        variants: variants.value}));
+        variants: variants.value, accept: profileBoxes.filter(p => p.box.checked).map(p => p.name)}));
     } catch { /* more files than sessionStorage holds: the form is not kept */ }
   }
   const preview = h('div');
@@ -883,7 +911,7 @@ async function newBatchView() {
       engines: engineBoxes.filter(e => e.box.checked).map(e => e.name),
       repeats: Number(repeats.value), settle_s: Number(settle.value), floor: floor.checked,
       variants: variants.value.split(/[\s,]+/).filter(Boolean), replay: replayBox.checked,
-      scenarios: scenariosBox.checked,
+      scenarios: scenariosBox.checked, accept: profileBoxes.filter(p => p.box.checked).map(p => p.name),
     };
   }
 
@@ -949,7 +977,7 @@ async function newBatchView() {
       say.say(e.message, true);
     }
   };
-  for (const input of [name, repeats, settle, floor, replayBox, scenariosBox, variants, ...engineBoxes.map(e => e.box)]) input.addEventListener('input', update);
+  for (const input of [name, repeats, settle, floor, replayBox, scenariosBox, variants, ...engineBoxes.map(e => e.box), ...profileBoxes.map(p => p.box)]) input.addEventListener('input', update);
   const clear = h('button', {type: 'button', title: 'Empty the form and forget what it held',
     onclick: () => { sessionStorage.removeItem(DRAFT); route(); }}, 'Clear the form');
   fill(main, h('h1', {}, 'New batch', clear),
@@ -979,6 +1007,11 @@ async function newBatchView() {
     h('div', {class: 'toolbar'}, h('label', {}, scenariosBox, 'Scenarios'), h('span', {class: 'muted'},
       'after the checks, put each wheeled robot on slopes of 5 to 30 deg: the steepest it holds braked and climbs '
       + '(--scenarios). Numbers, judged only against a max_slope the asset gives. Up to 28 more drives of each robot')),
+    profileBoxes.length ? [
+      h('h2', {}, 'Acceptance', h('span', {class: 'muted'}, 'what kind of asset these are: each run then says whether '
+        + 'it covered the checks that kind needs (--accept, spec.md, section 8). Ticked or not, the verdicts stay')),
+      h('div', {class: 'toolbar'}, profileBoxes.map(p => h('label', {title: `needs ${p.checks.join(', ')}`}, p.box, p.name))),
+    ] : null,
     h('h2', {}, 'Commands', h('span', {class: 'muted'}, 'what each run will start')),
     preview,
     h('div', {class: 'toolbar'}, h('button', {class: 'primary go', onclick: start}, 'Start the batch')),

@@ -557,6 +557,13 @@ they open again with one click. To take one out of the list, edit the file.
 - **Scenarios:** after the checks, run the scenarios (`--scenarios`, spec.md section 7): SLOPE
   puts each wheeled robot on slopes of 5 to 30 deg. Not ticked by default: it adds up to 28 drives
   of each robot. `batch.json` records the choice, and the batch's page says "scenarios".
+- **Acceptance:** the kind of asset the batch holds, as acceptance profiles (`--accept`, spec.md
+  section 8): rigid-prop, articulated-prop, manipulator, gripper, mobile-robot, each with the
+  checks it needs in its tooltip. None is ticked by default, and the verdicts stay the same either
+  way: each run only says whether it covered those checks. The page takes the profiles from the
+  settings API, so it offers those of the proofmass-check it runs with. An engine's Python with
+  proofmass-check older than 0.17.0 has no `--accept`, so the batch does not start and says so.
+  `batch.json` records the profiles, and the batch's page says "accept" with them.
 - **The command:** the command line each worker will run, to copy, so a run from the GUI can be
   repeated without it.
 - **Start:** the GUI tests each engine's Python again, writes `batch.json`, and queues the runs.
@@ -576,7 +583,9 @@ they open again with one click. To take one out of the list, edit the file.
   carries "wheels not checked", with the joints in its tooltip, and a banner says why. A run with
   `gripper_without_site` carries "grip not checked" in the same way, a run with
   `wheels_without_force_limit` carries "torque not checked", and a run with `bodies_of_one_density`
-  carries "mass not checked".
+  carries "mass not checked". A run with `--accept` whose acceptance is incomplete carries
+  "acceptance incomplete", with each check it did not cover, its `na_reason` and its reason in the
+  tooltip.
 - **Filters:** only failed runs, one check, text in the asset name.
 - **A cell:** shows the check's detail line on hover. A click on a row opens the asset view.
 - **Live (phase 2):** above the matrix, a table of the batch's assets and runs. A running asset
@@ -617,7 +626,12 @@ folded away.
 part that ends with FAIL marked), measurements, and a link to
 its section of spec.md at the run's tool version:
 `https://github.com/proofmass/proofmass-check/blob/v<tool version>/docs/spec.md`. The `N/A` checks
-come last, each with its reason.
+come last, each with its reason and, from tool 0.17.0 on, its `na_reason` code after it.
+
+**Acceptance**, in a run with `--accept`: above the measurements, the profiles and the status
+(complete, incomplete or failed), and a table of each check the profiles need: covered, failed, not
+required (`N/A` because the asset's kind does not do it) or a gap, with the gap's `na_reason` and
+reason (spec.md section 8).
 
 **Scenarios**, in a run with `--scenarios`: below the checks, in the same form. A scenario's
 verdict can also be MEASURED: numbers, with no rating to judge them (spec.md section 7). It has a
@@ -734,7 +748,10 @@ Two or more runs side by side: verdicts, and with measurements, the values and t
 
 - **Files:** one HTML file that holds its CSS and data, and opens without the GUI or a network. A
   CSV with one row per run and check or scenario (verdict, detail), and one row per measurement when
-  there are measurements.
+  there are measurements. After the columns of 0.16.0, the CSV has `na_reason` (an `N/A`'s code, in
+  the row of the check), `acceptance` (the profiles and the status, as
+  `mobile-robot,manipulator: incomplete`, in each row of a run with `--accept`) and `requirement`
+  (covered, failed, not_required or gap, in the row of each check the profiles need).
 - **Content:** versions, the SHA-256 of the file and of its layers, settings and their differences
   from the spec, notes, every verdict with its detail, every `N/A` with its reason. The CSV has
   both SHA-256s in each row (`sha256`, `layers_sha256`). The report leaves out nothing from
@@ -743,6 +760,8 @@ Two or more runs side by side: verdicts, and with measurements, the values and t
   with `wheels_without_mobile` carries "wheels not checked". In the same way, a run with
   `gripper_without_site` carries "grip not checked", a run with `wheels_without_force_limit`
   carries "torque not checked", and a run with `bodies_of_one_density` carries "mass not checked".
+  A run with `--accept` gets its acceptance table in its section, and "acceptance incomplete" next to
+  its result when it did not cover a check its profiles need; each `N/A` gives its `na_reason`.
 - **Paths:** `results.json` holds the full path of the asset, which can hold a user name. The report
   shows the file name only, unless the user asks for full paths.
 - **Replay:** the report says that a run has a replay, and leaves the motion out. A replay can be
