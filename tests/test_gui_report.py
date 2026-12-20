@@ -148,6 +148,18 @@ def test_html_shows_the_reason_codes_and_the_acceptance():
     assert "acceptance incomplete" not in plain and "Acceptance (" not in plain  # a run without --accept
 
 
+def test_html_does_not_call_a_failed_acceptance_incomplete():
+    """LeKiwi_mobile with --accept mobile-robot,manipulator: three checks failed and SPEED did not run. Its result
+    says failed; "acceptance incomplete" would say the opposite of its acceptance table, as the GUI of #105 did."""
+    failed = ACCEPTED | {"status": "failed"}
+    rover = results("rover", verdicts={"LOAD": "PASS", "DRIVE": "FAIL", "STAND": "N/A"}, acceptance=failed)
+    page = report.to_html([_run("rover.json", rover)], made="today")
+    assert "acceptance incomplete" not in page and "did not cover every check" not in page
+    assert '<span class="v fail">✕ failed (1)</span>' in page
+    assert "Acceptance (mobile-robot): <b>failed</b>" in page  # the table still lists the gap
+    assert "<td class=mono>STAND</td><td>gap</td><td class=mono>engine</td>" in page
+
+
 def test_html_marks_wheels_that_were_not_checked():
     wheels = ["left_wheel", "right_wheel"]
     rover = results("rover", verdicts={"LOAD": "PASS", "DROP": "PASS"}, wheels_without_mobile=wheels)

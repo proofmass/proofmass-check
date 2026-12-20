@@ -102,9 +102,12 @@ function result(run, big) {
   return h('span', {}, main, marks.map(m => [' ', m]));
 }
 
-// The checks a run's acceptance profiles need that it did not cover (run --accept, spec.md, section 8).
+// The checks a run's acceptance profiles need that it did not cover (run --accept, spec.md, section 8), when that
+// is all that keeps the acceptance from complete. A failed acceptance can have gaps too, but its run failed, and
+// the verdict says so.
 function acceptanceGaps(run) {
-  return run.acceptance ? run.acceptance.requirements.filter(r => r.status === 'gap') : [];
+  const accepted = run.acceptance;
+  return accepted && accepted.status === 'incomplete' ? accepted.requirements.filter(r => r.status === 'gap') : [];
 }
 
 function order(ids) {

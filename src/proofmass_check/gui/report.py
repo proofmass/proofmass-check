@@ -231,9 +231,12 @@ def _result(d: dict) -> str:
 
 
 def _gaps(d: dict) -> list[dict]:
-    """The checks a run's acceptance profiles need that it did not cover; none without --accept."""
+    """The checks a run's acceptance profiles need that it did not cover, when its acceptance is incomplete; none
+    without --accept. A failed acceptance can have gaps too, but its run failed, and the result says so."""
     accepted = d.get("acceptance")
-    return [r for r in accepted["requirements"] if r["status"] == "gap"] if accepted else []
+    if not accepted or accepted["status"] != "incomplete":
+        return []
+    return [r for r in accepted["requirements"] if r["status"] == "gap"]
 
 
 def _acceptance(d: dict) -> str:
