@@ -17,6 +17,13 @@ and the spec version.
   acceptance is incomplete carries "acceptance incomplete" next to its verdict, in the GUI and in
   the HTML report. The CSV gets three columns after the old ones: `na_reason`, `acceptance` and
   `requirement` (docs/gui.md, sections 6.2, 6.3, 6.4 and 6.8).
+- A note when an asset with no `SimReady_Metadata.mobile` has wheels with no drive at all, as LeKiwi's
+  URDF does: its three wheels have neither a drive nor limits, so the run passed on LOAD and INERTIA
+  with no word on its wheels. Such a wheel is a revolute joint without limits about a near horizontal
+  axis that no other one carries (an omni wheel's rollers are not wheels) and whose colliders reach
+  lower than every body no such joint carries, so the joints of an arm above the wheels are not taken
+  for wheels. The note does not change a verdict, and `wheels_without_mobile` still lists only wheels
+  with a velocity drive, which `describe-wheels` can describe.
 
 ## [0.17.0] - 2026-12-20
 
