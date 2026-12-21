@@ -275,7 +275,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.app.folder(body.get("a")), self.app.folder(body.get("b"))
             ),
             ("POST", "/api/report"): lambda: self._report(body),
-            ("POST", "/api/inspect"): lambda: self.app.inspector.inspect(body, self.app.settings()),
+            ("POST", "/api/inspect"): lambda: self._inspect(body),
             ("GET", "/api/render-meshes"): lambda: self._render_meshes(_one(query, "id")),
             ("GET", "/api/settings"): lambda: self._settings(),
             ("POST", "/api/settings"): lambda: self._save_settings(body),
@@ -340,6 +340,13 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(HTTPStatus.NOT_FOUND, str(e)) from None
         except ValueError as e:
             raise ApiError(HTTPStatus.CONFLICT, str(e)) from None
+
+    def _inspect(self, body: dict) -> dict:
+        """The inspection of an asset. 404 when a run's file is not found: the page then asks the user for it."""
+        try:
+            return self.app.inspector.inspect(body, self.app.settings())
+        except inspector.NoRunFileError as e:
+            raise ApiError(HTTPStatus.NOT_FOUND, str(e)) from None
 
     def _render_meshes(self, mesh_id: str) -> tuple[HTTPStatus, str, bytes]:
         """The render meshes of an inspection the server keeps (docs/gui.md, section 6.6). The page reads them whole."""
