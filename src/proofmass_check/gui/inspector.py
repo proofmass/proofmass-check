@@ -25,6 +25,10 @@ INSPECT_SECONDS = 180  # the most one inspect may take: a large stage can take l
 KEPT = 8  # inspections kept, so that the page can show an asset again at once
 
 
+class NoRunFileError(BatchError):
+    """The USD file of a run is not where its results name it. The page asks the user for it."""
+
+
 def python_with_pxr(settings: GuiSettings) -> str:
     """The Python to run inspect in. Raises BatchError when there is none."""
     if importlib.util.find_spec("pxr") is not None:
@@ -44,11 +48,33 @@ class Inspector:
         # not kept in memory. The folder goes when the server stops.
         self._folder = tempfile.TemporaryDirectory(prefix="proofmass-check-meshes-")
         self._meshes: dict[str, Path] = {}  # id → file
+        self._chosen: dict[tuple, Path] = {}  # a run's file and its SHA-256s → the file the user chose for it
 
     def inspect(self, body: dict, settings: GuiSettings) -> dict:
-        """The inspection of an asset, from the page's request {file, engine, variants, floor}."""
-        file = Path(str(body.get("file", "")).strip().strip('"'))
-        if not file.is_file() or file.suffix.lower() not in USD_SUFFIXES:
+        """The inspection of an asset, from the page's request {file, engine, variants, floor}.
+
+        For the asset of a run, the request also has the run's sha256 and layers_sha256. When the file is not
+        where the results name it, NoRunFileError makes the page ask for it, and the page sends the same request
+        with `chosen`. Only the run's own asset is taken, and it is remembered for the asset's other runs.
+        """
+        named = _path(body.get("file"))
+        if _is_usd(named) or not body.get("sha256"):
+            return self._read(named, body, settings)
+        asset = (str(named), body["sha256"], body.get("layers_sha256"))
+        chosen = body.get("chosen")
+        file = _path(chosen) if chosen else self._chosen.get(asset)
+        if file is None or not (chosen or _is_usd(file)):
+            raise NoRunFileError(f"no USD file {named}")
+        data = self._read(file, body, settings)
+        why = _other_asset(data, body["sha256"], body.get("layers_sha256"))
+        if why:
+            raise (BatchError if chosen else NoRunFileError)(why)
+        self._chosen[asset] = file
+        return data
+
+    def _read(self, file: Path, body: dict, settings: GuiSettings) -> dict:
+        """The inspection of a file, kept from before or new."""
+        if not _is_usd(file):
             raise BatchError(f"no USD file {file}")
         engine = body.get("engine") or "physx"
         if engine not in engines.ENGINES:
@@ -82,6 +108,30 @@ class Inspector:
     def render_meshes(self, mesh_id: str) -> bytes:
         """The render meshes of a kept inspection, as `inspect --render-meshes` wrote them. KeyError when none."""
         return self._meshes[mesh_id].read_bytes()
+
+
+def _path(text) -> Path:
+    return Path(str(text or "").strip().strip('"'))
+
+
+def _is_usd(file: Path) -> bool:
+    return file.is_file() and file.suffix.lower() in USD_SUFFIXES
+
+
+def _other_asset(data: dict, sha256: str, layers_sha256: str | None) -> str | None:
+    """Why an inspection is not of the asset with these SHA-256s, or None when it is.
+
+    The root file is not enough: two versions of an asset can have the same one (spec.md, section 6). The run
+    or the inspect of a proofmass-check of 0.12.0 or older has no SHA-256 of the layers to compare.
+    """
+    if data.get("sha256") != sha256:
+        return "this is not the file of the run: its SHA-256 is not the one in the results"
+    if layers_sha256 and "layers_sha256" in data and data["layers_sha256"] != layers_sha256:
+        return (
+            "this is not the asset of the run: the root file is the same, but the files it references are not. "
+            "It can be another version of the asset, or a copy without all its files"
+        )
+    return None
 
 
 def run_inspect(

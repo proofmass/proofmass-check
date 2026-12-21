@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import usd_assets
 
-from proofmass_check import render_meshes
+from proofmass_check import render_meshes, report
 from proofmass_check.gui import inspector
 from proofmass_check.gui.batches import BatchError
 from proofmass_check.gui.settings import GuiSettings
@@ -33,6 +33,69 @@ def test_requests_the_inspector_refuses(tmp_path):
     ):
         with pytest.raises(BatchError, match=message):
             found.inspect(body, GuiSettings())
+
+
+def _robot(folder: Path, mass: str = "1.0") -> Path:
+    """An asset whose root file only names its physics: versions of it differ in the other file."""
+    folder.mkdir()
+    arm = usd_assets.arm(folder / "physics.usda")
+    arm.write_text(f"{arm.read_text(encoding='utf-8')}\n# mass {mass}\n", encoding="utf-8")
+    root = folder / "robot.usda"
+    root.write_text(
+        '#usda 1.0\n(\n    defaultPrim = "unit_arm"\n    subLayers = [@./physics.usda@]\n)\n', encoding="utf-8"
+    )
+    return root
+
+
+def _run_of(file: Path, named: str) -> dict:
+    """The page's request for the asset of a run whose results name the file `named`."""
+    return {"file": named, "sha256": report.sha256(file), "layers_sha256": report.layers(file)["layers_sha256"]}
+
+
+def test_the_file_of_a_run_that_is_not_where_the_results_name_it(tmp_path):
+    """The page asks for the file once, and only the run's own asset is taken: its root file and its other files."""
+    run = _run_of(_robot(tmp_path / "ran"), "assets/robot.usda")
+    moved, newer = _robot(tmp_path / "moved"), _robot(tmp_path / "newer", mass="2.0")
+    other = usd_assets.arm(tmp_path / "other.usda")
+    alone = _robot(tmp_path / "alone")
+    (alone.parent / "physics.usda").unlink()
+    found = inspector.Inspector()
+    with pytest.raises(inspector.NoRunFileError, match="no USD file"):
+        found.inspect(run, GuiSettings())
+    for chosen, message in (
+        (tmp_path / "none.usda", "no USD file"),
+        (other, "not the file of the run"),
+        (newer, "the files it references are not"),
+        (alone, "no default prim"),  # the prim is in physics.usda
+    ):
+        with pytest.raises(BatchError, match=message) as refused:
+            found.inspect(run | {"chosen": str(chosen)}, GuiSettings())
+        assert not isinstance(refused.value, inspector.NoRunFileError)  # the page keeps its question, with the reason
+    data = found.inspect(run | {"chosen": f'"{moved}"'}, GuiSettings())
+    assert data["file"] == str(moved)
+    assert found.inspect(run, GuiSettings()) is data  # the asset's next run does not ask
+    newton = found.inspect(run | {"engine": "newton"}, GuiSettings())
+    assert newton["file"] == str(moved) and newton["engine"] == "newton"
+
+
+def test_the_file_chosen_for_a_run_changed_later(tmp_path):
+    moved = _robot(tmp_path / "moved")
+    run = _run_of(moved, "assets/robot.usda")
+    found = inspector.Inspector()
+    found.inspect(run | {"chosen": str(moved)}, GuiSettings())
+    moved.write_text(moved.read_text(encoding="utf-8") + "\n# edited\n", encoding="utf-8")
+    with pytest.raises(inspector.NoRunFileError, match="not the file of the run"):
+        found.inspect(run, GuiSettings())
+    moved.unlink()
+    with pytest.raises(inspector.NoRunFileError, match="no USD file"):
+        found.inspect(run, GuiSettings())
+
+
+def test_the_file_of_a_run_where_the_results_name_it_opens_also_when_it_changed(tmp_path):
+    """The replay says that the asset changed after the run."""
+    arm = usd_assets.arm(tmp_path / "arm.usda")
+    run = {"file": str(arm), "sha256": "0" * 64, "layers_sha256": "0" * 64}
+    assert inspector.Inspector().inspect(run, GuiSettings())["file"] == str(arm)
 
 
 def test_the_python_that_runs_inspect(monkeypatch):
