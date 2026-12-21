@@ -12,6 +12,7 @@ The reader must work on packages from any maker. So:
 - A generic (D6) joint becomes one Joint per free axis, as in PhysX. One to the world with every axis
   free (Isaac Sim's articulation root) is left out, and its path kept in Asset.free_roots: the checks
   hold the base instead, as PhysX does with it.
+- A disabled joint gives no Joint. Asset.links keeps it, with every other joint prim, for the note on loose bodies.
 - The drive an MjcActuator gives a joint is kept apart from its PhysicsDriveAPI: only Newton reads it.
 
 Import this module only after the engine has started. In Isaac Sim, pxr cannot be imported before.
@@ -38,6 +39,7 @@ from proofmass_check.model import (
     GripperSite,
     Hull,
     Joint,
+    Link,
     Mimic,
     Sphere,
     SteeringJoint,
@@ -104,13 +106,16 @@ def read_asset(file: str | Path, variants: Mapping[str, str] | None = None) -> A
     if not bodies:
         raise AssetError(f"{Path(file).name} has no rigid body (PhysicsRigidBodyAPI) with these variants: {variants}")
     actuators = _read_actuators(prims)
-    joints, free_roots = [], []
+    joints, free_roots, links = [], [], []
     for prim in prims:
         if prim.IsA(UsdPhysics.Joint):
             if _holds_nothing(prim, stage, cache, bodies):
                 free_roots.append(str(prim.GetPath()))
             else:
                 joints += _read_joint(prim, stage, cache, bodies, actuators.get(prim.GetPath()))
+                side0, side1 = _sides(prim, stage, cache, bodies)
+                enabled = UsdPhysics.Joint(prim).GetJointEnabledAttr().Get() is not False
+                links.append(Link(prim.GetName(), side0.body, side1.body, enabled))
     return Asset(
         file=str(file),
         name=default_prim.GetName(),
@@ -121,6 +126,7 @@ def read_asset(file: str | Path, variants: Mapping[str, str] | None = None) -> A
         articulated=any(prim.HasAPI(UsdPhysics.ArticulationRootAPI) for prim in prims),
         wheeled=_read_wheeled(stage.GetRootLayer()),
         free_roots=tuple(free_roots),
+        links=tuple(links),
     )
 
 
@@ -285,6 +291,7 @@ def _read_body(prim: Usd.Prim, cache: UsdGeom.XformCache) -> Body:
         spheres=tuple(spheres),
         inertia=inertia,
         volume=volume,
+        kinematic=bool(UsdPhysics.RigidBodyAPI(prim).GetKinematicEnabledAttr().Get()),
     )
 
 
@@ -501,8 +508,7 @@ def _read_joint(prim: Usd.Prim, stage: Usd.Stage, cache: UsdGeom.XformCache, bod
     api = UsdPhysics.Joint(prim)
     if api.GetJointEnabledAttr().Get() is False:
         return []
-    side0 = _side(stage, cache, bodies, api.GetBody0Rel(), api.GetLocalPos0Attr(), api.GetLocalRot0Attr())
-    side1 = _side(stage, cache, bodies, api.GetBody1Rel(), api.GetLocalPos1Attr(), api.GetLocalRot1Attr())
+    side0, side1 = _sides(prim, stage, cache, bodies)
     common = {
         "usd_type": prim.GetTypeName(),
         "body0": side0.body,
@@ -537,16 +543,22 @@ def _holds_nothing(prim: Usd.Prim, stage: Usd.Stage, cache: UsdGeom.XformCache, 
     """
     if prim.GetTypeName() != "PhysicsJoint" or UsdPhysics.Joint(prim).GetJointEnabledAttr().Get() is False:
         return False
-    api = UsdPhysics.Joint(prim)
-    sides = [_side(stage, cache, bodies, rel, api.GetLocalPos0Attr(), api.GetLocalRot0Attr()).body
-             for rel in (api.GetBody0Rel(), api.GetBody1Rel())]  # fmt: skip
-    if (sides[0] is None) == (sides[1] is None):
+    side0, side1 = _sides(prim, stage, cache, bodies)
+    if (side0.body is None) == (side1.body is None):
         return False
     dofs = _d6_dofs(prim)
     return (
         len(dofs) == len(D6_AXES)
         and all(d.lower is None and d.upper is None for d in dofs)
         and not any(prim.HasAPI(UsdPhysics.DriveAPI, axis) for axis in D6_AXES)
+    )
+
+
+def _sides(prim: Usd.Prim, stage: Usd.Stage, cache: UsdGeom.XformCache, bodies) -> tuple[_Side, _Side]:
+    api = UsdPhysics.Joint(prim)
+    return (
+        _side(stage, cache, bodies, api.GetBody0Rel(), api.GetLocalPos0Attr(), api.GetLocalRot0Attr()),
+        _side(stage, cache, bodies, api.GetBody1Rel(), api.GetLocalPos1Attr(), api.GetLocalRot1Attr()),
     )
 
 

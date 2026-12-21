@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 import dataclasses
 
+import pytest
 import usd_assets
+from pxr import Usd, UsdPhysics
 
 from proofmass_check.checks import NA_REASONS, TITLES
 from proofmass_check.model import Mimic
@@ -184,7 +186,8 @@ def _rockers(rocker, wheels_on_rockers=True):
     for side in "lr":
         path = f"/rover/rocker_{side}"
         bodies[path] = dataclasses.replace(rocker.bodies[bogie.body1], path=path, name=f"rocker_{side}")
-    return dataclasses.replace(rocker, joints=(*joints, left, right), bodies=bodies)
+    # no links: they are the fixture's joints, with its bogie
+    return dataclasses.replace(rocker, joints=(*joints, left, right), bodies=bodies, links=())
 
 
 def test_a_rover_differential_is_not_a_gripper(rocker):
@@ -274,3 +277,146 @@ def test_hulls_of_at_most_64_vertices_get_no_note(tmp_path, prop):
     assert len(disc.bodies["/disc/disc"].hulls[0].points) == 64
     assert not [n for n in make_plan(disc, "fake", ALL, Settings()).notes if "convexHull" in n]
     assert not [n for n in make_plan(prop, "physx", ALL, Settings()).notes if "convexHull" in n]  # a box
+
+
+def _edited(path, edit):
+    """The asset in the file, read again after edit(stage)."""
+    stage = Usd.Stage.Open(str(path))
+    edit(stage)
+    stage.Save()
+    return read_asset(path)
+
+
+def _disable(*joints):
+    def edit(stage):
+        for path in joints:
+            UsdPhysics.Joint(stage.GetPrimAtPath(path)).CreateJointEnabledAttr(False)
+
+    return edit
+
+
+def _loose_notes(asset):
+    return [n for n in make_plan(asset, "newton", ALL, Settings()).notes if n.startswith("no enabled joint holds")]
+
+
+def test_a_part_whose_joint_is_disabled_is_noted(cabinet, tmp_path):
+    """The reader leaves the joint out, so LOAD has nothing to miss and PASSIVE no door to push: only the note says
+    that the door falls off. The plan runs the same checks as without the note."""
+    asset = _edited(usd_assets.cabinet(tmp_path / "c.usda"), _disable("/unit_cabinet/door_joint"))
+    assert _loose_notes(asset) == [
+        "no enabled joint holds door (door_joint is disabled) to the rest of the asset (root body frame): it is a free "
+        "body that can fall off, and no check fails for that. A part that must stay on needs an enabled joint; a part "
+        "that is loose by design is fine (docs/spec.md, section 3)"
+    ]
+    assert ran(make_plan(asset, "newton", ALL, Settings())) == ["LOAD", "PASSIVE"]
+    assert _loose_notes(cabinet) == []
+
+
+def test_each_loose_body_is_named(tmp_path):
+    def edit(stage):
+        _disable("/unit_cabinet/drawer_joint", "/unit_cabinet/door_joint")(stage)
+        # a handle on the door goes with it, and nothing ever joined the vase
+        usd_assets.body(stage, "/unit_cabinet/handle", (0.32, 0.2, 0.4), 0.1)
+        handle = UsdPhysics.FixedJoint.Define(stage, "/unit_cabinet/handle_joint")
+        handle.CreateBody0Rel().SetTargets(["/unit_cabinet/door"])
+        handle.CreateBody1Rel().SetTargets(["/unit_cabinet/handle"])
+        usd_assets.body(stage, "/unit_cabinet/vase", (0, 0, 0.7), 0.5)
+
+    (note,) = _loose_notes(_edited(usd_assets.cabinet(tmp_path / "c.usda"), edit))
+    assert note.startswith(
+        "no enabled joint holds drawer (drawer_joint is disabled), door + handle (door_joint is disabled), vase to the "
+        "rest of the asset (root body frame): they are free bodies that can fall off"
+    )
+
+
+def test_a_part_of_an_asset_with_every_joint_disabled_is_noted(tmp_path):
+    joints = [f"/unit_cabinet/{name}" for name in ("root_joint", "drawer_joint", "door_joint")]
+    (note,) = _loose_notes(_edited(usd_assets.cabinet(tmp_path / "c.usda"), _disable(*joints)))
+    assert "holds drawer (drawer_joint is disabled), door (door_joint is disabled) to the rest" in note
+
+
+def test_a_body_with_all_its_joints_disabled_names_each(tmp_path):
+    def edit(stage):
+        usd_assets.fix_to_world(stage, "/unit_cabinet/door_pin", "/unit_cabinet/door")
+        _disable("/unit_cabinet/door_joint", "/unit_cabinet/door_pin")(stage)
+
+    (note,) = _loose_notes(_edited(usd_assets.cabinet(tmp_path / "c.usda"), edit))
+    assert "holds door (door_joint, door_pin are disabled) to the rest" in note
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "prop",  # one body
+        "arm",
+        "loose_arm",  # a free base, on Isaac Sim's D6 joint to the world with every axis free
+        "tooled_arm",  # a tool welded by a fixed joint
+        "mimic_gripper",
+        "rover",  # a robot on wheels, free on the floor
+        "rocker",
+        "car",
+        "omni",  # 48 rollers, each on its own joint
+    ],
+)
+def test_an_asset_held_together_has_no_loose_body(name, tmp_path):
+    assert _loose_notes(read_asset(getattr(usd_assets, name)(tmp_path / f"{name}.usda"))) == []
+
+
+def test_free_bodies_with_no_joint_at_all_are_not_noted(tmp_path):
+    """A set of props, such as bricks: no joint says that one belongs to another."""
+    asset = _edited(
+        usd_assets.prop(tmp_path / "p.usda"),
+        lambda stage: usd_assets.body(stage, "/unit_box/second", (1, 0, 0.1), 1.0),
+    )
+    assert len(asset.bodies) == 2 and _loose_notes(asset) == []
+
+
+@pytest.mark.parametrize("how", ["removed", "disabled"])
+def test_a_free_base_is_not_noted(how, tmp_path):
+    """A base joint that is switched off frees the whole asset, as Isaac Sim's importer does for a mobile robot."""
+    root = "/unit_cabinet/root_joint"
+    edit = _disable(root) if how == "disabled" else lambda stage: stage.RemovePrim(root)
+    assert _loose_notes(_edited(usd_assets.cabinet(tmp_path / "c.usda"), edit)) == []
+
+
+@pytest.mark.parametrize("locked", [6, 5])
+def test_a_body_held_by_a_d6_joint_is_not_noted(locked, tmp_path):
+    """With every axis locked it is a weld and gives no Joint, but it holds the door; with one free, it is its hinge."""
+
+    def edit(stage):
+        stage.RemovePrim("/unit_cabinet/door_joint")
+        d6 = UsdPhysics.Joint.Define(stage, "/unit_cabinet/door_d6")
+        d6.CreateBody0Rel().SetTargets(["/unit_cabinet/frame"])
+        d6.CreateBody1Rel().SetTargets(["/unit_cabinet/door"])
+        for axis in ("transX", "transY", "transZ", "rotX", "rotY", "rotZ")[:locked]:
+            limit = UsdPhysics.LimitAPI.Apply(d6.GetPrim(), axis)
+            limit.CreateLowAttr(1.0)
+            limit.CreateHighAttr(-1.0)
+
+    path = usd_assets.cabinet(tmp_path / "c.usda")
+    asset = _edited(path, edit)
+    assert len([j for j in asset.joints if j.d6 == "door_d6"]) == 6 - locked
+    assert _loose_notes(asset) == []
+    assert "door (door_d6 is disabled)" in _loose_notes(_edited(path, _disable("/unit_cabinet/door_d6")))[0]
+
+
+@pytest.mark.parametrize("held_by", ["a joint to the world", "being kinematic"])
+def test_a_body_that_does_not_fall_without_the_root_is_not_noted(held_by, tmp_path):
+    def edit(stage):
+        _disable("/unit_cabinet/door_joint")(stage)
+        if held_by == "being kinematic":
+            UsdPhysics.RigidBodyAPI(stage.GetPrimAtPath("/unit_cabinet/door")).CreateKinematicEnabledAttr(True)
+        else:
+            usd_assets.fix_to_world(stage, "/unit_cabinet/door_pin", "/unit_cabinet/door")
+
+    assert _loose_notes(_edited(usd_assets.cabinet(tmp_path / "c.usda"), edit)) == []
+
+
+def test_a_loose_body_whose_rigid_body_is_switched_off_is_noted(tmp_path):
+    """physics:rigidBodyEnabled = false does not hold it: Newton 1.9 builds it as a free body, and it falls."""
+
+    def edit(stage):
+        _disable("/unit_cabinet/door_joint")(stage)
+        UsdPhysics.RigidBodyAPI(stage.GetPrimAtPath("/unit_cabinet/door")).CreateRigidBodyEnabledAttr(False)
+
+    assert len(_loose_notes(_edited(usd_assets.cabinet(tmp_path / "c.usda"), edit))) == 1

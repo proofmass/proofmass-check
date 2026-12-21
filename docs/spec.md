@@ -115,6 +115,9 @@ The reader never repairs the asset. It reads the USD as an engine would:
   mesh that has larger holes, or with no collider, has no volume. Only the note on masses of one
   density reads it (section 3).
 - A joint that targets a prim inside a body means that body.
+- A disabled joint (`physics:jointEnabled` = false) is left out, as the engines leave it out, so LOAD
+  does not count it. The reader still keeps which bodies it would connect, for the note on loose
+  bodies (section 3).
 - A generic (D6) joint becomes one joint per free axis, as in PhysX. An axis whose low limit is
   above its high limit is locked. A D6 joint between a body and the world with all six axes free,
   no limit and no drive is left out, and the engines switch it off. Isaac Sim writes one at the root
@@ -191,6 +194,24 @@ as a rover's rockers coupled as a differential do. A wheeled robot whose driven 
 or the largest float, 3.4e38, as Isaac Sim writes it) gets a note, and `wheels_without_force_limit` lists them: their motors give any torque, so no check
 tests whether they can move the robot. When LOAD
 finds that the engine did not build every joint, every other check reports `N/A`.
+
+**Loose bodies.** An asset with joints can have a body that no enabled joint holds to the rest: its
+joint is disabled, or was never written. The engine builds it as a free body, and it falls off. No check
+fails: LOAD compares the joints that are enabled, DROP looks at the root body and the lowest collider, and
+PASSIVE has no joint to push. A cabinet with its door's hinge disabled passed every check that runs on it.
+So such an asset gets a note that names each loose body and the disabled joints that would hold it. Bodies
+joined to each other are written together (`door + handle`). A body is loose when enabled joints lead from
+it neither to the root body, nor to the world, nor to a kinematic body, which does not fall. A rigid body
+that is switched off (`physics:rigidBodyEnabled` = false) can be loose: Newton 1.9 still builds it as a free
+body, and it falls. A D6 joint with every axis locked holds a body, as a fixed joint does; one that joins a
+body to the world with every axis free is left out (section 2) and holds nothing. An asset with no joints at
+all gets no note: its bodies are separate props. A base that is not fixed to the world gives none either, as
+the rest is joined to it.
+
+It is a note, not a check, because a valid asset can have a loose body: a pot with a hinged handle and a
+lid that lies on it, a drawer with things in it, or a tool or a battery whose joint a scene switches on
+when it is attached. The file does not say whether a part must stay on, not even with a disabled joint, so a
+check would fail such assets.
 
 **Masses of one density.** No check tests whether a body's mass is right. A CAD tool gives a part
 that has no material its default one, so a model exported from it can give every part the
@@ -592,7 +613,7 @@ What a reader of Newton's results must know:
 
 `results.json` follows `src/proofmass_check/results.schema.json`. It records the spec version,
 the tool and engine versions, the SHA-256 of the asset, the variants, the settings, every verdict
-with its detail, and notes.
+with its detail, and notes. Loose bodies (section 3) are only in the notes, with no list of their own.
 
 **The asset's SHA-256.** `asset.sha256` is the SHA-256 of the root file only. An asset whose
 physics is in its payloads or sublayers can change while its root file stays the same: two versions
