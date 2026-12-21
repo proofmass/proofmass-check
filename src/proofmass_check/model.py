@@ -71,6 +71,7 @@ class Body:
     # m^3: the solid volume of its colliders as the USD writes them, before any approximation, or None when one of
     # them has none (a mesh that is not closed) or the body has no collider
     volume: float | None = None
+    kinematic: bool = False  # physics:kinematicEnabled: only a program moves it, so it does not fall
 
     @property
     def colliders(self) -> int:
@@ -166,6 +167,20 @@ class Joint:
         return self.drive.kind if self.drive else None
 
 
+@dataclass(frozen=True)
+class Link:
+    """What a joint prim connects, whether it is switched on or not.
+
+    The reader keeps one for every joint prim, also for those that give no Joint: a disabled one, and a D6 joint
+    with every axis locked, which is a weld.
+    """
+
+    name: str
+    body0: str | None  # body path, or None for the world
+    body1: str | None
+    enabled: bool  # physics:jointEnabled
+
+
 @dataclass(frozen=True, eq=False)
 class GripperSite:
     """A gripper site: the prim with gripper_maxOpening (NVIDIA SimReady rules GR.001 to GR.004).
@@ -243,6 +258,7 @@ class Asset:
     articulated: bool = False  # some prim has PhysicsArticulationRootAPI
     wheeled: WheeledBase | None = None  # from SimReady_Metadata.mobile; None for a robot without wheels
     free_roots: tuple[str, ...] = ()  # D6 joints to the world with every axis free, left out: the base is held
+    links: tuple[Link, ...] = ()  # every joint prim but free_roots, disabled ones too: what holds each body
     _by_name: dict[str, Joint] = field(init=False, repr=False)
 
     def __post_init__(self):

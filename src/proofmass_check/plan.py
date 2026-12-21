@@ -78,6 +78,7 @@ def make_plan(
             f"the asset is not fixed to the world: the checks hold its root body ({root}) where the file puts it, "
             "as a scene fixes an arm (docs/spec.md, section 3)"
         )
+    notes += _loose_body_notes(asset)
     if cannot:  # a PASS does not cover these: the run must say so where a reader of the verdict looks
         notes.append(
             f"the {engine} engine cannot run {', '.join(cannot)} on this asset yet, so this result does not cover them"
@@ -117,6 +118,54 @@ def make_plan(
         tuple(uniform),
         reasons,
     )
+
+
+def _loose_body_notes(asset: Asset) -> list[str]:
+    """The note on bodies that no enabled joint holds to the rest of an asset with joints, or none. A disabled joint is
+    left out of the asset, so a part that falls off without it would pass with no word. It decides nothing but a
+    note: a part can be loose by design (docs/spec.md, section 3)."""
+    loose = _loose_groups(asset)
+    if not loose:
+        return []
+    parts = []
+    for paths, disabled in loose:
+        names = " + ".join(asset.bodies[path].name for path in paths)
+        verb = "is" if len(disabled) == 1 else "are"
+        parts.append(f"{names} ({', '.join(disabled)} {verb} disabled)" if disabled else names)
+    one = sum(len(paths) for paths, _ in loose) == 1
+    return [
+        f"no enabled joint holds {', '.join(parts)} to the rest of the asset (root body "
+        f"{asset.bodies[asset.root_body].name}): {'it is a free body' if one else 'they are free bodies'} that can "
+        "fall off, and no check fails for that. A part that must stay on needs an enabled joint; a part that is loose "
+        "by design is fine (docs/spec.md, section 3)"
+    ]
+
+
+def _loose_groups(asset: Asset) -> list[tuple[list[str], list[str]]]:
+    """The loose bodies in groups, each group joined to itself: the paths of its bodies, and the names of the disabled
+    joints that would connect it to another body or to the world. A body is loose when enabled joints lead from it
+    neither to the root body, nor to the world, nor to a kinematic body. None in an asset with no joints: its bodies
+    are separate props."""
+    if not asset.links:
+        return []
+    group = {path: {path} for path in asset.bodies}
+    held = {asset.root_body} | {path for path, body in asset.bodies.items() if body.kinematic}
+    for link in asset.links:
+        if not link.enabled:
+            continue
+        if link.body0 and link.body1:
+            joined = group[link.body0] | group[link.body1]
+            group.update(dict.fromkeys(joined, joined))
+        else:
+            held |= {link.body0, link.body1}
+    loose = []
+    for path in asset.bodies:  # in the file's order
+        bodies = group[path]
+        if bodies & held or any(path in paths for paths, _ in loose):
+            continue
+        disabled = [k.name for k in asset.links if not k.enabled and (k.body0 in bodies) != (k.body1 in bodies)]
+        loose.append(([p for p in asset.bodies if p in bodies], disabled))
+    return loose
 
 
 NO_FORCE_LIMIT = 1e30  # a maxForce this large is no limit: files write inf or the largest float32, 3.4e38

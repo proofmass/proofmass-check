@@ -7,12 +7,15 @@ from importlib import resources
 
 import jsonschema
 import pytest
+import usd_assets
 from fake_engine import IdealEngine
+from pxr import Usd, UsdPhysics
 
 from proofmass_check import report
 from proofmass_check.engines.base import LoadOutcome
 from proofmass_check.rules import Settings
 from proofmass_check.runner import run_checks
+from proofmass_check.usd_reader import read_asset
 
 SCHEMA = json.loads(resources.files("proofmass_check").joinpath("results.schema.json").read_text(encoding="utf-8"))
 
@@ -222,3 +225,16 @@ def test_wheels_without_a_force_limit_are_in_the_results(rover):
     jsonschema.validate(data, SCHEMA)
     assert data["wheels_without_force_limit"] == ["left_wheel_joint", "right_wheel_joint"]
     assert data["bodies_of_one_density"] == []
+
+
+def test_a_loose_body_is_a_note_in_the_results(tmp_path):
+    """The run still passes: a part can be loose by design, so the note changes no verdict."""
+    path = usd_assets.cabinet(tmp_path / "cabinet.usda")
+    stage = Usd.Stage.Open(str(path))
+    UsdPhysics.Joint(stage.GetPrimAtPath("/unit_cabinet/door_joint")).CreateJointEnabledAttr(False)
+    stage.Save()
+    run = run_checks(IdealEngine(), read_asset(path), Settings())
+    data = report.to_dict(run)
+    jsonschema.validate(data, SCHEMA)
+    assert run.passed
+    assert any(n.startswith("no enabled joint holds door (door_joint is disabled)") for n in data["notes"])

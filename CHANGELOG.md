@@ -8,6 +8,16 @@ and the spec version.
 
 ## [Unreleased]
 
+### Added
+
+- A note when an asset with joints has a body that no enabled joint holds to the rest. It names each such
+  body and the disabled joints that would hold it (`physics:jointEnabled` = false). The reader leaves a
+  disabled joint out, so a cabinet with its door's hinge disabled passed every check with no word on the
+  door, a free body that falls off. A body on a D6 joint with every axis locked, one on a joint to the
+  world, and a kinematic one are not loose, and an asset with no joints at all gets no note. The note does
+  not change a verdict, because a part can be loose by design, such as a lid on a pot (docs/spec.md,
+  section 3).
+
 ## [0.18.0] - 2026-12-20
 
 The checks follow docs/spec.md, version 0.18, as in 0.17.0. The GUI shows the acceptance profiles
