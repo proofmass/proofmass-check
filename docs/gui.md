@@ -178,8 +178,8 @@ open a dialog of its own. The server opens one instead: it runs on the same comp
 
 - Browse… next to a path field asks the server (`/api/pick`) for a dialog of the operating system:
   a folder for the folder to open, the assets of a new batch and the workspace, a USD file for the
-  assets, and the Python of an engine. New batch then finds the USD files, and the home page opens
-  the folder; Settings save the path.
+  assets or for a run whose file is not found (section 6.5), and the Python of an engine. New batch
+  then finds the USD files, and the home page opens the folder; Settings save the path.
 - The dialog runs with tkinter in a Python process of its own (`picker.py`), so it has a main thread
   of its own and the server goes on answering. It opens in front of the browser, at the folder the
   field names. One dialog is open at a time, and one left open for 10 minutes closes.
@@ -649,6 +649,13 @@ From `inspect`, so it works before a run and without an engine. It opens from th
 ("Inspect the asset", with the run's engine, variants and floor) and from each file of a new batch.
 A switch shows the plan for PhysX or for Newton.
 
+- **The file of a run:** `results.json` names the USD file as the run's command gave it, so a
+  relative path counts from the folder where the GUI started. When there is no such file, the page
+  asks for it, with Browse…. It takes only the run's own asset: the SHA-256 of the root file and of
+  the layers must be those in the results (docs/spec.md, section 6), so it refuses another version
+  whose root file is the same. The server remembers the file for every run of the asset until it
+  stops, and asks again when the file changes. A file that is where the results name it opens as
+  before, also when it changed after the run, and the replay then says so.
 - **Joints:** name, type, bodies, limits (deg or mm), rest position, drive (stiffness, damping, max
   force) and where it comes from (PhysicsDriveAPI or MjcActuator), speed limit, mimic leader and
   ratio, the D6 joint it came from. Filters show the joints the drive checks move, the ones PASSIVE

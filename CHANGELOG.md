@@ -8,6 +8,14 @@ and the spec version.
 
 ## [Unreleased]
 
+### Fixed
+
+- GUI: "Inspect the asset" and the replay of a run open also when the USD file is not where the
+  results name it: after the asset or the results moved, or when the run got a relative path and the
+  GUI started in another folder. Before, the page stopped with "no USD file". Now it asks for the
+  file, takes it only when its SHA-256 and that of its layers are those of the run, and remembers it
+  for the asset's other runs until the GUI stops (docs/gui.md, section 6.5).
+
 ## [0.18.0] - 2026-12-20
 
 The checks follow docs/spec.md, version 0.18, as in 0.17.0. The GUI shows the acceptance profiles

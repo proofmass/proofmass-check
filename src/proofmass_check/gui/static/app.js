@@ -191,7 +191,7 @@ async function api(path, body, keepalive) {
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`;
     try { message = (await res.json()).error || message; } catch { /* the answer was not JSON */ }
-    throw new Error(message);
+    throw Object.assign(new Error(message), {status: res.status});
   }
   return res;
 }
@@ -1072,12 +1072,37 @@ function loadText(joint) {
   return `${number(joint.gravity_load)}${force} ${unit}`;
 }
 
+// The USD file of a run, when it is not where the results name it: the page asks for it, and gives its inspection.
+// The server takes only the run's own asset, by SHA-256, and remembers it for the asset's other runs.
+function chooseUsd(request, run) {
+  return new Promise(found => {
+    const say = status();
+    const input = h('input', {type: 'text', size: 90, placeholder: 'C:\\assets\\robot.usda', 'aria-label': 'The USD file of this run'});
+    const open = async () => {
+      if (!input.value.trim()) { say.say('Give the path of the file.', true); return; }
+      say.say('Reading the file. A large stage can take a while.');
+      try { found(await apiJson('/api/inspect', {...request, chosen: input.value})); } catch (e) { say.say(e.message, true); }
+    };
+    fill(main,
+      h('h1', {}, 'Choose the USD file'),
+      h('p', {}, `The results of ${run.asset} · ${run.engine} name this file, and it is not there:`),
+      h('p', {class: 'mono'}, run.file),
+      h('p', {class: 'sub'}, 'A relative path counts from the folder where this GUI started. The file is also not found when the asset '
+        + 'moved, or when the run is from another computer.'),
+      h('form', {class: 'toolbar', onsubmit: event => { event.preventDefault(); open(); }},
+        input, browse(input, 'usd', say, 'Browse…', open), h('button', {class: 'primary go', type: 'submit'}, 'Open file')),
+      say,
+      h('p', {class: 'sub'}, 'The page opens it only when it is the asset of the run, by its SHA-256. The choice holds for every '
+        + 'run of this asset until the GUI stops.'));
+    input.focus();
+  });
+}
+
 async function inspectView(spec) {
   const mine = viewNumber;
   crumbs(['Inspect', null]);
   fill(main, h('h1', {}, 'Inspect'), h('p', {class: 'status'}, `Reading ${spec.file}. A large stage can take a while.`));
   const engine = spec.engine || 'physx';
-  const d = await apiJson('/api/inspect', {file: spec.file, engine, variants: spec.variants || [], floor: spec.floor !== false});
   const marks = {};
   let runName = null;
   let r = null;  // the run's details, when the inspector opened from a run
@@ -1091,6 +1116,16 @@ async function inspectView(spec) {
         else if (m.margin !== null && m.margin >= CLOSE && marks[m.subject] !== 'fail') marks[m.subject] = 'close';
       }
     } catch { /* the run's folder is not open any more: the view shows no marks */ }
+  }
+  const request = {file: spec.file, engine, variants: spec.variants || [], floor: spec.floor !== false,
+    sha256: r ? r.sha256 : null, layers_sha256: r ? r.layers_sha256 : null};
+  let d;
+  try {
+    d = await apiJson('/api/inspect', request);
+  } catch (e) {
+    if (!r || e.status !== 404) throw e;
+    if (mine !== viewNumber) return;
+    d = await chooseUsd(request, r);
   }
   if (mine !== viewNumber) return;
   crumbs(['Inspect', null], [d.name, null]);

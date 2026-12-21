@@ -382,5 +382,10 @@ def test_inspect_an_asset(gui, tmp_path):
     assert status == 200 and headers["Content-Type"] == "application/octet-stream" and text.startswith("PMMESHES")
     status, _, text = request(port, "GET", "/api/render-meshes?id=0123456789abcdef")
     assert status == 404 and json.loads(text)["error"].startswith("no render meshes of this inspection")
-    status, _, text = request(port, "POST", "/api/inspect", {"file": str(tmp_path / "none.usda")})
+    missing = {"file": str(tmp_path / "none.usda")}
+    status, _, text = request(port, "POST", "/api/inspect", missing)
     assert status == 400 and json.loads(text)["error"].startswith("no USD file")
+    status, _, text = request(port, "POST", "/api/inspect", missing | {"sha256": found["sha256"]})
+    assert status == 404 and json.loads(text)["error"].startswith("no USD file")  # of a run: the page asks for it
+    answer = api(port, "POST", "/api/inspect", missing | {"sha256": found["sha256"], "chosen": str(arm)})
+    assert answer["file"] == str(arm)
