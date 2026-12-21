@@ -8,15 +8,22 @@ and the spec version.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-21
+
+The checks follow docs/spec.md, version 0.18, as in 0.18.0. A note names each body that no enabled
+joint holds to the rest of the asset, such as a door whose hinge is disabled, and the GUI asks for a
+run's USD file when it is not where the results name it. The verdicts and measurements of 0.18.0 do
+not change.
+
 ### Added
 
-- A note when an asset with joints has a body that no enabled joint holds to the rest. It names each such
-  body and the disabled joints that would hold it (`physics:jointEnabled` = false). The reader leaves a
-  disabled joint out, so a cabinet with its door's hinge disabled passed every check with no word on the
-  door, a free body that falls off. A body on a D6 joint with every axis locked, one on a joint to the
-  world, and a kinematic one are not loose, and an asset with no joints at all gets no note. The note does
-  not change a verdict, because a part can be loose by design, such as a lid on a pot (docs/spec.md,
-  section 3).
+- A note when an asset with joints has a body that no enabled joint holds to the rest. It names each
+  such body and the disabled joints that would hold it (`physics:jointEnabled` = false). The reader
+  leaves a disabled joint out, so a cabinet with its door's hinge disabled passed every check with
+  no word on the door, a free body that falls off. A body on a D6 joint with every axis locked, one
+  on a joint to the world, and a kinematic one are not loose, and an asset with no joints at all
+  gets no note. The note does not change a verdict, because a part can be loose by design, such as a
+  lid on a pot (docs/spec.md, section 3).
 
 ### Fixed
 
@@ -1018,7 +1025,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/proofmass/proofmass-check/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/proofmass/proofmass-check/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/proofmass/proofmass-check/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/proofmass/proofmass-check/compare/v0.15.2...v0.16.0
