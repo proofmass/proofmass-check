@@ -104,7 +104,7 @@ proofmass-check list-checks
 | `--variant SET=VALUE` | select a variant; repeat for more than one. The engine's own variant set (`PhysX`, `Newton`) is selected when the asset has it |
 | `--no-floor` | no floor under the asset. An asset fixed to the world never gets one |
 | `--settle S` | seconds a drive gets for a move (spec: 1.5). A run with another value says so in its results |
-| `--out DIR` | where to write `results.json` (default `./proofmass-check-<asset name>`). With several assets, a folder per asset in it |
+| `--out DIR` | where to write `results.json` (default `./proofmass-check-<asset name>`). With several assets, a folder per asset in it, so their file names must differ in more than case |
 | `--events FILE` | write the progress to FILE as JSON Lines, for a program that follows the run |
 | `--replay` | also write `replay.bin` next to `results.json`: the motion of every body and the force at each joint in each check ([docs/gui.md, section 5.5](docs/gui.md#55-the-replay)) |
 | `--scenarios` | after the checks, run the scenarios: `SLOPE` for a wheeled robot. Up to 28 more drives of each robot |

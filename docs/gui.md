@@ -92,6 +92,9 @@ The settings file holds one Python per engine: `%APPDATA%\proofmass-check\gui.js
 `~/.config/proofmass-check/gui.json` on Linux. It also holds the workspace and the results folders
 opened last (section 6.1).
 
+- A file that cannot be read (not JSON, or not UTF-8 text) is never written over, because it can hold
+  paths the user typed. The GUI then works with the default settings, and the home page, Settings and
+  New batch say why until the user corrects or deletes the file.
 - An engine that the file gives no Python takes the one its environment variable gives:
   `PROOFMASS_ISAAC_PYTHON` for PhysX, `PROOFMASS_NEWTON_PYTHON` for Newton. ProofmassEngine
   reads the same names. A container image sets them. The settings page shows which variable a
@@ -542,7 +545,9 @@ they open again with one click. To take one out of the list, edit the file.
 
 - **Assets:** a file or a folder, typed or chosen with Folder… or USD file… (section 4.4). The GUI
   lists the USD files it finds, and the user ticks the root files. It does not guess which file is
-  the root. A search again keeps the files ticked before.
+  the root. A search again keeps the files ticked before. Two files of one name cannot go in one
+  batch, because each asset's results go to a folder with its name. Names that differ only in case
+  count as one, because they are one folder on Windows.
 - **Engines:** PhysX, Newton, or both. Each shows its Python and versions, or why it cannot run.
 - **Newton repeats:** 1 or more runs of each asset (section 6.7).
 - **Variants:** the variant sets the assets have (from inspect, phase 3). Before phase 3, typed as
@@ -745,6 +750,11 @@ Two or more runs side by side: verdicts, and with measurements, the values and t
   compared. The GUI shows them side by side, marks no differences, and says why.
 - **PhysX and Newton:** the usual case. Every Newton column carries the note "experimental: results
   can differ from run to run".
+- **More than one change:** a banner names what the runs do not share: the engine, the variants, the
+  settings or the tool version. With two or more of them, a different result does not show which one
+  made it, and the banner says so. The table of the runs gives each run's variants.
+- **Ticks:** a run stays ticked for a comparison while its folder is open. Closing the folder takes
+  its ticks away.
 - **Newton repeats:** for each measurement, the lowest and highest value, and the verdicts counted
   ("PASS in 3 of 5"). A verdict that differs between repeats gets a mark.
 - **Scenarios:** a scenario is a row after the checks, and its measurements are rows of the

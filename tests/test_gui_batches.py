@@ -75,6 +75,9 @@ def test_what_a_request_may_ask(tmp_path, settings):
     assert problem(assets=[]) == "tick one asset or more"
     assert problem(assets=[str(tmp_path / "none.usda")]).startswith("not a USD file")
     assert "same file name (arm)" in problem(assets=[arm, str(usd(tmp_path / "b", "arm.usd"))])
+    # Windows writes the results of both to one folder, so the first asset's were lost
+    robots = [str(usd(tmp_path / "c", "Robot.usda")), str(usd(tmp_path / "d", "robot.usda"))]
+    assert "same file name (Robot, robot)" in problem(assets=robots)
     assert problem(engines=["bullet"]) == "choose one engine or more of newton, physx"
     assert problem(variants=["Physics"]) == "a variant is SET=VALUE, not 'Physics'"
     assert problem(repeats=0) == "repeats must be from 1 to 20"

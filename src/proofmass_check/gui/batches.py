@@ -123,9 +123,10 @@ def _assets(assets) -> tuple[str, ...]:
     for path in paths:
         if not path.is_file() or path.suffix.lower() not in USD_SUFFIXES:
             raise BatchError(f"not a USD file: {path}")
-    # Each asset's results go to a folder with the name of its file (command()).
-    names = [p.stem for p in paths]
-    twice = sorted({n for n in names if names.count(n) > 1})
+    # Each asset's results go to a folder with the name of its file (command()). Windows takes "Robot" and
+    # "robot" for one folder, so names that differ only in case are the same name.
+    names = [p.stem.lower() for p in paths]
+    twice = sorted({p.stem for p in paths if names.count(p.stem.lower()) > 1})
     if twice:
         raise BatchError(f"several assets have the same file name ({', '.join(twice)}): put them in separate batches")
     return tuple(str(p.resolve()) for p in paths)

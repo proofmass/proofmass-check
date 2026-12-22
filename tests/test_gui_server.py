@@ -192,6 +192,23 @@ def test_the_workspace_is_saved_without_one_for_the_session(serve_app, tmp_path)
     assert request(port, "POST", "/api/settings", {"pythons": {}, "workspace": " "})[0] == 400
 
 
+def test_a_settings_file_that_cannot_be_read_stays_as_it_is(serve_app, tmp_path):
+    """The user can have typed it. The page says why it is not used, and still opens folders."""
+    path = tmp_path / "gui.json"
+    path.write_text('{"workspace": "D:/runs",}', encoding="utf-8")
+    write(tmp_path, "lab/results.json", results("arm"))
+    port = serve_app(server.App(TOKEN, settings_path=path))
+    assert api(port, "POST", "/api/open", {"path": str(tmp_path / "lab")})["name"] == "lab"
+    state = api(port, "GET", "/api/state")
+    assert "not valid JSON" in state["settings_problem"] and str(path) in state["settings_problem"]
+    status, _, text = request(port, "POST", "/api/settings", {"pythons": {}, "workspace": str(tmp_path)})
+    assert status == 409 and "cannot be read" in json.loads(text)["error"]
+    assert path.read_text(encoding="utf-8") == '{"workspace": "D:/runs",}'
+    path.write_text('{"workspace": "D:/runs"}', encoding="utf-8")  # corrected
+    assert api(port, "GET", "/api/state")["settings_problem"] is None
+    assert api(port, "GET", "/api/settings")["workspace"] == "D:/runs"
+
+
 def test_folders_opened_before_come_back_after_a_restart(serve_app, tmp_path):
     """Folders opened from the page go into the settings file, the newest first, and the home page lists those
     that are not open now and still exist."""

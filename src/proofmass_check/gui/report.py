@@ -75,12 +75,12 @@ def _acceptance_cell(accepted: dict | None) -> str:
 
 
 def _cell(value):
-    """A spreadsheet runs text that starts with "=", "+" or "@" as a formula. A quote before it stops that.
+    """A spreadsheet runs text that starts with "=", "+", "-" or "@" as a formula. A quote before it stops that.
 
     Results files can come from anyone, so a crafted name must not run as a formula. Numbers stay as
     they are.
     """
-    if isinstance(value, str) and value[:1] in ("=", "+", "@", "\t", "\r"):
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
         return "'" + value
     return value
 

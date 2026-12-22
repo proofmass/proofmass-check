@@ -78,6 +78,9 @@ def test_two_assets_of_one_name_are_refused(tmp_path, monkeypatch, capsys):
     second = usd_assets.prop(tmp_path / "b" / "prop.usda")
     assert cli.main(["run", str(first), str(second), "--out", str(tmp_path / "out")]) == cli.ERROR
     assert "same file name (prop)" in capsys.readouterr().err and made == []
+    other = usd_assets.prop(tmp_path / "c" / "Prop.usda")  # one folder on Windows, so refused on every system
+    assert cli.main(["run", str(first), str(other), "--out", str(tmp_path / "out")]) == cli.ERROR
+    assert "same file name (Prop, prop)" in capsys.readouterr().err and made == []
 
 
 def test_an_engine_that_does_not_start(tmp_path, monkeypatch):

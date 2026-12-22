@@ -8,6 +8,29 @@ and the spec version.
 
 ## [Unreleased]
 
+### Changed
+
+- `run` and the GUI refuse several assets whose file names differ only in case, such as `Robot.usda`
+  and `robot.usda`, on every system. On Windows both wrote to one folder: the second asset's results
+  took the place of the first's, and the GUI showed both as passed.
+
+### Fixed
+
+- GUI: a settings file (`gui.json`) that cannot be read is no longer written over. Before, the page
+  took it for an empty one with no word, and opening a folder then saved the defaults in its place, so
+  the engines' Pythons and the workspace were lost. Now the page says what is wrong with the file, and
+  a file saved with a byte order mark, as PowerShell 5.1 saves it, is read (docs/gui.md, section 4.1).
+- GUI: "Start the batch" does not take a second click while the first one starts the batch. Two clicks
+  started two batches.
+- GUI: a page whose data comes late no longer draws over the page the user went to meanwhile.
+- GUI: closing a folder takes away the ticks of its runs. Before, they stayed, could not be unticked,
+  and "Compare ticked runs" stopped with "no open folder".
+- GUI: a comparison says when more than one thing differs between its runs (the engine, the variants,
+  the settings, the version of proofmass-check), and its table gives each run's variants. Before, it
+  said only that the runs are of the same asset (docs/gui.md, section 6.7).
+- GUI: text in the CSV report that starts with "-" gets a quote before it, as text that starts with
+  "=", "+" or "@" does, so a spreadsheet does not run it as a formula. Numbers stay as they are.
+
 ## [0.19.0] - 2026-12-21
 
 The checks follow docs/spec.md, version 0.18, as in 0.18.0. A note names each body that no enabled

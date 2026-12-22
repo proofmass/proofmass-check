@@ -22,6 +22,9 @@ const selected = new Set(JSON.parse(sessionStorage.getItem('selected') || '[]'))
 const view = {onlyFailed: false, text: '', wheeledOpen: false, onlyDiffers: false, fullPaths: false};
 let state = null;
 let poller = null;  // the timer that follows a running batch
+// The number of the current view. A view waits for the server, and the user can leave it meanwhile: after each
+// wait it draws only when its number is still this one, so a slow page never draws over the next.
+let viewNumber = 0;
 
 // --- elements
 
@@ -49,6 +52,13 @@ function fill(el, ...children) {
 const key = (folderId, runId) => `${folderId}\n${runId}`;
 const refOf = k => k.split('\n');
 const saveSelection = () => sessionStorage.setItem('selected', JSON.stringify([...selected]));
+// The ticks of runs that are not there any more, as when their folder was closed, go: they would stop every
+// comparison, and no page shows them to untick.
+function dropLostTicks() {
+  const known = new Set(state.folders.flatMap(f => f.runs.map(r => key(f.id, r.id))));
+  for (const k of [...selected]) if (!known.has(k)) selected.delete(k);
+  saveSelection();
+}
 const cls = v => ({PASS: 'pass', FAIL: 'fail', 'N/A': 'na', MEASURED: 'measured'})[v] || 'na';
 const runHref = (folderId, runId) => `#/f/${encodeURIComponent(folderId)}/r/${encodeURIComponent(runId)}`;
 const compareHref = refs => `#/compare/${encodeURIComponent(JSON.stringify(refs))}`;
@@ -274,9 +284,13 @@ async function route() {
     return;
   }
   if (poller) { clearInterval(poller); poller = null; }
+  const mine = viewNumber;
   const parts = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   try {
-    state = await apiJson('/api/state');
+    const found = await apiJson('/api/state');
+    if (mine !== viewNumber) return;
+    state = found;
+    dropLostTicks();
     document.getElementById('version').textContent = `${state.version} · spec ${state.spec_version}`;
     if (parts[0] === 'f' && parts[2] === 'r') await runView(parts[1], parts[3]);
     else if (parts[0] === 'f') folderView(parts[1]);
@@ -288,6 +302,7 @@ async function route() {
     else if (parts[0] === 'pair') await pairView(parts[1], parts[2]);
     else await homeView();
   } catch (e) {
+    if (mine !== viewNumber) return;
     crumbs();
     fill(main, h('h1', {}, 'Something went wrong'), h('p', {class: 'status err'}, e.message),
       h('p', {}, h('a', {href: '#/'}, 'Back to the folders')));
@@ -295,9 +310,12 @@ async function route() {
 }
 
 async function homeView() {
+  const mine = viewNumber;
   crumbs();
   const batches = await apiJson('/api/batches');
-  state = await apiJson('/api/state');  // /api/batches read again the folders of batches whose assets ended
+  const found = await apiJson('/api/state');  // /api/batches read again the folders of batches whose assets ended
+  if (mine !== viewNumber) return;
+  state = found;
   const say = status();
   const input = h('input', {type: 'text', size: 70, placeholder: 'C:\\results\\lightwheel',
     'aria-label': 'The folder to open'});
@@ -323,6 +341,7 @@ async function homeView() {
       'of proofmass-check below it, whatever the file is called.');
   fill(main,
     h('h1', {}, 'Batches'),
+    settingsProblem(),
     h('p', {class: 'sub'}, 'Runs of proofmass-check that this page started, in the workspace. ',
       h('a', {href: '#/settings'}, 'Settings'), ' give the Python of each engine and the workspace.'),
     batches.length ? h('div', {class: 'folders'}, batches.slice(0, 30).map(batchRow))
@@ -499,7 +518,9 @@ function folderView(folderId, batch) {
 async function runView(folderId, runId) {
   const folder = state.folders.find(f => f.id === folderId);
   if (!folder) throw new Error(`No open folder ${folderId}. Open it again from the list of folders.`);
+  const mine = viewNumber;
   const d = await apiJson(`/api/run?folder=${encodeURIComponent(folderId)}&run=${encodeURIComponent(runId)}`);
+  if (mine !== viewNumber) return;
   crumbs([folder.name, `#/f/${encodeURIComponent(folderId)}`], [`${d.asset} · ${d.engine}`, null]);
   const k = key(folderId, runId);
   const say = status();
@@ -596,8 +617,20 @@ async function runView(folderId, runId) {
     checkList(d.scenarios)] : null);
 }
 
+// What the runs of a comparison do not share, as a banner. None when only the engine differs: that is the usual
+// comparison, and the table of the runs shows it.
+function differBanner(c) {
+  if (c.differ_in.every(name => name === 'the engine')) return null;
+  return c.differ_in.length > 1
+    ? banner(`More than one thing differs between the runs: ${c.differ_in.join(', ')}. So a different result does not `
+      + 'show which of them made it.')
+    : banner(`The runs differ in ${c.differ_in[0]}.`, true);
+}
+
 async function compareView(refs) {
+  const mine = viewNumber;
   const c = await apiJson('/api/compare', {runs: refs});
+  if (mine !== viewNumber) return;
   crumbs(['Compare', null]);
   const without = i => {
     const rest = refs.filter((_, j) => j !== i);
@@ -609,7 +642,8 @@ async function compareView(refs) {
       h('td', {class: 'mono'}, `${i + 1}`),
       h('td', {}, h('a', {href: runHref(refs[i][0], refs[i][1])}, r.asset),
         h('div', {class: 'mono muted'}, r.layers_sha256 ? `layers ${r.layers_sha256.slice(0, 16)}` : `file ${r.sha256.slice(0, 16)}`)),
-      h('td', {}, r.engine, ' ', r.engine === 'newton' ? h('span', {class: 'badge', title: NEWTON_NOTE}, 'experimental') : null),
+      h('td', {}, r.engine, ' ', r.engine === 'newton' ? h('span', {class: 'badge', title: NEWTON_NOTE}, 'experimental') : null,
+        h('div', {class: 'mono muted'}, Object.entries(r.variants).map(([n, v]) => `${n}=${v}`).join(' '))),
       h('td', {class: 'mono'}, `${r.tool_version} · spec ${r.spec_version}`),
       h('td', {class: 'mono'}, r.id),
       h('td', {}, result(r)),
@@ -644,6 +678,7 @@ async function compareView(refs) {
         + 'SHA-256 of the layers, so the layers the root file references can differ.', true),
     c.same_spec ? null
       : banner('The runs follow different spec versions. spec.md says that their results are not compared, so the page marks no differences.'),
+    differBanner(c),
     c.runs.some(r => r.engine === 'newton') ? banner(NEWTON_NOTE, true) : null,
     runsTable,
     h('div', {class: 'toolbar'}, h('label', {}, h('input', {type: 'checkbox', checked: view.onlyDiffers,
@@ -656,7 +691,9 @@ async function pairView(a, b) {
   const folderA = state.folders.find(f => f.id === a);
   const folderB = state.folders.find(f => f.id === b);
   if (!folderA || !folderB) throw new Error('One of the two folders is not open any more.');
+  const mine = viewNumber;
   const p = await apiJson('/api/pair', {a, b});
+  if (mine !== viewNumber) return;
   crumbs([folderA.name, `#/f/${a}`], [`compared with ${folderB.name}`, null]);
   const ids = order(p.pairs.flatMap(pair => pair.comparison.checks.map(row => row.id)));
   const rows = p.pairs.map(pair => {
@@ -671,7 +708,8 @@ async function pairView(a, b) {
         return h('td', {class: 'c'}, sign(row?.cells[0]?.verdict, row?.cells[0]?.detail), h('br'),
           sign(row?.cells[1]?.verdict, row?.cells[1]?.detail));
       }),
-      h('td', {}, pair.comparison.same_spec ? (changed ? 'verdicts differ' : 'same verdicts') : 'different spec versions: not compared'));
+      h('td', {}, pair.comparison.same_spec ? (changed ? 'verdicts differ' : 'same verdicts') : 'different spec versions: not compared',
+        pair.comparison.differ_in.length > 1 ? h('div', {class: 'muted'}, `not shared: ${pair.comparison.differ_in.join(', ')}`) : null));
   });
   const alone = (folder, list) => list.length ? h('p', {class: 'sub'}, `Only in ${folder.name}: `, list.join(', ')) : null;
   fill(main,
@@ -692,7 +730,6 @@ const RUN_STATES = {running: 'running', queued: 'waiting to start', done: 'done'
 const LICENCE_NOTE = 'Isaac Sim asks you to accept the NVIDIA Omniverse License Agreement the first time it '
   + 'starts. This page never accepts it for you: start Isaac Sim once in a terminal and accept it there, '
   + 'before the first PhysX batch.';
-let viewNumber = 0;  // a view that loads in the background draws only while it is still the current view
 
 function batchCounts(b) {
   const all = b.runs.flatMap(r => r.assets);
@@ -789,7 +826,9 @@ function drawPanel(panel, b, refresh) {
 async function batchView(batchId) {
   const mine = viewNumber;
   let b = await apiJson(`/api/batch?id=${encodeURIComponent(batchId)}`);
-  state = await apiJson('/api/state');  // the batch's folder may have been opened just now
+  const found = await apiJson('/api/state');  // the batch's folder may have been opened just now
+  if (mine !== viewNumber) return;
+  state = found;
   const panel = makePanel();
   const ended = x => x.runs.reduce((n, r) => n + r.assets.filter(a => !['waiting', 'running'].includes(a.state)).length, 0);
   let seen = ended(b);
@@ -798,8 +837,9 @@ async function batchView(batchId) {
     if (mine !== viewNumber) return;
     if (ended(b) !== seen) {  // an asset ended: /api/batch read its new results.json, so the matrix is drawn again
       seen = ended(b);
-      state = await apiJson('/api/state');
+      const now = await apiJson('/api/state');
       if (mine !== viewNumber) return;
+      state = now;
       keepFocus(main, () => folderView(b.folder, {name: b.name, panel}));  // the filter keeps the text cursor
     }
     drawPanel(panel, b, refresh);
@@ -811,9 +851,14 @@ async function batchView(batchId) {
   if (b.state === 'running') poller = setInterval(() => refresh().catch(() => {}), 1500);
 }
 
+// The settings file is there but cannot be read: the page says so, or its defaults look like the user's settings.
+const settingsProblem = () => (state.settings_problem ? banner(state.settings_problem) : null);
+
 async function settingsView() {
+  const mine = viewNumber;
   crumbs(['Settings', null]);
   const s = await apiJson('/api/settings');
+  if (mine !== viewNumber) return;
   const say = status();
   // A field is saved when the user leaves it, and when they leave the page with it changed: no Save to forget.
   let changed = false;
@@ -855,7 +900,7 @@ async function settingsView() {
     say.say(`Saved in ${s.file}.`);
   }
   onLeave = keepalive => { if (changed) save(keepalive).catch(() => {}); };
-  fill(main, h('h1', {}, 'Settings'),
+  fill(main, h('h1', {}, 'Settings'), settingsProblem(),
     h('p', {class: 'sub'}, `They are kept in ${s.file}, not in the repository or the workspace. `
       + 'A field is saved when you leave it.'),
     h('h2', {}, 'Engines', h('span', {class: 'muted'}, 'each runs in its own Python')),
@@ -870,8 +915,10 @@ async function settingsView() {
 const DRAFT = 'new-batch';  // the key of the New batch form in sessionStorage
 
 async function newBatchView() {
+  const mine = viewNumber;
   crumbs(['New batch', null]);
   const s = await apiJson('/api/settings');
+  if (mine !== viewNumber) return;
   const say = status();
   // The form as the user left it in this tab, so that a look at a file in the inspector, or at the
   // settings, or a reload, does not empty it. Starting the batch, or Clear the form, forgets it.
@@ -940,7 +987,9 @@ async function newBatchView() {
     const shown = visible();
     const ticked = files.filter(f => f.ticked).length;
     const names = files.filter(f => f.ticked).map(f => f.name.split('/').pop().replace(/\.[^.]+$/, ''));
-    const twice = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
+    const times = new Map();  // by the name in lower case: Windows takes Robot and robot for one folder
+    for (const n of names) times.set(n.toLowerCase(), (times.get(n.toLowerCase()) || 0) + 1);
+    const twice = [...new Set(names.filter(n => times.get(n.toLowerCase()) > 1))];
     fill(filesBox,
       files.length ? h('div', {class: 'toolbar'}, filter,
         h('button', {onclick: () => { shown.forEach(f => { f.ticked = true; }); drawFiles(); update(); }}, 'Tick the files shown'),
@@ -970,7 +1019,9 @@ async function newBatchView() {
       say.say(e.message, true);
     }
   };
+  const startButton = h('button', {class: 'primary go', onclick: () => start()}, 'Start the batch');
   const start = async () => {
+    startButton.disabled = true;  // a second click would start a second batch
     say.say('Testing the engines\' Pythons and starting the batch…');
     try {
       const made = await apiJson('/api/batches', body());
@@ -978,12 +1029,13 @@ async function newBatchView() {
       location.hash = `#/b/${encodeURIComponent(made.id)}`;
     } catch (e) {
       say.say(e.message, true);
+      startButton.disabled = false;
     }
   };
   for (const input of [name, repeats, settle, floor, replayBox, scenariosBox, variants, ...engineBoxes.map(e => e.box), ...profileBoxes.map(p => p.box)]) input.addEventListener('input', update);
   const clear = h('button', {type: 'button', title: 'Empty the form and forget what it held',
     onclick: () => { sessionStorage.removeItem(DRAFT); route(); }}, 'Clear the form');
-  fill(main, h('h1', {}, 'New batch', clear),
+  fill(main, h('h1', {}, 'New batch', clear), settingsProblem(),
     h('p', {class: 'sub'}, 'Every asset runs in each engine you choose. The engine starts once for all the assets of a run, ',
       'and one run goes at a time. The results go to the workspace: ', h('span', {class: 'mono'}, s.workspace), '.'),
     h('h2', {}, 'Assets'),
@@ -1017,7 +1069,7 @@ async function newBatchView() {
     ] : null,
     h('h2', {}, 'Commands', h('span', {class: 'muted'}, 'what each run will start')),
     preview,
-    h('div', {class: 'toolbar'}, h('button', {class: 'primary go', onclick: start}, 'Start the batch')),
+    h('div', {class: 'toolbar'}, startButton),
     say);
   if (foundText) say.say(foundText);
   if (files.length) drawFiles();

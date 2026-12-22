@@ -346,6 +346,31 @@ def same_asset(a: dict, b: dict) -> bool:
     return a["asset"]["sha256"] == b["asset"]["sha256"]
 
 
+def _differ_in(runs: list[Run]) -> list[str]:
+    """What the runs of a comparison do not share, apart from the asset and the spec version, in words.
+
+    With two of these or more, a different result does not show which of them made it. Only the runs that
+    record a value count: a run that stopped with an error has no variants or settings, and an older tool
+    version can lack a setting.
+    """
+
+    def differs(values) -> bool:
+        known = [v for v in values if v is not None]
+        return any(v != known[0] for v in known)
+
+    data = [r.data for r in runs]
+    settings = [d.get("settings", {}) for d in data]
+    # floor is None in a run with no floor, so a missing setting is told apart from it
+    changed = [k for k in dict.fromkeys(k for s in settings for k in s) if differs([s[k]] for s in settings if k in s)]
+    found = {
+        "the engine": differs(d["engine"]["name"] for d in data),
+        "the variants": differs(d["asset"].get("variants") for d in data),
+        f"the settings ({', '.join(changed)})": bool(changed),
+        "the version of proofmass-check": differs(d["tool"]["version"] for d in data),
+    }
+    return [name for name, differ in found.items() if differ]
+
+
 def compare(runs: list[Run]) -> dict:
     """Two or more runs side by side: the verdicts of their checks and scenarios, and their measurements.
 
@@ -373,6 +398,7 @@ def compare(runs: list[Run]) -> dict:
         "same_asset": all(same_asset(a.data, b.data) for a, b in combinations(runs, 2)),
         "by_layers": all("layers_sha256" in r.data["asset"] for r in runs),  # else some by the root file
         "same_spec": same_spec,
+        "differ_in": _differ_in(runs),
         "checks": rows,
         "measurements": _compare_measurements(by_run, same_spec),
     }
