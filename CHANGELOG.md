@@ -8,7 +8,12 @@ and the spec version.
 
 ## [Unreleased]
 
-The checks follow docs/spec.md, version 0.20. Some verdicts change: see "Added", "Changed" and "Fixed".
+## [0.21.0] - 2026-12-22
+
+The checks follow docs/spec.md, version 0.20 (0.20.0 followed 0.18), and some verdicts change. A new
+check, TORQUE, says whether each drive can hold the asset in its worst pose. LIMIT tests both limits of a
+joint. A file that is not in metres and kilograms with Z up is refused. The GUI and the HTML report are
+light.
 
 ### Added
 
@@ -1129,7 +1134,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/proofmass/proofmass-check/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/proofmass/proofmass-check/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/proofmass/proofmass-check/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/proofmass/proofmass-check/compare/v0.17.0...v0.18.0
