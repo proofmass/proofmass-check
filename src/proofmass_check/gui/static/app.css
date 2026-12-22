@@ -62,7 +62,8 @@ input[type=text],input[type=number],select{background:var(--raised);border:1px s
 input[type=text]:focus,input[type=number]:focus,select:focus{border-color:var(--accent);outline:none}
 input::placeholder{color:var(--dim)}
 input[type=checkbox]{accent-color:var(--fill);width:15px;height:15px}
-label{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+label{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;max-width:100%}
+label input{min-width:0}
 
 /* Header: the bar of proofmass.com with its logo. The mark takes the brand orange */
 .top{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:32px;height:64px;padding:0 32px;background:var(--bg);border-bottom:1px solid var(--line)}
@@ -89,13 +90,13 @@ h2 button{font-size:14px;letter-spacing:normal}
 .sub{color:var(--muted);font-size:15px;overflow-wrap:anywhere}
 .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .toolbar .grow{flex:1}
+.toolbar .mono{min-width:0;overflow-wrap:anywhere}  /* a long path wraps, so the page fits a narrow window */
 .status{font-size:13px;color:var(--muted);min-height:1.5em}
 .status.err{color:var(--bad)}
 
 /* Banners: facts the reader must not miss */
 .banner{border:1px solid var(--warn);background:var(--warn-bg);color:var(--fg);padding:8px 12px;font-size:14px}
 .banner.info{border-color:var(--line);background:var(--raised)}
-.banner b{color:var(--warn)}
 .notes{padding-left:18px;font-size:14px}
 pre.error{white-space:pre-wrap;background:var(--raised);border:1px solid var(--bad);padding:12px;font:12px/1.45 var(--mono);max-height:420px;overflow:auto}
 
@@ -104,8 +105,9 @@ dl.facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:3px 18
 dl.facts dt{color:var(--muted)}
 dl.facts dd{margin:0;font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
 
-/* Tables */
-.scroll{overflow-x:auto;border:1px solid var(--line);background:var(--raised)}
+/* Tables. A long one scrolls in its own box, so its head stays in sight, and a row
+   scrolled to stops below the head */
+.scroll{overflow:auto;max-height:80vh;scroll-padding-top:32px;border:1px solid var(--line);background:var(--raised)}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{padding:5px 8px;border-bottom:1px solid var(--grid);text-align:left;vertical-align:top}
 thead th{position:sticky;top:0;background:var(--sunk);font:500 11.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--dim);border-bottom:1px solid var(--line);white-space:nowrap}
@@ -131,7 +133,6 @@ tr.differs td:first-child{box-shadow:inset 3px 0 var(--warn)}
 .margin{display:flex;align-items:center;gap:8px;min-width:150px}
 .margin .track{position:relative;flex:1;height:6px;background:var(--grid)}
 .margin .track i{position:absolute;left:0;top:0;bottom:0;background:var(--ok)}
-.margin .track b{position:absolute;top:-3px;bottom:-3px;width:1px;background:var(--fg)}
 .margin.close .track i{background:var(--warn)}
 .margin.over .track i{background:var(--bad)}
 .margin span{font:12px var(--mono);min-width:44px;text-align:right}
@@ -201,6 +202,7 @@ canvas.viewer:active{cursor:grabbing}
 tr.picked td{background:var(--grid)}
 tr.picked td:first-child{box-shadow:inset 3px 0 var(--accent)}
 table.pickable tbody tr{cursor:pointer}
+tr:focus-visible{outline-offset:-2px}
 
 /* The USD prims: a tree beside the picked prim (prims.js) */
 .usd{display:flex;flex-direction:column;gap:10px}
@@ -234,7 +236,7 @@ table.attributes-table td:first-child{white-space:nowrap;color:var(--muted);widt
 .player-bar .time{font-size:12px;min-width:118px;text-align:right}
 .player-bar button{min-width:40px}
 .clip-title{font:600 13px var(--mono);display:flex;align-items:center;gap:6px}
-.clips{max-height:340px;overflow-y:auto}
+.clips{max-height:340px}
 .clips tbody tr{cursor:pointer}
 .clips tr.group td{background:var(--sunk);font-weight:600;cursor:default}
 .force{display:flex;flex-direction:column;gap:4px}

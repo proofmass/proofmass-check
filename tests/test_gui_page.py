@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Paweł Kikta
 # SPDX-License-Identifier: Apache-2.0
-"""What the GUI's page does when the user is faster than the server, and what it warns of (gui_page.js)."""
+"""What the GUI's page does and says, with its scripts run in Node (gui_page.js)."""
 
 import re
 import shutil

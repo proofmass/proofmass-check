@@ -91,8 +91,8 @@ def scan(folder: str | Path) -> Folder:
 def read(path: Path) -> tuple[dict | None, str | None]:
     """The results in a file, or None and why not.
 
-    A JSON file that proofmass-check did not write gives (None, None): a folder of results also
-    holds other JSON files, such as a validator's report, and they are not a problem.
+    A JSON file that holds no results gives (None, None): a folder of results also holds other JSON
+    files, such as a validator's report or what `inspect --out` writes, and they are not a problem.
     """
     try:
         if path.stat().st_size > MAX_BYTES:
@@ -107,8 +107,8 @@ def read(path: Path) -> tuple[dict | None, str | None]:
     except json.JSONDecodeError as e:
         return None, (f"not valid JSON: {e.msg}, line {e.lineno}" if '"proofmass-check"' in text else None)
     tool = data.get("tool") if isinstance(data, dict) else None
-    if not isinstance(tool, dict) or tool.get("name") != "proofmass-check":
-        return None, None
+    if not isinstance(tool, dict) or tool.get("name") != "proofmass-check" or "schema_version" not in data:
+        return None, None  # every results file has a schema_version, and only they have one
     if data.get("schema_version") != SCHEMA_VERSION:
         return None, f"schema_version {data.get('schema_version')}: this GUI reads version {SCHEMA_VERSION}"
     missing = _missing_fields(data)

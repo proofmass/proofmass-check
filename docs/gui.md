@@ -1,8 +1,8 @@
 # proofmass-check GUI: design
 
-Version 0.5 (draft). Phases 1 to 3, the viewer, the runner and the inspector, are built in 0.3.0
-(section 8). Phase 4, the replay, is built; experiments are not. This file says what the GUI does, how
-it is built, and what must change in proofmass-check before it. [spec.md](spec.md) stays the
+The viewer, the runner, the inspector and the replay are built (phases 1 to 4, section 8). Experiments
+are not. This file says what the GUI does, how it is built, and what it needed from the rest of
+proofmass-check. [spec.md](spec.md) stays the
 authority for the checks: the GUI shows what the checks decide, and never decides itself.
 
 ## 1. Goal
@@ -102,8 +102,8 @@ opened last (section 6.1).
   file takes its place.
 - The GUI tests each Python with `<python> -m proofmass_check --version` and shows the tool and
   spec versions it prints, or the error.
-- When a worker's version differs from the GUI's, the GUI says so before a batch starts.
-  `batch.json` records the version of every worker.
+- When a worker's version differs from the GUI's, the batch's page says so. To see it before a
+  batch, test the Python in the settings. `batch.json` records the version of every worker.
 - `inspect` needs pxr without Isaac Sim: the GUI's own Python with the `usd` extra, or Newton's.
   It must not be Isaac Sim's Python. There, pxr exists only after Isaac Sim starts, and a second
   pxr from usd-core can clash with Isaac Sim's own (pyproject.toml).
@@ -532,7 +532,8 @@ The phase of each screen is in brackets (section 8).
 ### 6.1 Batches (phases 1 and 2)
 
 The batches in the workspace, the newest first: name, date, engines, number of assets, passed,
-failed and error. Below them, the folders the user opened.
+failed and error. The page lists the 30 newest and says how many there are: an older one opens from
+its folder in the workspace. Below them, the folders the user opened.
 
 Actions: open a batch, start a new batch, open a folder, typed or chosen with Browse… (section
 4.4). Compare two folders and save a report from the matrix of a folder.
@@ -548,13 +549,15 @@ they open again with one click. To take one out of the list, edit the file.
   the root. A search again keeps the files ticked before. Two files of one name cannot go in one
   batch, because each asset's results go to a folder with its name. Names that differ only in case
   count as one, because they are one folder on Windows.
-- **Engines:** PhysX, Newton, or both. Each shows its Python and versions, or why it cannot run.
+- **Name:** what the batch's folder and the list of batches call it. With none given, it is the name
+  of the first asset, and how many more there are.
+- **Engines:** PhysX, Newton, or both. Each shows its Python, or a link to the settings when it has
+  none.
 - **Newton repeats:** 1 or more runs of each asset (section 6.7).
-- **Variants:** the variant sets the assets have (from inspect, phase 3). Before phase 3, typed as
-  `SET=VALUE`.
-- **Settings:** settle time and floor. Each shows the spec's value next to it. A value that is not
-  the spec's gets a mark here and on every screen of its results, because `results.json` then
-  says that the settings differ from the spec.
+- **Variants:** typed as `SET=VALUE`. The inspector (section 6.5) lists the variant sets of an asset.
+- **Settings:** settle time, with the spec's value next to it, and floor. A value that is not the
+  spec's gets a mark on every screen of its results, because `results.json` then says that the
+  settings differ from the spec.
 - **Replay (phase 4, built):** record the motion of each check (`--replay`, section 5.5). It is not
   ticked by default yet. In Newton, recording adds under 1 % to a run of the test assets, but the
   G2 and PhysX are not measured yet (section 11).
@@ -580,8 +583,10 @@ they open again with one click. To take one out of the list, edit the file.
 ### 6.3 Batch view (phase 1; live in phase 2, built)
 
 - **Matrix:** one row per asset and engine, one column per check, and one per scenario after them
-  when a run has scenarios. The five wheeled checks share one column that opens into five. A cell shows PASS, FAIL, `N/A`, error, running or waiting, as a
-  colour and a sign, never as a colour only.
+  when a run has scenarios. The five wheeled checks share one column that opens into five. A cell
+  shows PASS, FAIL or `N/A` as a colour and a sign, never as a colour only. A run that stopped with
+  an error has empty cells, and ERROR as its result. What is running or waiting is in the table of a
+  live batch (below).
 - **Each row:** the run's verdict, its seconds, and its highest margin. A run with
   `engine_cannot_run` carries "N not run" next to its verdict, and a banner above the matrix says
   that a pass does not cover those checks (spec.md, section 5). A run with `wheels_without_mobile`
@@ -591,8 +596,8 @@ they open again with one click. To take one out of the list, edit the file.
   carries "mass not checked". A run with `--accept` whose acceptance is incomplete carries
   "acceptance incomplete", with each check it did not cover, its `na_reason` and its reason in the
   tooltip.
-- **Filters:** only failed runs, one check, text in the asset name.
-- **A cell:** shows the check's detail line on hover. A click on a row opens the asset view.
+- **Filters:** only the runs that did not pass, and text in the asset's name or the file's.
+- **A cell:** shows the check's detail line on hover. The asset's name opens the asset view.
 - **Live (phase 2):** above the matrix, a table of the batch's assets and runs. A running asset
   shows its check, the step of that check from the events, and the time so far. An ended asset
   links to its page. Cancel one run, or the batch: the asset a worker is on gets no
@@ -627,11 +632,10 @@ folded away.
   run no step, so they give no clip, and a scenario records none. The header says whether the run
   has a replay.
 
-**Checks:** each check with its title, verdict, detail line as written (one part per line, and a
-part that ends with FAIL marked), measurements, and a link to
-its section of spec.md at the run's tool version:
-`https://github.com/proofmass/proofmass-check/blob/v<tool version>/docs/spec.md`. The `N/A` checks
-come last, each with its reason and, from tool 0.17.0 on, its `na_reason` code after it.
+**Checks:** each check with its title, verdict and detail line as written (one part per line, and a
+part that ends with FAIL marked). The `N/A` checks come last, each with its reason and, from tool
+0.17.0 on, its `na_reason` code after it. The header links to spec.md at the run's tool version:
+`https://github.com/proofmass/proofmass-check/blob/v<tool version>/docs/spec.md`.
 
 **Acceptance**, in a run with `--accept`: above the measurements, the profiles and the status
 (complete, incomplete or failed), and a table of each check the profiles need: covered, failed, not
@@ -646,7 +650,8 @@ sign of its own, ○, and does not fail the run.
 why there is no joints table.
 
 **Actions:** 3D view and inspector (phase 3), "Replay the checks" (phase 4: the inspector with the
-replay of the run, at its first clip that is not ok), compare, copy the command line, open the folder.
+replay of the run, at its first clip that is not ok), a tick for a comparison, and the run as one
+HTML file or as CSV.
 
 ### 6.5 Inspector (phase 3, built)
 
@@ -654,6 +659,9 @@ From `inspect`, so it works before a run and without an engine. It opens from th
 ("Inspect the asset", with the run's engine, variants and floor) and from each file of a new batch.
 A switch shows the plan for PhysX or for Newton.
 
+- **A run's marks:** opened from a run, the page names the checks that failed, and marks the joints by
+  their measurements. A check can fail on the whole asset, as DRIVE does, and then no joint has its
+  mark. For a run of an engine other than PhysX and Newton, the page says whose plan it shows.
 - **The file of a run:** `results.json` names the USD file as the run's command gave it, so a
   relative path counts from the folder where the GUI started. When there is no such file, the page
   asks for it, with Browse…. It takes only the run's own asset: the SHA-256 of the root file and of
@@ -737,7 +745,8 @@ A switch shows the plan for PhysX or for Newton.
 
 ### 6.7 Compare (phase 1)
 
-Two or more runs side by side: verdicts, and with measurements, the values and their differences.
+Two or more runs side by side: the verdicts, and with measurements, the values. A row in which the
+verdicts differ is marked.
 
 - **Same asset:** the GUI matches runs by the SHA-256 of the asset's layers, `layers_sha256`
   (spec.md, section 6), and says so when it differs. So two versions of an asset with the same root
@@ -784,7 +793,8 @@ Two or more runs side by side: verdicts, and with measurements, the values and t
 - **Replay:** the report says that a run has a replay, and leaves the motion out. A replay can be
   18 MB (section 5.5), and the report must stay one file that opens by itself.
 - **Look:** that of the reports on proofmass.com, for a report that goes to a customer. The file
-  carries the logo and the latin files of the fonts, so it looks the same on any computer.
+  carries the logo and the latin files of the fonts, so it needs none on the computer that opens it.
+  On a screen it is light or dark, as the system's theme is. Printed, it is on white paper.
 
 ### 6.9 Settings (phase 2, built)
 
@@ -890,16 +900,20 @@ the inspector (section 4.1). `player.js` reads the file and plays it; `viewer3d.
 - **Verdicts:** a word or a sign together with a colour. `N/A` is grey, and never counts as a
   failure.
 - **Newton:** the note from section 6.7 on every Newton run.
-- **Settings:** a banner on every screen of a run whose settings are not the spec's.
+- **Settings:** a banner on every screen of results with a run whose settings are not the spec's:
+  the matrix, the asset view and the comparisons.
 - **Errors:** the error from `results.json`, and the last lines of `run.log`.
-- The matrix and the tables work with the keyboard. The page fits a narrow window: the bar takes
-  two lines and leaves out the path, which the page's title gives.
+- **Keyboard:** Tab goes to the rows that a click picks (joints, bodies, clips, prims), and Enter
+  picks one.
+- **Long tables:** a table taller than most of the window scrolls in its own box, so its head stays
+  in sight.
+- **A narrow window:** the bar takes two lines and leaves out the path, which the page's title gives.
 - **Look:** that of proofmass.com's "Work with us": graphite, whatever the system's theme, with
   the Proofmass logo, Archivo for text and, condensed and heavy, the headings, IBM Plex Mono for
   codes and values, one safety orange, square corners and 1 px rules. The main action is the
   site's orange button, and a button that leads on (New batch, Open folder, Start the batch) has
   its arrow. The 3D view and the replay's chart are ash, a lit window on the graphite, as the
-  site's 3D views. The HTML report keeps the light paper of the site's reports, for print. The
+  site's 3D views. The HTML report has the look of the site's reports (section 6.8). The
   fonts come with the package and from the page's own server (SIL OFL 1.1, see NOTICE), so the
   page still loads nothing from another computer.
 
@@ -913,12 +927,11 @@ the inspector (section 4.1). `player.js` reads the file and plays it; `viewer3d.
 | 4. Replay | the replay in the inspector, the play button, the batch option | 5.5 the replay | a run of the G2 in PhysX and in Newton plays every clip, `results.json` is the same with and without `--replay` (in Newton, the verdicts), and the cost of recording is measured |
 | 5. Experiments | after the decision in section 11 | | |
 
-Phases 1 to 3 are built. Phase 2 was tested with a fake worker (section 9). Its "done when", a
-batch of 10 assets in PhysX and Newton, is still to run on the real engines. Phase 3 was tested on
-the test assets of `tests/usd_assets.py`, not yet on a large package such as the G2. Phase 4 is
-built: the recording (section 5.5) was tested in Newton on the test assets, and the player
-(section 6.11) was checked by hand in a browser on their replays. Its "done when" still needs a
-run of the G2, and PhysX.
+Phases 1 to 4 are built. Phase 2: a batch of 10 assets ran from the GUI in PhysX and in Newton in
+November 2026, and gave a results file for each of the 20 runs. Cancelling is tested with a fake
+worker (section 9). Phase 3: the inspector opened the G2 in December 2026 (745 prims, inspect in
+1.5 s). Phase 4: replays were recorded in both engines, on the test assets and on robots. Its "done
+when" still needs a run of the G2 and the cost of recording there, and in PhysX.
 
 ## 9. Tests
 
@@ -935,13 +948,15 @@ run of the G2, and PhysX.
   without `seconds` and `replay`. The GPU tests do the same in both engines: in Newton they
   compare the verdicts only (section 5.4).
 - **Player:** CI tests which replay file the server sends (its name, and its id against the run's),
-  the batch option, and that every script of the page parses. The player itself was checked by
-  hand in a browser.
+  and the batch option.
 - **Dialog:** CI tests `/api/pick` and `picker.py` with the process replaced, because CI has no
   screen: the path given back, a cancel, a failure, one dialog at a time, and no dialog where the
   server cannot offer one. That the dialog opens in front of the browser was checked by hand on
   Windows 11.
-- **Front end:** open (section 11).
+- **Front end:** `tests/gui_page.js` runs the page's scripts in Node, on a small stand-in for the DOM
+  and the server, without a browser or a package. Each scenario is a pytest test: a slow server, two
+  clicks, the banners, the keyboard, the order of a replay's clips. It has no layout, so how the page
+  looks is checked by hand in a browser.
 
 ## 10. Not in this design
 
@@ -962,5 +977,5 @@ run of the G2, and PhysX.
 | Experiments | in this package, in proofmass-lab, or not at all | decide before phase 5 |
 | Replay ticked by default in a new batch | ticked, or not | not ticked for now: in Newton, recording adds under 1 % to a run of the test assets (section 5.5), but the G2 and PhysX are not measured yet. Ticked, if it adds less than 10 % to a run of the G2 in both engines. |
 | The command's name | `gui`, `view` or `serve` | `gui` |
-| Front-end tests | Playwright (adds Node to the tools for development), or by hand | by hand in phase 1, then decide |
+| Front-end tests with a real browser | Playwright, or by hand | by hand for now: the scripts have tests without one (section 9) |
 | Public reports | the report of section 6.8 is also the template for reports on proofmass.com, or not | decide in phase 1 |

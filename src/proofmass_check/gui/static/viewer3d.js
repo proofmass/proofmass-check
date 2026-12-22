@@ -63,6 +63,8 @@ function makeViewer(canvas, data, marks, onPick) {
       const centre = scale(points.reduce(add, [0, 0, 0]), 1 / Math.max(points.length, 1));
       for (const [i, j, k] of hull.triangles) outward([points[i], points[j], points[k]], centre, body.path);
     }
+  }
+  for (const body of data.bodies) {
     for (const c of body.cylinders || []) {
       // A prism of 16 sides along the cylinder's axis.
       const axis = unit(c.axis);
