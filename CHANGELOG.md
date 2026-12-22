@@ -8,6 +8,13 @@ and the spec version.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-22
+
+The checks follow docs/spec.md, version 0.18, as in 0.19.0, and the verdicts and measurements do not
+change. This release repairs the GUI: it no longer loses an asset's results or the settings, its
+pages say which checks failed and what differs between runs, and its tables work with the keyboard.
+`run` refuses several assets whose file names differ only in case.
+
 ### Changed
 
 - `run` and the GUI refuse several assets whose file names differ only in case, such as `Robot.usda`
@@ -1071,7 +1078,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/proofmass/proofmass-check/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/proofmass/proofmass-check/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/proofmass/proofmass-check/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/proofmass/proofmass-check/compare/v0.16.0...v0.17.0
