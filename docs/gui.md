@@ -792,9 +792,10 @@ verdicts differ is marked.
   shows the file name only, unless the user asks for full paths.
 - **Replay:** the report says that a run has a replay, and leaves the motion out. A replay can be
   18 MB (section 5.5), and the report must stay one file that opens by itself.
-- **Look:** that of the reports on proofmass.com, for a report that goes to a customer. The file
-  carries the logo and the latin files of the fonts, so it needs none on the computer that opens it.
-  On a screen it is light or dark, as the system's theme is. Printed, it is on white paper.
+- **Look:** that of the GUI and of the reports on proofmass.com, for a report that goes to a
+  customer: the same colours, type, tables and verdicts, from one file (section 7). The report
+  carries them, the logo and the latin files of the fonts, so it needs none on the computer that
+  opens it. It is light, whatever the system's theme. Printed, it is on white paper.
 
 ### 6.9 Settings (phase 2, built)
 
@@ -908,14 +909,16 @@ the inspector (section 4.1). `player.js` reads the file and plays it; `viewer3d.
 - **Long tables:** a table taller than most of the window scrolls in its own box, so its head stays
   in sight.
 - **A narrow window:** the bar takes two lines and leaves out the path, which the page's title gives.
-- **Look:** that of proofmass.com's "Work with us": graphite, whatever the system's theme, with
-  the Proofmass logo, Archivo for text and, condensed and heavy, the headings, IBM Plex Mono for
-  codes and values, one safety orange, square corners and 1 px rules. The main action is the
-  site's orange button, and a button that leads on (New batch, Open folder, Start the batch) has
-  its arrow. The 3D view and the replay's chart are ash, a lit window on the graphite, as the
-  site's 3D views. The HTML report has the look of the site's reports (section 6.8). The
-  fonts come with the package and from the page's own server (SIL OFL 1.1, see NOTICE), so the
-  page still loads nothing from another computer.
+- **Look:** that of the reports on proofmass.com: ash paper and white tables, whatever the system's
+  theme, with the Proofmass logo, Archivo for text and, narrower and heavier, the headings, IBM
+  Plex Mono for codes and values, one safety orange, square corners and 1 px rules. The main action
+  is the orange button, and a button that leads on (New batch, Open folder, Start the batch) has an
+  arrow. The fonts come with the package and from the page's own server (SIL OFL 1.1, see NOTICE),
+  so the page still loads nothing from another computer.
+- **One source of styles:** `static/proofmass.css` holds the colours, the type and the parts that the
+  pages share: buttons, fields, tables, verdicts, banners. The GUI loads it before `app.css`, and the
+  HTML report carries it (section 6.8). A colour is written only there; the other styles use its name.
+  A test checks that, and that small text has a contrast of 4.5:1 or more.
 
 ## 8. Phases
 
