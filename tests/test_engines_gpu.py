@@ -516,13 +516,15 @@ def test_a_replay_changes_no_result(engine, name, request):
     from proofmass_check.rules import DROP_HEIGHT, GRAVITY
     from proofmass_check.runner import STATIC
 
+    no_clip = {"LOAD", "TORQUE", *STATIC}  # they run no step
+
     asset = request.getfixturevalue(name)
     recorder = replay.Recorder.for_asset(asset)
     without, recorded = verdicts(engine, asset), verdicts(engine, asset, recorder)
     if engine.name == "newton":
         without, recorded = ({k: v for k, (v, _) in r.items()} for r in (without, recorded))
     assert recorded == without
-    ran = {c for c, v in recorded.items() if (v if engine.name == "newton" else v[0]) != "N/A"} - {"LOAD", *STATIC}
+    ran = {c for c, v in recorded.items() if (v if engine.name == "newton" else v[0]) != "N/A"} - no_clip
     assert {c.check for c in recorder.clips} == ran
     for clip in recorder.clips:
         frames = np.stack(clip.frames)
