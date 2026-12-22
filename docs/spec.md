@@ -416,6 +416,8 @@ and PASSIVE failed.
 - **What it does not test:** whether the links can reach the worst pose without touching each other or
   the floor, friction, and the torque that motion needs. A joint in a loop, on a D6 joint or not joined to
   the root body is named, and not computed. So is a drive without a force limit.
+  A body whose gravity is switched off (`physxRigidBody:disableGravity`) still counts with its weight, because
+  the real one has it.
 - **Force limits that are too high:** a drive that is too strong passes every check. So a note says when
   each drive that gravity loads gives at least `TORQUE_SPARE` = 20.0 times what its worst pose needs. It
   looks only at joints that carry another tested joint, as a gripper's fingers are strong for
