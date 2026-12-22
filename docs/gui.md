@@ -968,7 +968,7 @@ when" still needs a run of the G2 and the cost of recording there, and in PhysX.
   samples over the asset, so that they play a check with the asset's own meshes and materials. The
   GUI's own replay draws the render meshes (section 6.6). That can come later, from the same file.
 - Two replays side by side, such as PhysX and Newton for one measurement.
-- Engines in the browser. proofmass-lab runs MuJoCo in the browser for lessons, not for checks.
+- Engines in the browser.
 - An Isaac Sim extension. It would tie the GUI to PhysX.
 - Shared or remote use.
 
@@ -977,7 +977,7 @@ when" still needs a run of the G2 and the cost of recording there, and in PhysX.
 | Decision | Options | Recommendation |
 |---|---|---|
 | Which user comes first | the auditor, or the asset maker | the auditor. The batch view and compare serve both users, and the audits are the work done now. |
-| Experiments | in this package, in proofmass-lab, or not at all | decide before phase 5 |
+| Experiments | in this package, or not at all | decide before phase 5 |
 | Replay ticked by default in a new batch | ticked, or not | not ticked for now: in Newton, recording adds under 1 % to a run of the test assets (section 5.5), but the G2 and PhysX are not measured yet. Ticked, if it adds less than 10 % to a run of the G2 in both engines. |
 | The command's name | `gui`, `view` or `serve` | `gui` |
 | Front-end tests with a real browser | Playwright, or by hand | by hand for now: the scripts have tests without one (section 9) |
