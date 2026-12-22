@@ -13,6 +13,10 @@ and the spec version.
 - `run` and the GUI refuse several assets whose file names differ only in case, such as `Robot.usda`
   and `robot.usda`, on every system. On Windows both wrote to one folder: the second asset's results
   took the place of the first's, and the GUI showed both as passed.
+- GUI: a new batch with no name takes that of its first asset, such as "arm and 3 more". The name was
+  "batch" for every batch.
+- GUI: a long table scrolls in its own box, so its head stays in sight.
+- GUI: the rows of joints, bodies and clips take the keyboard: Tab goes to a row, and Enter picks it.
 
 ### Fixed
 
@@ -30,6 +34,25 @@ and the spec version.
   said only that the runs are of the same asset (docs/gui.md, section 6.7).
 - GUI: text in the CSV report that starts with "-" gets a quote before it, as text that starts with
   "=", "+" or "@" does, so a spreadsheet does not run it as a formula. Numbers stay as they are.
+- GUI: the inspector of a run names the checks that failed. Before, it counted only joints, so it said
+  "0 failed" for a run whose DRIVE failed, because DRIVE measures the whole asset.
+- GUI: the inspector of a run of an engine other than PhysX and Newton says whose plan it shows.
+  Before, it showed PhysX's with no word.
+- GUI: the 3D view draws the cylinders of an asset whose hulls are too many to draw, as it said it did.
+- GUI: a reload of the inspector keeps the prim picked also when the run has a replay. Before, the
+  player picked the joint of its first clip instead.
+- GUI: "Next clip" and "Previous clip" stay in the clips that the list shows, such as "Not ok".
+- GUI: the force chart's note for a joint with no force is no longer cut off after another chart.
+- GUI: the JSON files of `inspect --out` and other files of proofmass-check that hold no results are
+  not listed as results that cannot be read.
+- GUI: the home page opens at its top, also with many batches, and says so when it shows only the 30
+  newest.
+- GUI: New batch fits a narrow window. Its note on Replay gave the cost of an old version, about 20 %:
+  in Newton it is under 1 % on the test assets.
+- GUI: the comparisons mark the runs whose settings are not the spec's, as the matrix does.
+- GUI: two requests at once for the same asset in the inspector no longer leave a file of render
+  meshes behind.
+- docs/gui.md describes the GUI as it is: several things it promised were never built.
 
 ## [0.19.0] - 2026-12-21
 

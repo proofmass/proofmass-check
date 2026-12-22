@@ -237,7 +237,9 @@ function makePlayer(options) {
     const font = '11px "IBM Plex Mono", ui-monospace, Consolas, monospace';
     const say = words => {
       ctx.fillStyle = ink('--muted');
-      ctx.font = '12px "IBM Plex Sans", system-ui, sans-serif';
+      ctx.font = '12px "Archivo", system-ui, sans-serif';
+      ctx.textAlign = 'left';  // a chart drawn before leaves its own
+      ctx.textBaseline = 'alphabetic';
       ctx.fillText(words, chartLeft, height / 2);
     };
     const name = chartJoint;
@@ -424,7 +426,13 @@ function makePlayer(options) {
     playButton.textContent = playing ? '❚❚ Pause' : '▶ Play';
     playButton.setAttribute('aria-label', playing ? 'Pause' : 'Play');
   }
-  const shift = by => { if (clip) load(Math.min(Math.max(clip.index + by, 0), clips.length - 1), playing); };
+  // The next or the previous clip of the list as it is filtered. At its end, the same clip from its start.
+  const shift = by => {
+    if (!clip) return;
+    const found = listed()[filter];
+    const next = by > 0 ? found.find(c => c.index > clip.index) : found.findLast(c => c.index < clip.index);
+    load((next || clip).index, playing);
+  };
 
   // Space plays and pauses, the arrows step one frame, unless a control has the focus.
   function onKey(e) {
@@ -447,12 +455,12 @@ function makePlayer(options) {
   const list = h('div', {class: 'scroll clips'});
   const filters = h('span', {class: 'seg', role: 'group', 'aria-label': 'Show the clips'});
 
+  // The clips of each filter.
+  const listed = () => ({all: clips, failed: clips.filter(c => c.ok === false), measurement: ofMeasurement});
+
   function drawList() {
-    const shown = {
-      all: clips,
-      failed: clips.filter(c => c.ok === false),
-      measurement: ofMeasurement,
-    };
+    const shown = listed();
+    const focused = list.contains(document.activeElement);
     fill(filters, [
       ['all', `All (${clips.length})`],
       ['failed', `Not ok (${shown.failed.length})`],
@@ -466,7 +474,7 @@ function makePlayer(options) {
         group = c.check;
         rows.push(h('tr', {class: 'group'}, h('td', {colspan: 5, class: 'mono'}, group)));
       }
-      const row = h('tr', {class: c === clip ? 'picked' : null, onclick: () => load(c.index, true),
+      const row = h('tr', {class: c === clip ? 'picked' : null, ...pickable(() => load(c.index, true)),
         title: `${c.operation}: play this clip`},
         h('td', {class: 'c'}, sign(c.ok === null ? null : c.ok ? 'PASS' : 'FAIL')),
         h('td', {class: 'mono'}, c.subject || h('span', {class: 'muted'}, 'the asset')),
@@ -476,6 +484,8 @@ function makePlayer(options) {
     }
     fill(list, rows.length ? h('table', {}, h('tbody', {}, rows))
       : h('p', {class: 'empty'}, filter === 'failed' ? 'Every clip is ok.' : 'No clip.'));
+    const picked = focused && list.querySelector('tr.picked');  // a clip picked with the keyboard keeps the focus
+    if (picked) picked.focus({preventScroll: true});
   }
 
   const notes = [];
