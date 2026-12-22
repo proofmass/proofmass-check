@@ -28,14 +28,14 @@ def test_a_prop_is_dropped(prop):
 
 def test_an_arm_fixed_to_the_world(arm):
     plan = make_plan(arm, "fake", ALL, Settings())
-    assert ran(plan) == ["LOAD", "HOLD", "TRACK", "LIMIT", "STABLE", "SPEED"]
+    assert ran(plan) == ["LOAD", "HOLD", "TRACK", "LIMIT", "STABLE", "SPEED", "TORQUE"]
     assert plan.skip["DROP"] == "the asset is fixed to the world by root_joint"
     assert [j.name for j in plan.speed_limited] == ["arm_joint"]
 
 
 def test_a_gripper(gripper):
     plan = make_plan(gripper, "fake", ALL, Settings())
-    assert ran(plan) == ["LOAD", "HOLD", "TRACK", "LIMIT", "STABLE", "GRIP", "SHAKE"]
+    assert ran(plan) == ["LOAD", "HOLD", "TRACK", "LIMIT", "STABLE", "TORQUE", "GRIP", "SHAKE"]
     assert plan.skip["SPEED"] == "no joint with a position drive has a speed limit"
     assert plan.site.name == "grasp"
 

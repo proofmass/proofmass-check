@@ -1,6 +1,8 @@
 # proofmass-check specification
 
-Version 0.19 (draft). Version 0.19 refuses a file that is not in metres and kilograms
+Version 0.20 (draft). Version 0.20 adds TORQUE: each drive is strong enough to hold the asset
+in the pose that asks the most of it (section 4.1). The `manipulator` profile needs it (section 8).
+Version 0.19 refuses a file that is not in metres and kilograms
 with Z up, reads capsules, cones and the scale of a cylinder, and leaves out a collider that is
 switched off (section 2). LIMIT sends each joint past both of its limits, not only the upper one, and
 LOAD names the joints it cannot compare (section 4.1).
@@ -122,7 +124,10 @@ The reader never repairs the asset. It reads the USD as an engine would:
   `convexDecomposition` or `meshSimplification` keeps all its points: the pieces of a decomposition
   are the engine's.
 - A mass of 0, or no PhysicsMassAPI, means the engine computes the mass. LOAD then reads it from
-  the engine.
+  the engine. A centre of mass that the USD leaves out comes from the engine too. The moments of
+  inertia turn with `physics:principalAxes`.
+- A drive has no force limit when `maxForce` is not set, infinite, or 1e30 or more: files write the
+  largest 32-bit number, 3.4e38, for "no limit".
 - A body's volume is the sum of its colliders' volumes as the USD writes them, with their scale and
   before any approximation: a cube, a sphere, a cylinder, a capsule, a cone, or a closed mesh. The
   points of a mesh that sit at the same place are joined first, as an STL writes each triangle with its
@@ -172,6 +177,7 @@ Missing data is not a failure of a check. A check that needs it reports `N/A`.
 | HOLD | a joint has a position drive (stiffness > 0) | no joint has a position drive |
 | TRACK, LIMIT, STABLE | a joint with a position drive has both limits | no driven joint has limits |
 | SPEED | a driven joint with limits also has a speed limit | no driven joint has a speed limit |
+| TORQUE | a joint with a position drive has a force limit (`maxForce`) | no driven joint has one, or each that has is in a loop, on a D6 joint or not joined to the root body |
 | PASSIVE | a joint without a position drive has both limits, and follows no other joint | no such joint, or its damper holds each one (section 4.1) |
 | GRIP, SHAKE | a gripper site has `gripper_maxPayload`, sits on a body, and the gripper is fixed to the world or held | the reason for each site |
 | STAND, DRIVE | the asset is a wheeled robot and the run has a floor | not a wheeled robot |
@@ -186,7 +192,7 @@ verdict, and a run with any of them passes when no check fails.
 | `na_reason` | Means | For |
 |---|---|---|
 | `not_applicable` | what the asset has puts the check out: another check covers it, or a robot of its kind does not do it | DROP of an asset fixed to the world, of a wheeled robot or of one with position drives; STRAFE, TURN and STEER that do not fit the robot's drive; PASSIVE when a damper holds each joint |
-| `no_data` | the asset lacks what the check needs | INERTIA, HOLD, TRACK, LIMIT, STABLE, SPEED and PASSIVE without the joints, drives, limits or masses they need; GRIP and SHAKE without a gripper site they can test; the wheeled checks without `SimReady_Metadata.mobile` |
+| `no_data` | the asset lacks what the check needs | INERTIA, HOLD, TRACK, LIMIT, STABLE, SPEED, TORQUE and PASSIVE without the joints, drives, limits or masses they need; GRIP and SHAKE without a gripper site they can test; the wheeled checks without `SimReady_Metadata.mobile` |
 | `engine` | the engine cannot run it yet (section 5) | a check outside the engine's supported set; SLOPE when the engine cannot build its world |
 | `setting` | the run's settings put it out | DROP, the wheeled checks and SLOPE in a run without a floor |
 | `not_built` | the engine did not build the asset as the USD describes it (LOAD) | each check the plan would run, but LOAD and INERTIA; SLOPE |
@@ -380,6 +386,46 @@ and PASSIVE failed.
   can end its move inside the first steps, and the check then measures a joint that already
   stands. When the joint was faster in the first steps, the result gives that speed too. It does
   not change the verdict.
+
+### TORQUE: each drive is strong enough to hold the asset in its worst pose
+
+- **Why:** HOLD tests the rest pose, and TRACK moves one joint while the others rest. An arm that
+  rests pointing up, or folded, passes both and still cannot hold itself stretched out. A wrong mass does
+  the same: LeKiwi's URDF gives its arm the density of steel, and the arm then needs 8.2 N m at a
+  shoulder whose servo gives 2.9.
+- **Setup:** none: TORQUE computes, and runs nothing. It uses the masses and centres of mass of the USD,
+  and the engine's for a body whose USD leaves them out. The root body stays where the file puts it.
+- **Worst pose:** for each drive, the pose in which it needs the most torque (for a sliding joint, force)
+  to hold what its joint carries against gravity. Each driven joint moves between its limits, or a full
+  turn when it has none. A joint without a position drive stays at rest, and a mimic joint follows its
+  leader, whose drive carries it. The search takes `TORQUE_POSES` = 512 random poses, and goes on from the
+  `TORQUE_STARTS` = 8 that ask the most: one joint after the other goes to the best of `TORQUE_GRID` = 25
+  places around where it is, up to `TORQUE_WIDTHS` = (1.0, 1.0, 0.1, 0.01) of its range to each side. On
+  five arms of Isaac Sim it found at least 99.97 % of the most that about a million random poses gave,
+  and in Newton the load it computes for a pose is the engine's own to 0.01 %.
+- **Rule:** the drive's force limit (`maxForce`) is at least what the worst pose needs. There is no
+  margin: a drive that only just holds an arm cannot lift it, so read how much is to spare.
+- **Report:** what each drive needs, of what it gives, and for a FAIL the pose. Two more numbers are not
+  judged:
+  - what the drive needs with `gripper_maxPayload` at each gripper site. It is the gripper's rating, and
+    the arm's can be lower.
+  - the acceleration at full force, without gravity, in the pose where the drive moves the most inertia.
+    Gravity does not load a vertical axis, such as the joints of a SCARA arm, so there the check
+    passes whatever the force limit is. Compare this number with the maker's. A body whose USD gives no
+    inertia counts as a point, and the inertia of the motor itself is not in it, so the real joint is slower.
+- **What it does not test:** whether the links can reach the worst pose without touching each other or
+  the floor, friction, and the torque that motion needs. A joint in a loop, on a D6 joint or not joined to
+  the root body is named, and not computed. So is a drive without a force limit.
+  A body whose gravity is switched off (`physxRigidBody:disableGravity`) still counts with its weight, because
+  the real one has it.
+- **Force limits that are too high:** a drive that is too strong passes every check. So a note says when
+  each drive that gravity loads gives at least `TORQUE_SPARE` = 20.0 times what its worst pose needs. It
+  looks only at joints that carry another tested joint, as a gripper's fingers are strong for
+  their weight, and at those whose worst pose needs at least `TORQUE_LOADED` = 0.01 of the most that their
+  mass and inertia allow. In four arms (Fanuc CRX-10iA/L, Franka Panda, UFACTORY xArm7 and Universal
+  Robots UR5e) the most loaded joint has 1.5 to 2.8 times what it needs. Isaac Sim's Kinova Gen3 has
+  105 times: its limits are 2340 and 540 N m, 60 times the 39 and 9 N m that Kinova's own URDF gives. It is a
+  note, not a check, because the file does not say what the motors are.
 
 ### PASSIVE: a door or drawer opens to its limits and stops there
 
@@ -698,6 +744,7 @@ site, or empty for the whole asset), a case, a quantity, a value and a limit in 
 | LIMIT | joint, `upper` and `lower` | past the limit: `LIMIT_TOL` tolerances; short of the limit: none, only for a joint that stopped further than that before it |
 | STABLE | asset | unstable poses: 0 |
 | SPEED | joint | highest speed: the speed limit plus `SPEED_TOL`; driven joints outside their limits at the end: 0; speed in the steps not measured: none |
+| TORQUE | joint; `with gripper_maxPayload` | needed to hold the worst pose: the drive's force limit, and none with the payload; acceleration at full force, without gravity (rad/s² or m/s²): none |
 | PASSIVE | joint, `upper` and `lower` | distance from the limit: `LIMIT_TOL` tolerances; push: the hand push |
 | GRIP | site, `out of the fingers` and `along the grip line` | highest load held (kg, `min`): `GRIP_LOAD` times `gripper_maxPayload` |
 | SHAKE | site | slip along the pads: `GRIP_SLIP` |
@@ -791,7 +838,7 @@ changes no verdict, not `passed`, and not the exit status, unless the run has `-
 |---|---|
 | `rigid-prop` | DROP |
 | `articulated-prop` | PASSIVE |
-| `manipulator` | HOLD, TRACK, LIMIT, STABLE, SPEED |
+| `manipulator` | HOLD, TRACK, LIMIT, STABLE, SPEED, TORQUE |
 | `gripper` | HOLD, TRACK, LIMIT, STABLE, GRIP, SHAKE |
 | `mobile-robot` | STAND, DRIVE, STRAFE, TURN, STEER |
 

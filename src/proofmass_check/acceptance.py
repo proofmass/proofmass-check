@@ -20,7 +20,7 @@ EVERY_PROFILE = ("LOAD",)
 PROFILES = {
     "rigid-prop": ("DROP",),
     "articulated-prop": ("PASSIVE",),  # a door, a drawer
-    "manipulator": ("HOLD", "TRACK", "LIMIT", "STABLE", "SPEED"),
+    "manipulator": ("HOLD", "TRACK", "LIMIT", "STABLE", "SPEED", "TORQUE"),
     "gripper": ("HOLD", "TRACK", "LIMIT", "STABLE", "GRIP", "SHAKE"),  # fingers rarely give a speed limit
     "mobile-robot": ("STAND", "DRIVE", "STRAFE", "TURN", "STEER"),  # the plan puts out those its drive does not do
 }

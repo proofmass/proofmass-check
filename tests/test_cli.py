@@ -13,7 +13,7 @@ from proofmass_check.scenarios import TITLES as SCENARIO_TITLES
 def test_list_checks(capsys):
     assert cli.main(["list-checks"]) == cli.PASSED
     lines = capsys.readouterr().out.splitlines()
-    assert lines[0].startswith("LOAD") and len(lines) == 19
+    assert lines[0].startswith("LOAD") and len(lines) == 20
     assert lines[-2:] == ["Scenarios, with --scenarios:", f"SLOPE    {SCENARIO_TITLES['SLOPE']}"]
 
 

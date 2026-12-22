@@ -57,7 +57,7 @@ def test_steps_count_the_engine_operations(tmp_path, monkeypatch):
         steps = [e for e in events if e["event"] == "step" and e["id"] == check_id]
         assert start["total"] == total and [s["done"] for s in steps] == list(range(1, total + 1)), check_id
     results = [e["id"] for e in events if e["event"] == "result"]
-    assert results == ["LOAD", "HOLD", "TRACK", "LIMIT", "STABLE", "SPEED"]  # the checks that ran on the arm
+    assert results == ["LOAD", "HOLD", "TRACK", "LIMIT", "STABLE", "SPEED", "TORQUE"]  # the checks that ran on the arm
 
 
 def test_one_asset_that_stops_does_not_stop_the_others(tmp_path, monkeypatch):

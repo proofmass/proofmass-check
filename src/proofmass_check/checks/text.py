@@ -32,3 +32,7 @@ def si_unit(joint: Joint) -> str:
 
 def si_speed_unit(joint: Joint) -> str:
     return "rad/s" if joint.revolute else "m/s"
+
+
+def si_acceleration_unit(joint: Joint) -> str:
+    return "rad/s2" if joint.revolute else "m/s2"

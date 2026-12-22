@@ -6,7 +6,7 @@ import dataclasses
 
 from proofmass_check.checks import CheckResult, Measurement, judge
 from proofmass_check.engines.base import LoadOutcome
-from proofmass_check.model import Asset
+from proofmass_check.model import Asset, Body
 from proofmass_check.rules import MASS_TOL
 
 
@@ -48,14 +48,16 @@ def load(asset: Asset, outcome: LoadOutcome) -> CheckResult:
 
 
 def with_engine_masses(asset: Asset, outcome: LoadOutcome) -> Asset:
-    """The asset with the engine's mass and centre of mass for each body whose mass the USD leaves out.
+    """The asset with the engine's mass for each body whose mass the USD leaves out, and the engine's centre of
+    mass for each body whose mass or centre of mass it leaves out.
 
-    PASSIVE and GRIP need every mass, and only the engine knows the ones it computes itself.
+    TORQUE, PASSIVE and GRIP need them, and only the engine knows the ones it computes itself.
     """
-    bodies = {
-        path: body
-        if body.mass is not None or path not in outcome.masses
-        else dataclasses.replace(body, mass=outcome.masses[path], com=outcome.coms.get(path, body.com))
-        for path, body in asset.bodies.items()
-    }
-    return dataclasses.replace(asset, bodies=bodies)
+
+    def filled(path: str, body: Body) -> Body:
+        if path not in outcome.masses or (body.mass is not None and body.com_given):
+            return body
+        mass = outcome.masses[path] if body.mass is None else body.mass
+        return dataclasses.replace(body, mass=mass, com=outcome.coms.get(path, body.com))
+
+    return dataclasses.replace(asset, bodies={path: filled(path, body) for path, body in asset.bodies.items()})

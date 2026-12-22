@@ -14,6 +14,7 @@ from proofmass_check.checks.joints import hold, limit, stable, track
 from proofmass_check.checks.load import built, load, with_engine_masses
 from proofmass_check.checks.passive import passive
 from proofmass_check.checks.speed import speed
+from proofmass_check.checks.torque import force_limit_notes, torque
 from proofmass_check.checks.wheeled import wheeled
 from proofmass_check.engines.base import Engine, GripSetup
 from proofmass_check.geometry import run_floor
@@ -113,13 +114,6 @@ def run_checks(
             found = run_scenarios(engine, asset, results, floor, emit)
         else:
             found = tuple(ScenarioResult(s, "N/A", not_built, na_reason="not_built") for s in SCENARIOS)
-    notes = list(plan.notes) + [f"settings differ from the spec: {change}" for change in settings.changes()]
-    if outcome.not_addressable:
-        names = ", ".join(outcome.not_addressable)
-        notes.append(
-            f"the {engine.name} engine cannot drive or measure these joints one by one yet, "
-            f"so no check tests them: {names}"
-        )
     return Run(
         asset=asset,
         engine=engine.name,
@@ -127,7 +121,7 @@ def run_checks(
         settings=settings,
         floor=floor,
         results=tuple(results[check_id] for check_id in TITLES),
-        notes=tuple(notes),
+        notes=tuple(_notes(plan, with_engine_masses(asset, outcome), results, settings, engine.name, outcome)),
         seconds=round(time.monotonic() - start, 1),
         engine_cannot_run=plan.engine_cannot_run,
         gripper_without_site=plan.gripper_without_site,
@@ -136,6 +130,17 @@ def run_checks(
         bodies_of_one_density=plan.bodies_of_one_density,
         scenarios=found,
     )
+
+
+def _notes(plan: Plan, asset: Asset, results: dict[str, CheckResult], settings: Settings, engine: str, outcome):
+    notes = list(plan.notes) + force_limit_notes(asset, plan.driven, results["TORQUE"])
+    notes += [f"settings differ from the spec: {change}" for change in settings.changes()]
+    if outcome.not_addressable:
+        names = ", ".join(outcome.not_addressable)
+        notes.append(
+            f"the {engine} engine cannot drive or measure these joints one by one yet, so no check tests them: {names}"
+        )
+    return notes
 
 
 def _run_planned(engine: Engine, asset: Asset, plan: Plan, settings: Settings, floor: float | None, emit: Callable):
@@ -147,6 +152,7 @@ def _run_planned(engine: Engine, asset: Asset, plan: Plan, settings: Settings, f
         "LIMIT": lambda: [limit(engine, plan.driven, plan.limited, settings)],
         "STABLE": lambda: [stable(engine, plan.driven, plan.limited, settings)],
         "SPEED": lambda: [speed(engine, plan.driven, plan.speed_limited, settings)],
+        "TORQUE": lambda: [torque(asset, plan.driven, plan.force_limited)],
         "PASSIVE": lambda: [passive(engine, asset, plan.passive, settings)],
         "GRIP": lambda: grip_and_shake(engine, asset, plan.site, settings),
         **{

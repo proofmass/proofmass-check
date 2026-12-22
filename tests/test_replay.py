@@ -21,7 +21,7 @@ from proofmass_check.runner import STATIC, run_checks
 SCHEMA = json.loads(resources.files("proofmass_check").joinpath("results.schema.json").read_text(encoding="utf-8"))
 # Together, every check that runs an operation but STEER. loose_arm is held (spec 0.5).
 ASSETS = ["arm", "prop", "cabinet", "gripper", "rover", "loose_arm"]
-NO_CLIP = {"LOAD", *STATIC}  # they run no step
+NO_CLIP = {"LOAD", "TORQUE", *STATIC}  # they run no step
 POSE = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]
 
 

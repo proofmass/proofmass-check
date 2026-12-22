@@ -8,10 +8,19 @@ and the spec version.
 
 ## [Unreleased]
 
-The checks follow docs/spec.md, version 0.19. Some verdicts change: see "Changed" and "Fixed".
+The checks follow docs/spec.md, version 0.20. Some verdicts change: see "Added", "Changed" and "Fixed".
 
 ### Added
 
+- TORQUE, a new check: each position drive is strong enough (`maxForce`) to hold the asset's own weight in
+  the worst pose inside the joint limits. HOLD and TRACK test an arm near its rest pose, so one too weak
+  to hold itself stretched out passed. TORQUE computes, so it gives the same result in every engine. It
+  also reports, without judging, what each drive needs with `gripper_maxPayload` in the gripper, and the
+  acceleration it gives at full force, the only number for a vertical axis. The `manipulator` profile
+  needs it (docs/spec.md, sections 4.1 and 8).
+- A note when even the most loaded drive gives 20 times or more what gravity asks: the force limits are
+  likely not the motors'. Isaac Sim's Kinova Gen3 has 2340 and 540 N m, and its maker gives 39 and 9
+  (docs/spec.md, TORQUE).
 - A note when a prim with PhysicsCollisionAPI is of a type that the checks do not read, such as a
   `Plane` or an `Xform`. Before, such a collider was left out with no word. Isaac Sim's xArm7 has 8 of
   them, and its Leatherback 26 (docs/spec.md, section 2).
@@ -42,6 +51,8 @@ The checks follow docs/spec.md, version 0.19. Some verdicts change: see "Changed
 
 ### Fixed
 
+- A body whose USD gives its mass but not its centre of mass takes the engine's centre of mass. Before,
+  PASSIVE and GRIP took the origin of the body for it.
 - A cylinder collider takes the scale of its prim, as in the engines. Before, a cylinder of radius
   0.5 m scaled to 0.05 m was read as 0.5 m, and the prop failed DROP.
 - A collider that is switched off (`physics:collisionEnabled` = false) is left out, as in the engines.

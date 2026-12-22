@@ -9,8 +9,8 @@ const TOKEN = new URLSearchParams(location.search).get('token') || '';
 // A margin above this is "close": it passes, but a small change can make it fail. It is a display
 // setting of the GUI, not a rule of the spec, and it never changes a verdict (docs/gui.md, 6.4).
 const CLOSE = 0.8;
-const ORDER = ['LOAD', 'INERTIA', 'DROP', 'HOLD', 'TRACK', 'LIMIT', 'STABLE', 'SPEED', 'PASSIVE', 'GRIP', 'SHAKE',
-  'STAND', 'DRIVE', 'STRAFE', 'TURN', 'STEER', 'SLOPE'];  // the checks, then the scenarios (spec.md, section 7)
+const ORDER = ['LOAD', 'INERTIA', 'DROP', 'HOLD', 'TRACK', 'LIMIT', 'STABLE', 'SPEED', 'TORQUE', 'PASSIVE', 'GRIP',
+  'SHAKE', 'STAND', 'DRIVE', 'STRAFE', 'TURN', 'STEER', 'SLOPE'];  // the checks, then the scenarios (spec.md, section 7)
 const WHEELED = ['STAND', 'DRIVE', 'STRAFE', 'TURN', 'STEER'];
 // MEASURED: a scenario's numbers, with no rating to judge them against (spec.md, section 7).
 const SIGN = {PASS: '✓', FAIL: '✕', 'N/A': '·', MEASURED: '○'};
@@ -570,9 +570,9 @@ async function runView(folderId, runId) {
   // The inspector of this run's asset, with its engine, variants and floor (docs/gui.md, section 6.5).
   const inspected = {file: d.file, engine: PLANNED.includes(d.engine) ? d.engine : PLANNED[0],
     variants: Object.entries(d.variants).map(([k, v]) => `${k}=${v}`), floor: d.settings.floor !== null, run: [folderId, runId]};
-  // LOAD and INERTIA run no step, so they have no clip in a replay, and scenarios record none (docs/gui.md, 5.5).
+  // LOAD, INERTIA and TORQUE run no step, so they have no clip in a replay, and scenarios record none (docs/gui.md, 5.5).
   const scenarioIds = new Set(d.scenarios.map(s => s.id));
-  const playable = m => d.replay && !['LOAD', 'INERTIA'].includes(m.check) && !scenarioIds.has(m.check);
+  const playable = m => d.replay && !['LOAD', 'INERTIA', 'TORQUE'].includes(m.check) && !scenarioIds.has(m.check);
   // A scenario's number with no rating to judge it has no pass or fail.
   const judged = m => scenarioIds.has(m.check) && m.limit === null ? 'MEASURED' : m.ok ? 'PASS' : 'FAIL';
   const playLink = m => h('a', {class: 'play', href: inspectHref({...inspected, play: {check: m.check, subject: m.subject, case: m.case}}),

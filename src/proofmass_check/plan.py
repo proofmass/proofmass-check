@@ -14,6 +14,7 @@ from proofmass_check.checks import TITLES, NaReason
 from proofmass_check.checks.grip import choose_site
 from proofmass_check.checks.inertia import judged_bodies
 from proofmass_check.checks.passive import passive_joints
+from proofmass_check.checks.torque import torque_joints
 from proofmass_check.model import Asset, Body, GripperSite, Joint
 from proofmass_check.rules import Settings
 from proofmass_check.wheels import free_wheels, is_wheel_joint
@@ -34,6 +35,7 @@ class Plan:
     wheels_without_force_limit: tuple[str, ...] = ()  # driven wheels whose drive has no maxForce
     bodies_of_one_density: tuple[str, ...] = ()  # bodies whose masses share one density, as from a CAD default
     reasons: Mapping[str, NaReason] = field(default_factory=dict)  # check ID: why it does not run, as a code
+    force_limited: tuple[Joint, ...] = ()  # driven joints whose drive has a force limit that TORQUE can judge
 
     def runs(self, check_id: str) -> bool:
         return check_id not in self.skip
@@ -49,13 +51,14 @@ def make_plan(
     driven = tuple(j for j in asset.joints if j.moves and j.drive_kind == "position" and j.name not in excluded)
     limited = tuple(j for j in driven if j.limited)
     speed_limited = tuple(j for j in limited if 0 < j.max_speed < float("inf"))
+    force_limited = torque_joints(asset, driven)
     passive = tuple(j for j in passive_joints(asset) if j.name not in excluded)
     site, notes = choose_site(asset)
 
     has_drives = any(j.moves and j.drive_kind == "position" for j in asset.joints)  # excluded joints count here
     skips = (
         _drop_skip(asset, has_drives, settings)
-        | _drive_skips(driven, limited, speed_limited)
+        | _drive_skips(driven, limited, speed_limited, force_limited)
         | _wheel_skips(asset, settings)
     )
     skips |= _data_skips(asset, passive)
@@ -118,6 +121,7 @@ def make_plan(
         tuple(unlimited),
         tuple(uniform),
         reasons,
+        force_limited,
     )
 
 
@@ -185,8 +189,6 @@ def _loose_groups(asset: Asset) -> list[tuple[list[str], list[str]]]:
         loose.append(([p for p in asset.bodies if p in bodies], disabled))
     return loose
 
-
-NO_FORCE_LIMIT = 1e30  # a maxForce this large is no limit: files write inf or the largest float32, 3.4e38
 
 # Densities, kg/m3, that a tool gives a part without a material. They only name the material in the note.
 DEFAULT_DENSITIES = {
@@ -325,7 +327,7 @@ def _unlimited_wheels(asset: Asset) -> list[str]:
     names = []
     for wheel in asset.wheeled.wheels:
         drive = asset.joint(wheel.name).drive
-        if wheel.driven and drive and (drive.max_force is None or drive.max_force >= NO_FORCE_LIMIT):
+        if wheel.driven and drive and drive.force_limit is None:
             names.append(wheel.name)
     return names
 
@@ -405,16 +407,25 @@ def _data_skips(asset: Asset, passive) -> Skips:
     return skips
 
 
-def _drive_skips(driven, limited, speed_limited) -> Skips:
+def _drive_skips(driven, limited, speed_limited, force_limited) -> Skips:
     if not driven:
         why = "no joint has a position drive"
-        return dict.fromkeys(("HOLD", "TRACK", "LIMIT", "STABLE", "SPEED"), (why, "no_data"))
+        return dict.fromkeys(("HOLD", "TRACK", "LIMIT", "STABLE", "SPEED", "TORQUE"), (why, "no_data"))
+    skips: Skips = {}
     if not limited:
         why = "no joint with a position drive has limits"
-        return dict.fromkeys(("TRACK", "LIMIT", "STABLE", "SPEED"), (why, "no_data"))
-    if not speed_limited:
-        return {"SPEED": ("no joint with a position drive has a speed limit", "no_data")}
-    return {}
+        skips = dict.fromkeys(("TRACK", "LIMIT", "STABLE", "SPEED"), (why, "no_data"))
+    elif not speed_limited:
+        skips["SPEED"] = ("no joint with a position drive has a speed limit", "no_data")
+    if not force_limited:
+        limits = any(j.drive.force_limit is not None for j in driven)
+        why = (
+            "each joint with a force limit is in a loop, on a D6 joint or not joined to the root body"
+            if limits
+            else "no joint with a position drive has a force limit (maxForce)"
+        )
+        skips["TORQUE"] = (why, "no_data")
+    return skips
 
 
 # Each drive of WheeledBase.drive, as a message names the robot.

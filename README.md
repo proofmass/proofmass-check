@@ -31,6 +31,7 @@ asset does when physics runs.
 | `LIMIT` | Both limits stop a drive commanded past them | driven joints with limits |
 | `STABLE` | In random poses inside the limits, no joint still moves fast at the end of the hold | driven joints with limits |
 | `SPEED` | At a 60 Hz physics step, drives stay under their speed limits | driven joints with limits and a speed limit |
+| `TORQUE` | Each drive is strong enough to hold the asset's own weight in the worst pose inside the limits; it computes this and runs nothing | joints with a position drive that has a force limit (`maxForce`) |
 | `PASSIVE` | A door or drawer, pushed, reaches both limits and stops there | limited joints without a position drive |
 | `GRIP` | The gripper holds 85 % of its rated payload, pulled two ways | gripper sites (NVIDIA rules GR.001 to GR.004) |
 | `SHAKE` | The grip holds that load shaken at up to 2 g | gripper sites |
@@ -56,7 +57,7 @@ robot through the floor) fails it either way. See [docs/spec.md, section 7](docs
 
 | Engine | Status | Runs in | Not yet |
 |---|---|---|---|
-| `physx` | reference engine | Isaac Sim 6.1's Python | joints between free rigid bodies get LOAD, INERTIA, DROP and PASSIVE only |
+| `physx` | reference engine | Isaac Sim 6.1's Python | joints between free rigid bodies get LOAD, INERTIA, DROP, TORQUE and PASSIVE only |
 | `newton` | experimental, needs an NVIDIA GPU; results can differ from run to run ([spec, section 5](docs/spec.md#5-engines)) | a Python with `newton[sim,importers]` | SPEED; the single axes of a D6 joint; PhysX joint friction (`physxJoint:jointFriction`, and the friction efforts `physxJointAxis:<axis>:staticFrictionEffort` and `dynamicFrictionEffort`), which a note names |
 
 proofmass-check runs in the Python environment that has the engine. It does not look for other

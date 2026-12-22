@@ -300,7 +300,7 @@ def _read_body(prim: Usd.Prim, cache: UsdGeom.XformCache) -> Body:
     world = cache.GetLocalToWorldTransform(prim)
     pose = world.RemoveScaleShear()
     to_body = pose.GetInverse()
-    mass, com, inertia = None, np.zeros(3), None
+    mass, com, inertia, axes = None, None, None, np.eye(3)
     if prim.HasAPI(UsdPhysics.MassAPI):
         api = UsdPhysics.MassAPI(prim)
         mass = api.GetMassAttr().Get() or None  # 0 means "let the engine compute it"
@@ -310,14 +310,20 @@ def _read_body(prim: Usd.Prim, cache: UsdGeom.XformCache) -> Body:
         diagonal = api.GetDiagonalInertiaAttr().Get()
         if diagonal is not None and any(v > 0 for v in diagonal):  # (0, 0, 0) means "let the engine compute it"
             inertia = np.array(diagonal, float)
+            turned = api.GetPrincipalAxesAttr().Get()
+            if turned is not None and turned.GetLength() > 0:  # (0, 0, 0, 0) means "not given"
+                q = turned.GetNormalized()
+                axes = quat_to_matrix((q.GetReal(), *q.GetImaginary()))
     return Body(
         path=str(prim.GetPath()),
         name=prim.GetName(),
         pose=_matrix(pose),
         world=_matrix(world),
         mass=mass,
-        com=com,
+        com=np.zeros(3) if com is None else com,
+        com_given=com is not None,
         inertia=inertia,
+        principal_axes=axes,
         kinematic=bool(UsdPhysics.RigidBodyAPI(prim).GetKinematicEnabledAttr().Get()),
         **_read_colliders(prim, cache, to_body),
     )

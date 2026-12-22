@@ -124,9 +124,27 @@ def test_only_the_default_prim_is_loaded(engine, tmp_path):
         assert tuple(model.gravity.numpy()[0]) == pytest.approx((0, 0, -9.81))  # not the scene's 10 m/s2
 
 
+def test_a_drive_that_torque_fails_does_not_hold_the_worst_pose(engine, tmp_path):
+    """TORQUE computes and runs nothing, so here an engine shows that it is right. Stretched out level, the arm asks
+    14.2 N m of its shoulder: with 12 N m it sinks to its limit, 10 deg further, and with 20 N m it stays."""
+    import usd_assets
+
+    from proofmass_check.checks.torque import torque, torque_joints
+    from proofmass_check.usd_reader import read_asset
+
+    for limit, verdict in ((12.0, "FAIL"), (20.0, "PASS")):
+        asset = read_asset(usd_assets.reach_arm(tmp_path / f"reach_{limit:g}.usda", shoulder=limit))
+        driven = [j for j in asset.joints if j.moves]
+        assert torque(asset, driven, torque_joints(asset, driven)).verdict == verdict
+        engine.open(asset, floor=None)
+        level = {"pan": 0.0, "shoulder": math.radians(90), "elbow": 0.0}
+        sunk = math.degrees(engine.settle(level, 5.0).positions["shoulder"]) - 90
+        assert sunk == pytest.approx(10 if verdict == "FAIL" else 0, abs=1), f"{limit:g} N m"
+
+
 def test_an_arm_follows_its_drive(engine, arm):
     results = verdicts(engine, arm)
-    for check_id in ("LOAD", "HOLD", "TRACK", "LIMIT", "STABLE"):
+    for check_id in ("LOAD", "HOLD", "TRACK", "LIMIT", "STABLE", "TORQUE"):
         expect(results, check_id)
     expect(results, "SPEED", "PASS" if "SPEED" in engine.supported else "N/A")
 
@@ -498,13 +516,15 @@ def test_a_replay_changes_no_result(engine, name, request):
     from proofmass_check.rules import DROP_HEIGHT, GRAVITY
     from proofmass_check.runner import STATIC
 
+    no_clip = {"LOAD", "TORQUE", *STATIC}  # they run no step
+
     asset = request.getfixturevalue(name)
     recorder = replay.Recorder.for_asset(asset)
     without, recorded = verdicts(engine, asset), verdicts(engine, asset, recorder)
     if engine.name == "newton":
         without, recorded = ({k: v for k, (v, _) in r.items()} for r in (without, recorded))
     assert recorded == without
-    ran = {c for c, v in recorded.items() if (v if engine.name == "newton" else v[0]) != "N/A"} - {"LOAD", *STATIC}
+    ran = {c for c, v in recorded.items() if (v if engine.name == "newton" else v[0]) != "N/A"} - no_clip
     assert {c.check for c in recorder.clips} == ran
     for clip in recorder.clips:
         frames = np.stack(clip.frames)
