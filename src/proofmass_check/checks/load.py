@@ -32,11 +32,15 @@ def load(asset: Asset, outcome: LoadOutcome) -> CheckResult:
         detail += f"; joints the engine did not build: {list(outcome.missing)}"
     if outcome.unknown:
         detail += f"; engine joints that are not in the USD: {list(outcome.unknown)}"
+    if outcome.not_compared:
+        detail += f"; joints not compared, as the engine does not list them: {list(outcome.not_compared)}"
     mass_ok = usd_mass is None or abs(engine_mass - usd_mass) <= MASS_TOL * usd_mass
     measurements = [
         Measurement("", "", "joints the engine did not build", len(outcome.missing), 0, "1", not outcome.missing),
         Measurement("", "", "engine joints not in the USD", len(outcome.unknown), 0, "1", not outcome.unknown),
     ]
+    if outcome.not_compared:
+        measurements.append(Measurement("", "", "joints not compared", len(outcome.not_compared), None, "1", True))
     if usd_mass is not None:
         difference = abs(engine_mass - usd_mass) / usd_mass
         measurements.append(Measurement("", "", "mass difference", difference, MASS_TOL, "1", mass_ok))

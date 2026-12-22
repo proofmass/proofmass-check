@@ -51,6 +51,14 @@ class Sphere:
 
 
 @dataclass(frozen=True, eq=False)
+class Capsule:
+    """A capsule collider in the frame of its body. Its surface is the side of a cylinder and a sphere at each end."""
+
+    side: Cylinder
+    ends: tuple[Sphere, Sphere]
+
+
+@dataclass(frozen=True, eq=False)
 class Body:
     """A rigid body, in the pose it has in the file.
 
@@ -67,6 +75,9 @@ class Body:
     hulls: tuple[Hull, ...] = ()
     cylinders: tuple[Cylinder, ...] = ()
     spheres: tuple[Sphere, ...] = ()
+    capsules: tuple[Capsule, ...] = ()
+    # Each prim with PhysicsCollisionAPI of a type that the reader does not read, as "name (type)"
+    unread_colliders: tuple[str, ...] = ()
     inertia: np.ndarray | None = None  # principal moments, kg m^2, or None when the USD leaves them to the engine
     # m^3: the solid volume of its colliders as the USD writes them, before any approximation, or None when one of
     # them has none (a mesh that is not closed) or the body has no collider
@@ -75,7 +86,18 @@ class Body:
 
     @property
     def colliders(self) -> int:
-        return len(self.hulls) + len(self.cylinders) + len(self.spheres)
+        """How many colliders the reader read. unread_colliders are not among them."""
+        return len(self.hulls) + len(self.cylinders) + len(self.spheres) + len(self.capsules)
+
+    @property
+    def cylinder_parts(self) -> tuple[Cylinder, ...]:
+        """The cylinders, and the side of each capsule."""
+        return self.cylinders + tuple(c.side for c in self.capsules)
+
+    @property
+    def sphere_parts(self) -> tuple[Sphere, ...]:
+        """The spheres, and both ends of each capsule."""
+        return self.spheres + tuple(end for c in self.capsules for end in c.ends)
 
 
 @dataclass(frozen=True)

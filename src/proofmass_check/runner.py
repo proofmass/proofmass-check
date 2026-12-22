@@ -178,7 +178,7 @@ def _operations(check_id: str, plan: Plan, settings: Settings) -> int | None:
         "DROP": 1,
         "HOLD": 1,
         "TRACK": len(TRACK_AT) * len(plan.limited),
-        "LIMIT": len(plan.limited),
+        "LIMIT": 2 * len(plan.limited),  # the upper and the lower limit
         "STABLE": settings.random_poses,
         "SPEED": len(plan.speed_limited),
         "STAND": 1,

@@ -43,7 +43,9 @@ def _robot(folder: Path, mass: str = "1.0") -> Path:
     arm.write_text(f"{arm.read_text(encoding='utf-8')}\n# mass {mass}\n", encoding="utf-8")
     root = folder / "robot.usda"
     root.write_text(
-        '#usda 1.0\n(\n    defaultPrim = "unit_arm"\n    subLayers = [@./physics.usda@]\n)\n', encoding="utf-8"
+        '#usda 1.0\n(\n    defaultPrim = "unit_arm"\n    metersPerUnit = 1\n    upAxis = "Z"\n'
+        "    subLayers = [@./physics.usda@]\n)\n",
+        encoding="utf-8",
     )
     return root
 

@@ -8,6 +8,7 @@ import math
 import numpy as np
 import pytest
 import usd_assets
+from pxr import UsdGeom, UsdPhysics
 
 from proofmass_check import cli
 from proofmass_check.engines.capabilities import supported
@@ -82,6 +83,20 @@ def test_geometry_for_a_3d_view(tmp_path):
     assert all(b["spheres"] == [] for b in data["bodies"])  # the car has no ball: the key is there, empty
     rover = inspect_asset(usd_assets.rover(tmp_path / "rover.usda"), "physx", [], Settings(), geometry=True)
     assert [s["radius"] for b in rover["bodies"] for s in b["spheres"]] == pytest.approx([0.1, 0.1])  # its wheels
+
+
+def test_a_capsule_is_drawn_as_a_cylinder_and_two_spheres(tmp_path):
+    stage = usd_assets.new_stage(tmp_path / "link.usda", "root")
+    usd_assets.body(stage, "/root/link", (0, 0, 1), 1.0)
+    capsule = UsdGeom.Capsule.Define(stage, "/root/link/tube")
+    capsule.CreateRadiusAttr(0.05)
+    capsule.CreateHeightAttr(0.2)
+    UsdPhysics.CollisionAPI.Apply(capsule.GetPrim())
+    stage.Save()
+    (body,) = inspect_asset(tmp_path / "link.usda", "physx", [], Settings(), geometry=True)["bodies"]
+    assert body["colliders"] == 1
+    assert [(c["name"], c["radius"], c["height"]) for c in body["cylinders"]] == [("tube", pytest.approx(0.05), 0.2)]
+    assert [s["centre"] for s in body["spheres"]] == [pytest.approx([0, 0, -0.1]), pytest.approx([0, 0, 0.1])]
 
 
 def test_the_plan_depends_on_the_engine(tmp_path):

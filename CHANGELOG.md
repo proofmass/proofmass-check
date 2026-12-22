@@ -8,14 +8,45 @@ and the spec version.
 
 ## [Unreleased]
 
+The checks follow docs/spec.md, version 0.19. Some verdicts change: see "Changed" and "Fixed".
+
+### Added
+
+- A note when a prim with PhysicsCollisionAPI is of a type that the checks do not read, such as a
+  `Plane` or an `Xform`. Before, such a collider was left out with no word. Isaac Sim's xArm7 has 8 of
+  them, and its Leatherback 26 (docs/spec.md, section 2).
+- The reader reads capsules and cones. Before, it left them out, so a prop that lay on a capsule failed
+  DROP, and one with only a capsule had "no collider to rest on the floor" (docs/spec.md, section 2).
+
 ### Changed
 
+- A file that is not in metres and kilograms with Z up is refused, and the run stops with an error
+  that names what is wrong. Before, the numbers were read as metres: a 10 cm box in centimetres was
+  tested as a box of 10 m, and passed. A file that does not give `metersPerUnit` or `upAxis` is refused
+  too, because USD then means 0.01 m and Y up (docs/spec.md, section 2).
+- LIMIT sends each joint past its lower limit too, so it takes twice as many moves, and a joint whose
+  lower limit does not hold now fails. A joint that stops short of a limit is reported as "short of the
+  limit, so not tested". Before, it read "0.000 deg past limit", as if the limit had stopped it
+  (docs/spec.md, section 4.1).
+- LOAD names the joints that the engine does not list, which it cannot compare: in PhysX, those outside
+  the articulation. Before, it reported "joints the engine did not build: 0" for them. The verdict does
+  not change (docs/spec.md, section 4.1).
+- docs/spec.md says what STABLE does not test: it reads the joints only at the end of each pose. The
+  rule does not change.
 - GUI: the page is light, in the colours of the reports on proofmass.com: ash paper, white tables and
   one orange. Before, it was graphite. Its titles are smaller, so the results start higher.
 - The GUI and the HTML report take their colours, type, tables, verdicts and banners from one file,
   `gui/static/proofmass.css`, so they look the same. The report is light, whatever the system's theme:
   before, it was dark on a system with a dark theme. It is wider, so its table of checks shows the
   results without scrolling on a screen 1300 px wide or more.
+
+### Fixed
+
+- A cylinder collider takes the scale of its prim, as in the engines. Before, a cylinder of radius
+  0.5 m scaled to 0.05 m was read as 0.5 m, and the prop failed DROP.
+- A collider that is switched off (`physics:collisionEnabled` = false) is left out, as in the engines.
+  Before, it counted in DROP, INERTIA and the note on hulls of more than 64 vertices. LeKiwi with its
+  rollers cut into slices keeps the 36 whole rollers switched off, and the note counted them too.
 
 ## [0.20.0] - 2026-12-22
 

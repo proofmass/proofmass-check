@@ -69,7 +69,7 @@ def test_a_failing_check_names_the_number_that_failed(arm):
     run = run_checks(NoLimits(), arm, Settings())
     assert_measured(run.results)
     limit = next(r for r in run.results if r.id == "LIMIT")
-    (past,) = limit.measurements
+    past, below = limit.measurements
     assert (past.subject, past.case, past.quantity, past.unit, past.ok) == (
         "arm_joint",
         "upper",
@@ -79,6 +79,7 @@ def test_a_failing_check_names_the_number_that_failed(arm):
     )
     assert past.value == pytest.approx(math.radians(12.0))  # 20 % of the 60 deg range
     assert past.limit == pytest.approx(LIMIT_TOL * math.radians(ANGULAR_TOL_DEG))
+    assert (below.case, below.value, below.ok) == ("lower", pytest.approx(math.radians(12.0)), False)
 
 
 def test_a_value_that_is_not_finite_is_written_as_null(arm):

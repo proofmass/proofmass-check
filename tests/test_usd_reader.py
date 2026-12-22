@@ -121,9 +121,8 @@ def test_a_package_from_another_maker(tmp_path):
     """Polygons, a mass left to the engine, a joint that targets a mesh inside a body, a body nested
     in a body, a rest position, a speed limit in a variant, a PhysX mimic joint and a disabled joint."""
     path = tmp_path / "other.usda"
-    stage = Usd.Stage.CreateNew(str(path))
-    root = UsdGeom.Xform.Define(stage, "/other").GetPrim()
-    stage.SetDefaultPrim(root)
+    stage = usd_assets.new_stage(path, "other")
+    root = stage.GetDefaultPrim()
     UsdPhysics.RigidBodyAPI.Apply(UsdGeom.Xform.Define(stage, "/other/base").GetPrim())  # no MassAPI
     for b in ("/other/base", "/other/base/link"):
         hull = UsdGeom.Mesh.Define(stage, f"{b}/hull")
@@ -278,6 +277,79 @@ def test_a_sphere_collider_with_scale(tmp_path):
     assert sphere.centre == pytest.approx([0.01, 0, 0]) and body.colliders == 1
 
 
+def _round_collider(stage, schema, path, axis, radius, height, scale=(1, 1, 1), centre=(0, 0, 0)):
+    shape = schema.Define(stage, path)
+    shape.CreateAxisAttr(axis)
+    shape.CreateRadiusAttr(radius)
+    shape.CreateHeightAttr(height)
+    shape.AddTranslateOp().Set(Gf.Vec3d(*centre))
+    shape.AddScaleOp().Set(Gf.Vec3f(*scale))
+    UsdPhysics.CollisionAPI.Apply(shape.GetPrim())
+    return shape.GetPrim()
+
+
+# its new name is not in OpenUSD 25.5, the oldest version this package takes
+@pytest.mark.filterwarnings("ignore:LoadUsdPhysicsFromRange is deprecated:DeprecationWarning")
+@pytest.mark.parametrize("schema", [UsdGeom.Cylinder, UsdGeom.Capsule, UsdGeom.Cone])
+@pytest.mark.parametrize("axis", ["X", "Y", "Z"])
+@pytest.mark.parametrize("scale", [(1.0, 1.0, 1.0), (0.1, 0.1, 0.1), (0.1, 0.2, 0.3), (-0.1, 0.2, -0.3)])
+def test_a_round_collider_has_the_size_that_openusd_gives_the_engines(tmp_path, schema, axis, scale):
+    """The radius, height and axis with the scale of the prim, as UsdPhysics' own parser reads them."""
+    path = tmp_path / "round.usda"
+    stage = usd_assets.new_stage(path, "root")
+    usd_assets.body(stage, "/root/part", (0, 0, 1), 1.0)
+    _round_collider(stage, schema, "/root/part/round", axis, 0.5, 2.0, scale, centre=(0.1, 0, 0))
+    stage.Save()
+    parsed = UsdPhysics.LoadUsdPhysicsFromRange(stage, ["/root"])
+    ((_, (theirs,)),) = [found for kind, found in parsed.items() if str(kind).endswith("Shape")]
+    body = read_asset(path).bodies["/root/part"]
+    assert body.colliders == 1 and not body.unread_colliders
+    along = np.eye(3)["XYZ".index(axis)]
+    if schema is UsdGeom.Cone:
+        (hull,) = body.hulls
+        out = (hull.points - [0.1, 0, 0]) @ along
+        across = np.linalg.norm(hull.points - [0.1, 0, 0] - np.outer(out, along), axis=1)
+        assert (np.abs(out).max(), across.max()) == pytest.approx((theirs.halfHeight, theirs.radius))
+        volume = _closed_volume(hull.points, hull.triangles)  # closed, with its triangles turned one way
+        assert volume == pytest.approx(math.pi * theirs.radius**2 * 2 * theirs.halfHeight / 3, rel=0.002)
+        return
+    (side,) = body.cylinders or [c.side for c in body.capsules]
+    assert (side.radius, side.height) == pytest.approx((theirs.radius, 2 * theirs.halfHeight))
+    assert side.centre == pytest.approx([0.1, 0, 0]) and abs(side.axis @ along) == pytest.approx(1.0)
+    if schema is UsdGeom.Capsule:  # the height is without the round ends
+        (capsule,) = body.capsules
+        assert [abs((end.centre - side.centre) @ along) for end in capsule.ends] == pytest.approx([side.height / 2] * 2)
+        assert [end.radius for end in capsule.ends] == [side.radius] * 2
+
+
+def test_the_apex_of_a_cone_is_at_the_end_of_its_axis(tmp_path):
+    stage = usd_assets.new_stage(tmp_path / "cone.usda", "root")
+    usd_assets.body(stage, "/root/cone", (0, 0, 0.15), 1.0)
+    _round_collider(stage, UsdGeom.Cone, "/root/cone/col", "Z", 0.1, 0.3)
+    stage.Save()
+    (hull,) = read_asset(tmp_path / "cone.usda").bodies["/root/cone"].hulls
+    assert hull.points[hull.points[:, 2] > 0] == pytest.approx(np.array([[0, 0, 0.15]]))
+    assert not hull.convex_hull  # its 65 points get no note on hulls of more than 64 vertices
+
+
+def test_a_collider_that_is_switched_off_or_of_another_type(tmp_path):
+    """One that is switched off touches nothing, and the reader leaves it out. One of a type that the reader does not
+    read is kept by name, for a note."""
+    stage = usd_assets.new_stage(tmp_path / "part.usda", "root")
+    usd_assets.body(stage, "/root/part", (0, 0, 1), 1.0)
+    usd_assets.box_collider(stage, "/root/part/box", (0, 0, 0), (0.1, 0.1, 0.1))
+    for name, schema in (("off", UsdGeom.Cube), ("off_plane", UsdGeom.Plane)):
+        prim = schema.Define(stage, f"/root/part/{name}").GetPrim()
+        UsdPhysics.CollisionAPI.Apply(prim).CreateCollisionEnabledAttr(False)
+    for name, schema in (("plane", UsdGeom.Plane), ("group", UsdGeom.Xform)):
+        UsdPhysics.CollisionAPI.Apply(schema.Define(stage, f"/root/part/{name}").GetPrim())
+    stage.Save()
+    body = read_asset(tmp_path / "part.usda").bodies["/root/part"]
+    assert [h.name for h in body.hulls] == ["box"] and body.colliders == 1
+    assert body.unread_colliders == ("plane (Plane)", "group (Xform)")
+    assert body.volume == pytest.approx(0.2**3)
+
+
 def _mesh_collider(stage, path, points, triangles, approximation=None):
     mesh = UsdGeom.Mesh.Define(stage, path)
     mesh.CreatePointsAttr([Gf.Vec3f(*map(float, p)) for p in points])
@@ -403,6 +475,29 @@ def test_files_that_are_not_assets(tmp_path):
         read_asset(tmp_path / "visual.usda")
 
 
+@pytest.mark.parametrize(
+    ("metadata", "said"),
+    [
+        ({"metersPerUnit": 0.01}, "metersPerUnit is 0.01, not 1."),
+        ({"upAxis": "Y"}, "upAxis is Y, not Z."),
+        ({"kilogramsPerUnit": 0.001}, "kilogramsPerUnit is 0.001, not 1."),
+        ({"metersPerUnit": 0.01, "upAxis": "Y"}, "metersPerUnit is 0.01, not 1; upAxis is Y, not Z."),
+        ({"metersPerUnit": None}, "metersPerUnit is 0.01 (not given: the default of USD), not 1."),
+        ({"upAxis": None}, "upAxis is Y (not given: the default of USD), not Z."),
+    ],
+)
+def test_a_file_in_other_units_is_refused(tmp_path, metadata, said):
+    path = usd_assets.prop(tmp_path / "prop.usda")
+    read_asset(path)
+    stage = Usd.Stage.Open(str(path))
+    for name, value in metadata.items():
+        stage.ClearMetadata(name) if value is None else stage.SetMetadata(name, value)
+    stage.Save()
+    with pytest.raises(AssetError) as refused:
+        read_asset(path)
+    assert str(refused.value).startswith(f"prop.usda: {said} The checks do not convert units")
+
+
 def test_physx_joint_friction(tmp_path):
     path = usd_assets.cabinet(tmp_path / "cabinet.usda")
     stage = Usd.Stage.Open(str(path))
@@ -493,8 +588,8 @@ def test_the_root_body_with_joints_written_from_the_outer_links_in(rover, arm, l
 
 
 def test_the_volume_of_a_body_is_that_of_its_colliders_as_written(tmp_path):
-    """Cubes, spheres and cylinders with their scale, and a closed mesh as it is written, not as the engine
-    approximates it. A body with a mesh that is not closed, or with no collider, has no volume."""
+    """Cubes and round shapes with their scale, and a closed mesh as it is written, not as the engine approximates it.
+    A body with a mesh that is not closed, or with no collider, has no volume."""
     stage = usd_assets.new_stage(tmp_path / "volume.usda", "root")
     usd_assets.body(stage, "/root/part", (0, 0, 1), 1.0)
     usd_assets.box_collider(stage, "/root/part/box", (0, 0, 0), (0.3, 0.02, 0.2))  # 0.6 x 0.04 x 0.4 m
@@ -506,6 +601,8 @@ def test_the_volume_of_a_body_is_that_of_its_colliders_as_written(tmp_path):
     wheel.GetHeightAttr().Set(0.02)
     for prim in (ball, wheel):
         UsdPhysics.CollisionAPI.Apply(prim.GetPrim())
+    _round_collider(stage, UsdGeom.Capsule, "/root/part/capsule", "X", 0.1, 0.3, scale=(2, 1, 1))
+    _round_collider(stage, UsdGeom.Cone, "/root/part/cone", "Y", 0.1, 0.3, scale=(1, 2, 1))
     _mesh_collider(stage, "/root/part/mesh", 0.1 * CUBE_CORNERS + [0, 0, 0.5], CUBE_TRIANGLES, "convexHull")
     usd_assets.body(stage, "/root/shell", (1, 0, 1), 1.0)
     _mesh_collider(stage, "/root/shell/mesh", 0.1 * CUBE_CORNERS, CUBE_TRIANGLES[2:])  # one face left open
@@ -513,6 +610,7 @@ def test_the_volume_of_a_body_is_that_of_its_colliders_as_written(tmp_path):
     stage.Save()
     bodies = read_asset(tmp_path / "volume.usda").bodies
     expected = 0.6 * 0.04 * 0.4 + 4 / 3 * math.pi * 0.1**3 * 2 + math.pi * 0.05**2 * 0.02 + 0.2**3
+    expected += 2 * math.pi * 0.1**2 * (0.3 + 4 / 3 * 0.1) + 2 * math.pi * 0.1**2 * 0.3 / 3
     assert bodies["/root/part"].volume == pytest.approx(expected)
     assert bodies["/root/shell"].volume is None and bodies["/root/bare"].volume is None
 

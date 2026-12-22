@@ -44,7 +44,41 @@ def test_an_engine_that_ignores_limits_fails_limit(arm):
     hinge = arm.joint("arm_joint")
     result = limit(engine_for(arm, NoLimits), [hinge], [hinge], SETTINGS)
     assert result.verdict == "FAIL"
-    assert result.detail == "arm_joint 12.000 deg past limit FAIL"  # 20 % of the 60 deg range
+    # 20 % of the 60 deg range
+    assert result.detail == "arm_joint upper 12.000 deg past FAIL; arm_joint lower 12.000 deg past FAIL"
+
+
+def test_a_limit_that_holds_on_one_side_only_fails(arm):
+    class NoLowerLimit(IdealEngine):
+        def settle(self, targets, seconds):
+            state = super().settle(targets, seconds)
+            return dataclasses.replace(
+                state, positions={n: min(q, targets[n]) for n, q in state.positions.items()}
+            )  # fmt: skip
+
+    hinge = arm.joint("arm_joint")
+    result = limit(engine_for(arm, NoLowerLimit), [hinge], [hinge], SETTINGS)
+    assert result.verdict == "FAIL"
+    assert result.detail == "arm_joint upper 0.000 deg past; arm_joint lower 12.000 deg past FAIL"
+
+
+def test_a_joint_that_stops_short_of_a_limit_did_not_test_it(arm):
+    """A weak drive or a link in the way is no failure of the limit, but the result must not say the limit held."""
+
+    class Weak(IdealEngine):
+        def settle(self, targets, seconds):
+            return JointState({n: 0.5 * q for n, q in super().settle(targets, seconds).positions.items()}, True, 0.0)
+
+    hinge = arm.joint("arm_joint")
+    result = limit(engine_for(arm, Weak), [hinge], [hinge], SETTINGS)
+    assert result.verdict == "PASS"
+    assert result.detail == (
+        "arm_joint upper 15.000 deg short of the limit, so not tested; "
+        "arm_joint lower 15.000 deg short of the limit, so not tested"
+    )
+    short = [m for m in result.measurements if m.quantity == "short of the limit"]
+    assert [(m.case, m.limit, m.ok) for m in short] == [("upper", None, True), ("lower", None, True)]
+    assert [m.value for m in short] == pytest.approx([math.radians(15)] * 2)
 
 
 def test_an_engine_that_blows_up_fails_stable(arm):
@@ -84,7 +118,7 @@ def test_moves_get_the_time_their_speed_limit_needs(arm):
     track(engine, [hinge], [hinge], SETTINGS)
     limit(engine, [hinge], [hinge], SETTINGS)
     seconds = [call[2] for call in engine.calls]
-    assert seconds == pytest.approx([1.0 + 15 / 90, 1.0 + 15 / 90, 1.0 + 30 / 90])
+    assert seconds == pytest.approx([1.0 + 15 / 90, 1.0 + 15 / 90, 1.0 + 30 / 90, 1.0 + 30 / 90])
 
 
 def test_speed_sends_each_drive_to_the_far_end(arm):

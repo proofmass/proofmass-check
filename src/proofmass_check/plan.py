@@ -78,6 +78,7 @@ def make_plan(
             f"the asset is not fixed to the world: the checks hold its root body ({root}) where the file puts it, "
             "as a scene fixes an arm (docs/spec.md, section 3)"
         )
+    notes += _unread_collider_notes(asset)
     notes += _loose_body_notes(asset)
     if cannot:  # a PASS does not cover these: the run must say so where a reader of the verdict looks
         notes.append(
@@ -118,6 +119,23 @@ def make_plan(
         tuple(uniform),
         reasons,
     )
+
+
+COLLIDERS_NAMED = 3  # the note names this many colliders that the reader does not read
+
+
+def _unread_collider_notes(asset: Asset) -> list[str]:
+    """The note on colliders of a type that the reader does not read, or none. An engine can build such a collider,
+    and the asset then rests on a part that DROP does not see. It decides nothing but a note."""
+    unread = [f"{body.name}/{collider}" for body in asset.bodies.values() for collider in body.unread_colliders]
+    if not unread:
+        return []
+    names = ", ".join(unread[:COLLIDERS_NAMED]) + (", ..." if len(unread) > COLLIDERS_NAMED else "")
+    colliders = "1 collider is" if len(unread) == 1 else f"{len(unread)} colliders are"
+    return [
+        f"{colliders} of a type that the checks do not read ({names}): the height of the floor, DROP and INERTIA do "
+        "not count such a collider, even when the engine builds one (docs/spec.md, section 2)"
+    ]
 
 
 def _loose_body_notes(asset: Asset) -> list[str]:

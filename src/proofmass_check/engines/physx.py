@@ -136,15 +136,17 @@ class PhysxEngine:
     def load(self) -> LoadOutcome:
         """PhysX: the articulation's degrees of freedom must all be joints of the USD.
 
-        A USD joint that is not in the articulation (a loop-closing joint, for example) is not
-        compared, because PhysX keeps such joints outside the articulation on purpose.
+        A USD joint that is not in the articulation (a loop-closing joint, for example) goes to
+        not_compared: PhysX keeps such joints outside the articulation on purpose, and gives no list of
+        them. Without an articulation, every joint does.
         """
         scene = self.scene()
         masses = np.asarray(scene.bodies.get_masses()).reshape(-1)
         coms = np.asarray(scene.bodies.get_coms()[0]).reshape(-1, 3)
-        known = {j.name for j in self.asset.joints if j.moves}
+        known = [j.name for j in self.asset.joints if j.moves]
         return LoadOutcome(
             unknown=tuple(n for n in scene.names if n not in known),
+            not_compared=tuple(n for n in known if n not in scene.names),
             masses={path: float(m) for path, m in zip(scene.body_paths, masses, strict=True)},
             coms={path: c for path, c in zip(scene.body_paths, coms, strict=True)},
         )

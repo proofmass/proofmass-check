@@ -11,7 +11,7 @@ Values are in SI units (m, kg, s, N) unless the name says otherwise.
 import math
 from dataclasses import dataclass
 
-SPEC_VERSION = "0.18"
+SPEC_VERSION = "0.19"
 SEED = 0  # every random choice uses numpy.random.default_rng(SEED)
 GRAVITY = 9.81  # m/s2, along -Z
 
@@ -46,7 +46,7 @@ FLOOR_TOL = 0.002  # the lowest collider ends within this distance of the floor,
 
 # HOLD, TRACK, LIMIT, STABLE
 TRACK_AT = (0.25, 0.75)  # TRACK targets, as fractions of the joint range
-OVERSHOOT = 0.2  # LIMIT commands a joint this fraction of its range past the upper limit
+OVERSHOOT = 0.2  # LIMIT commands a joint this fraction of its range past each limit
 LIMIT_TOL = 2  # "at a limit" means within this many joint tolerances of it
 UNSTABLE_SPEED = 50.0  # rad/s or m/s: a joint faster than this is unstable
 

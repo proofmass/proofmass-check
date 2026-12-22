@@ -1,6 +1,10 @@
 # proofmass-check specification
 
-Version 0.18 (draft). Version 0.18 adds acceptance profiles (`run --accept`): the checks one use of an
+Version 0.19 (draft). Version 0.19 refuses a file that is not in metres and kilograms
+with Z up, reads capsules, cones and the scale of a cylinder, and leaves out a collider that is
+switched off (section 2). LIMIT sends each joint past both of its limits, not only the upper one, and
+LOAD names the joints it cannot compare (section 4.1).
+Version 0.18 adds acceptance profiles (`run --accept`): the checks one use of an
 asset needs, and whether a run covered them (section 8). No verdict changes.
 Version 0.17 ramps a wheel's speed command up when the wheel's description gives
 `max_acceleration`, as a servo or a motor controller ramps a new speed (section 4.2).
@@ -48,6 +52,7 @@ A number written as `NAME` = value is the constant `NAME` in `rules.py`.
 
 **Units.** Metres, kilograms, seconds, newtons and radians. The USD gives revolute joint angles in
 degrees, and the reader converts them. Reports show angles in degrees and short distances in mm.
+The file itself must be in metres and kilograms with Z up (section 2).
 
 **Up axis.** Z up. Gravity is `GRAVITY` = 9.81 m/s² along −Z.
 
@@ -92,9 +97,22 @@ The reader never repairs the asset. It reads the USD as an engine would:
 
 - It selects the engine's variant set (`PhysX` for PhysX; `Newton`, else `MuJoCo`, for Newton)
   when the asset has an `Enabled` variant in it, then each `--variant` the user gives.
+- The file must be in metres and kilograms with Z up: `metersPerUnit` = 1, `kilogramsPerUnit` = 1 and
+  `upAxis` = "Z", as NVIDIA's SimReady rules ask. The reader refuses any other file with a message, and
+  the run stops with an error. It does not convert the file, because the engine loads the file itself.
+  Newton 1.9 builds a 10 cm box of a file in centimetres as a box of 10 m, which passed DROP, and turns
+  an asset with Y up by 90 degrees. A value that the file does not give is USD's default: 0.01 m, 1 kg
+  and Y up. So a file without `metersPerUnit` or `upAxis` is refused too.
 - A rigid body is a prim with PhysicsRigidBodyAPI. Its colliders are the prims with
-  PhysicsCollisionAPI below it, down to the next rigid body: meshes, cubes, cylinders and spheres. A
-  scaled sphere takes its largest scale.
+  PhysicsCollisionAPI below it, down to the next rigid body: meshes, cubes, spheres, cylinders,
+  capsules and cones. A collider that is switched off (`physics:collisionEnabled` = false) is left out,
+  as the engines leave it out.
+- A scaled sphere takes its largest scale. A cylinder, a capsule or a cone takes the scale along its
+  axis for its height, and the larger of the two scales across it for its radius, as OpenUSD's physics
+  parser reads them. A cone is read as its apex and 64 points on the rim of its base.
+- A prim with PhysicsCollisionAPI of any other type, such as a `Plane`, a `Capsule_1` or an `Xform`, is
+  not read. The height of the floor, DROP and INERTIA do not count it. A note gives how many there are
+  and the names of a few.
 - A mesh collider is read as its `physics:approximation` builds it, as Newton builds it:
   `convexHull` gives the convex hull of its points, `boundingSphere` a sphere about the mean of its
   points through the farthest one, and `boundingCube` a box along the principal axes of its points.
@@ -106,8 +124,9 @@ The reader never repairs the asset. It reads the USD as an engine would:
 - A mass of 0, or no PhysicsMassAPI, means the engine computes the mass. LOAD then reads it from
   the engine.
 - A body's volume is the sum of its colliders' volumes as the USD writes them, with their scale and
-  before any approximation: a cube, a sphere, a cylinder, or a closed mesh. The points of a mesh
-  that sit at the same place are joined first, as an STL writes each triangle with its own corners.
+  before any approximation: a cube, a sphere, a cylinder, a capsule, a cone, or a closed mesh. The
+  points of a mesh that sit at the same place are joined first, as an STL writes each triangle with its
+  own corners.
   In a closed mesh whose triangles turn one way, each edge is walked once in each direction; the
   edges that are not are the rims of its holes. A CAD tool can leave a seam where one edge meets two
   shorter ones along the same line (a T-junction), a hole of no area. So a mesh counts as closed when
@@ -271,10 +290,15 @@ and PASSIVE failed.
 ### LOAD: the engine builds the asset as the USD describes it
 
 - **Why:** an engine can drop a joint without an error, or compute masses the USD does not give.
-- **Rule:** every joint the engine builds is in the USD, every moving joint of the USD is built,
-  and the engine's total mass is within `MASS_TOL` = 0.01 of the USD's (only when the USD gives
-  every mass).
-- **Report:** joint count by drive kind, both masses, and the joints that do not match.
+- **Rule:** every joint the engine builds is in the USD, every moving joint of the USD that can be
+  compared is built, and the engine's total mass is within `MASS_TOL` = 0.01 of the USD's (only when
+  the USD gives every mass).
+- **What can be compared:** Newton lists every joint it builds. PhysX lists only the joints of the
+  articulation. So in PhysX a moving joint outside it is not compared: a joint that closes a loop, and
+  every joint of an asset without PhysicsArticulationRootAPI. LOAD names these joints, and they do not
+  fail it.
+- **Report:** joint count by drive kind, both masses, the joints that do not match, and the joints that
+  are not compared.
 
 ### INERTIA: each body's inertia fits its mass and the size of its colliders
 
@@ -324,16 +348,23 @@ and PASSIVE failed.
 
 ### LIMIT: limits stop a drive commanded past them
 
-- **Setup:** each driven joint with limits, one at a time, is driven to its upper limit plus
-  `OVERSHOOT` = 0.2 of its range.
-- **Rule:** the joint goes past its upper limit by at most `LIMIT_TOL` tolerances.
+- **Setup:** each driven joint with limits, one at a time, is driven past its upper limit, and then
+  from the rest pose past its lower one, by `OVERSHOOT` = 0.2 of its range.
+- **Rule:** the joint goes past each limit by at most `LIMIT_TOL` tolerances.
+- **Report:** how far past each limit the joint went. A joint that stops more than `LIMIT_TOL`
+  tolerances short of a limit did not test it, and the result says how far short it stopped. That does
+  not fail the check: the drive can be too weak, or two links can meet before the limit. HOLD and TRACK
+  test the drives.
 
 ### STABLE: no explosion in random poses
 
 - **Setup:** `RANDOM_POSES` = 50 poses. In each, every driven joint with limits gets a uniform
   random target inside its limits, and the pose is held for `SETTLE_S`.
-- **Rule:** in every pose, all values finite and no joint faster than `UNSTABLE_SPEED` = 50 rad/s
-  or m/s.
+- **Rule:** at the end of every pose, all values finite and no joint faster than
+  `UNSTABLE_SPEED` = 50 rad/s or m/s.
+- **What it does not test:** the check reads the joints only at the end of each pose. A joint that
+  jumps on the way and then comes to rest passes. So does a joint that rests away from its target, as
+  when two links meet.
 
 ### SPEED: drives stay under their speed limits
 
@@ -659,12 +690,12 @@ site, or empty for the whole asset), a case, a quantity, a value and a limit in 
 
 | Check | Subject and case | Quantity: limit |
 |---|---|---|
-| LOAD | asset | joints the engine did not build: 0; engine joints not in the USD: 0; mass difference (a fraction of the USD mass): `MASS_TOL`, only when the USD gives every mass |
+| LOAD | asset | joints the engine did not build: 0; engine joints not in the USD: 0; joints not compared: none, only when there are some; mass difference (a fraction of the USD mass): `MASS_TOL`, only when the USD gives every mass |
 | INERTIA | body | inertia over its colliders' inertia: at least `INERTIA_MIN_RATIO`, at most `INERTIA_MAX_RATIO` |
 | DROP | asset | final speed: `REST_SPEED`; lowest collider from the floor (signed): `FLOOR_TOL`; tilt: none |
 | HOLD | joint | error: one tolerance |
 | TRACK | joint, `25%` and `75%` | error: one tolerance |
-| LIMIT | joint, `upper` | past the limit: `LIMIT_TOL` tolerances |
+| LIMIT | joint, `upper` and `lower` | past the limit: `LIMIT_TOL` tolerances; short of the limit: none, only for a joint that stopped further than that before it |
 | STABLE | asset | unstable poses: 0 |
 | SPEED | joint | highest speed: the speed limit plus `SPEED_TOL`; driven joints outside their limits at the end: 0; speed in the steps not measured: none |
 | PASSIVE | joint, `upper` and `lower` | distance from the limit: `LIMIT_TOL` tolerances; push: the hand push |

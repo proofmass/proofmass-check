@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from proofmass_check.geometry import floor_height, lowest_collider, matrix_to_quat, quat_to_matrix, run_floor
-from proofmass_check.model import Body, Cylinder, Sphere
+from proofmass_check.model import Body, Capsule, Cylinder, Sphere
 from proofmass_check.rules import Settings
 
 
@@ -57,6 +57,22 @@ def test_lowest_collider_of_a_ball():
     assert lowest_collider(caster, np.eye(3), np.array([0, 0, 0.02])) == pytest.approx(0.0)
     turned = np.array([[0, 0, 1], [0, 1, 0], [-1, 0, 0]], float)  # the off-centre ball swings below the origin
     assert lowest_collider(caster, turned, np.array([0, 0, 0.02])) == pytest.approx(-0.1)
+
+
+def test_lowest_collider_of_a_capsule():
+    side = Cylinder("link", np.zeros(3), np.array([1.0, 0.0, 0.0]), 0.05, 0.2)
+    ends = (Sphere("link", np.array([-0.1, 0.0, 0.0]), 0.05), Sphere("link", np.array([0.1, 0.0, 0.0]), 0.05))
+    link = Body(
+        path="/l", name="l", pose=np.eye(4), world=np.eye(4), mass=1.0, com=np.zeros(3),
+        capsules=(Capsule(side, ends),),
+    )  # fmt: skip
+    assert link.colliders == 1
+    assert lowest_collider(link, np.eye(3), np.zeros(3)) == pytest.approx(-0.05)
+    upright = np.array([[0, 0, 1], [0, 1, 0], [-1, 0, 0]], float)  # half the height and the round end
+    assert lowest_collider(link, upright, np.zeros(3)) == pytest.approx(-0.15)
+    a = math.radians(30)  # leaning: the end sphere is lower than the rim of the side
+    leaning = np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]])
+    assert lowest_collider(link, leaning, np.zeros(3)) == pytest.approx(-0.1 * math.sin(a) - 0.05)
 
 
 def test_the_floor_follows_the_rotation_in_the_file(arm):

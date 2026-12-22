@@ -272,6 +272,24 @@ def test_hulls_of_more_than_64_vertices_are_noted(tmp_path, omni):
     )
 
 
+def test_colliders_the_checks_do_not_read_are_noted(prop):
+    (path, box), *_ = prop.bodies.items()
+    assert not [n for n in make_plan(prop, "fake", ALL, Settings()).notes if "do not read" in n]
+
+    def note(*unread):
+        asset = dataclasses.replace(prop, bodies={path: dataclasses.replace(box, unread_colliders=unread)})
+        (found,) = [n for n in make_plan(asset, "fake", ALL, Settings()).notes if "do not read" in n]
+        return found
+
+    assert note("floor (Plane)") == (
+        "1 collider is of a type that the checks do not read (box/floor (Plane)): the height of the floor, DROP and "
+        "INERTIA do not count such a collider, even when the engine builds one (docs/spec.md, section 2)"
+    )
+    assert note("a (Xform)", "b (Xform)", "c (Xform)", "d (Xform)").startswith(
+        "4 colliders are of a type that the checks do not read (box/a (Xform), box/b (Xform), box/c (Xform), ...): "
+    )
+
+
 def test_hulls_of_at_most_64_vertices_get_no_note(tmp_path, prop):
     disc = read_asset(usd_assets.mesh_disc(tmp_path / "disc.usda", sides=32))
     assert len(disc.bodies["/disc/disc"].hulls[0].points) == 64
