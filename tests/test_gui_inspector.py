@@ -3,6 +3,7 @@
 """The GUI's inspector: proofmass-check inspect in a process of its own."""
 
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -120,6 +121,29 @@ def test_the_render_meshes_of_an_inspection(tmp_path, monkeypatch):
     with pytest.raises(KeyError):
         found.render_meshes(given["id"])
     assert not (Path(found._folder.name) / f"{given['id']}.bin").exists()
+
+
+def test_the_same_asset_asked_for_twice_at_once(tmp_path, monkeypatch):
+    """The server answers each request in its own thread. Both answers name the file of render meshes that is kept."""
+    both = threading.Barrier(2, timeout=20)
+
+    def slow(python, file, engine, variants, floor, meshes):
+        both.wait()  # neither request finds the other's inspection
+        meshes.write_bytes(b"meshes")
+        return {"tool": {"version": "0.19.0"}, "render_meshes": {"meshes": 1}}
+
+    monkeypatch.setattr(inspector, "run_inspect", slow)
+    found = inspector.Inspector()
+    request = {"file": str(usd_assets.arm(tmp_path / "arm.usda"))}
+    answers = []
+    threads = [threading.Thread(target=lambda: answers.append(found.inspect(request, GuiSettings()))) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(answers) == 2 and answers[0] is answers[1]
+    assert found.render_meshes(answers[0]["render_meshes"]["id"]) == b"meshes"
+    assert len(list(Path(found._folder.name).iterdir())) == 1
 
 
 def test_a_python_with_an_older_proofmass_check_gives_no_render_meshes(tmp_path, monkeypatch):

@@ -14,6 +14,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import threading
 from collections import OrderedDict
 from pathlib import Path
 
@@ -43,6 +44,7 @@ def python_with_pxr(settings: GuiSettings) -> str:
 
 class Inspector:
     def __init__(self):
+        self._lock = threading.Lock()  # for what is kept: the server answers each request in its own thread
         self._kept: OrderedDict[tuple, dict] = OrderedDict()
         # The render meshes of each kept inspection, in files: a robot from CAD gives tens of MB, so they are
         # not kept in memory. The folder goes when the server stops.
@@ -86,28 +88,40 @@ class Inspector:
         floor = bool(body.get("floor", True))
         stat = file.stat()
         key = (str(file.resolve()), stat.st_mtime_ns, stat.st_size, engine, tuple(variants), floor)
-        if key not in self._kept:
-            mesh_id = secrets.token_hex(8)
-            meshes = Path(self._folder.name) / f"{mesh_id}.bin"
-            data = run_inspect(python_with_pxr(settings), file, engine, variants, floor, meshes)
-            if meshes.is_file():
-                self._meshes[mesh_id] = meshes
-                data["render_meshes"] = {**data.get("render_meshes", {}), "id": mesh_id}
-            elif "missing" not in data.get("render_meshes", {}):
-                data["render_meshes"] = {"missing": f"the Python that ran inspect has proofmass-check "
-                                         f"{data['tool']['version']}, which gives no render meshes"}  # fmt: skip
-            self._kept[key] = data
-            while len(self._kept) > KEPT:
-                _, old = self._kept.popitem(last=False)
-                gone = self._meshes.pop(old["render_meshes"].get("id"), None)
-                if gone:
-                    gone.unlink(missing_ok=True)
-        self._kept.move_to_end(key)
-        return self._kept[key]
+        with self._lock:
+            if key in self._kept:
+                self._kept.move_to_end(key)
+                return self._kept[key]
+        # Without the lock: a large stage takes long, and the page can ask for another asset meanwhile.
+        mesh_id = secrets.token_hex(8)
+        meshes = Path(self._folder.name) / f"{mesh_id}.bin"
+        data = run_inspect(python_with_pxr(settings), file, engine, variants, floor, meshes)
+        with self._lock:
+            return self._keep(key, data, mesh_id, meshes)
+
+    def _keep(self, key: tuple, data: dict, mesh_id: str, meshes: Path) -> dict:
+        """Keep a new inspection with its render meshes, and let the oldest go. The caller holds the lock."""
+        if key in self._kept:  # the same asset, asked for twice at once: the first answer stays
+            meshes.unlink(missing_ok=True)
+            return self._kept[key]
+        if meshes.is_file():
+            self._meshes[mesh_id] = meshes
+            data["render_meshes"] = {**data.get("render_meshes", {}), "id": mesh_id}
+        elif "missing" not in data.get("render_meshes", {}):
+            data["render_meshes"] = {"missing": f"the Python that ran inspect has proofmass-check "
+                                     f"{data['tool']['version']}, which gives no render meshes"}  # fmt: skip
+        self._kept[key] = data
+        while len(self._kept) > KEPT:
+            _, old = self._kept.popitem(last=False)
+            gone = self._meshes.pop(old["render_meshes"].get("id"), None)
+            if gone:
+                gone.unlink(missing_ok=True)
+        return data
 
     def render_meshes(self, mesh_id: str) -> bytes:
         """The render meshes of a kept inspection, as `inspect --render-meshes` wrote them. KeyError when none."""
-        return self._meshes[mesh_id].read_bytes()
+        with self._lock:  # Windows does not delete a file that is being read
+            return self._meshes[mesh_id].read_bytes()
 
 
 def _path(text) -> Path:

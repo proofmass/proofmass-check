@@ -176,6 +176,10 @@ function banner(text, info) {
   return h('p', {class: `banner${info ? ' info' : ''}`}, text);
 }
 
+const settingsBadge = r => (r.settings_differ ? h('span', {class: 'badge', title: SETTINGS_NOTE}, 'settings') : null);
+const settingsBanner = runs => (runs.some(r => r.settings_differ)
+  ? banner('Some runs have settings that differ from the spec. They carry the mark "settings".') : null);
+
 function subject(name) {
   // An empty subject is the whole asset (docs/spec.md, section 6).
   return name || h('span', {class: 'muted'}, 'asset');
@@ -236,18 +240,26 @@ function browse(input, kind, say, label, after) {
 }
 
 // Draw part of the page again with draw(), and give the focus back to the field or box that had it,
-// found by its aria-label: a page drawn again keeps the user's place in it.
+// found by its aria-label, and each table its scroll: a page drawn again keeps the user's place in it.
 function keepFocus(root, draw) {
   const was = document.activeElement;
   const label = was && root.contains(was) ? was.getAttribute('aria-label') : null;
   const range = label && typeof was.selectionStart === 'number' ? [was.selectionStart, was.selectionEnd] : null;
+  const tables = () => [...root.querySelectorAll('.scroll')];
+  const places = tables().map(box => [box.scrollLeft, box.scrollTop]);
   draw();
+  tables().forEach((box, i) => { if (places[i]) [box.scrollLeft, box.scrollTop] = places[i]; });
   if (!label) return;
   const now = [...root.querySelectorAll('[aria-label]')].find(el => el.getAttribute('aria-label') === label);
   if (!now) return;
   now.focus({preventScroll: true});
   if (range) now.setSelectionRange(...range);
 }
+
+// The attributes of a table row that a click picks: Tab goes to it and Enter picks it too. Space does not,
+// because it plays and pauses the replay (player.js).
+const pickable = pick => ({tabindex: '0', onclick: pick,
+  onkeydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); pick(); } }});
 
 // What a view does before the page leaves it, such as save a field the user typed in: set by the view,
 // run once on the next change of the address, and when the tab closes or reloads.
@@ -309,6 +321,8 @@ async function route() {
   }
 }
 
+const NEWEST = 30;  // the batches the home page lists
+
 async function homeView() {
   const mine = viewNumber;
   crumbs();
@@ -344,11 +358,13 @@ async function homeView() {
     settingsProblem(),
     h('p', {class: 'sub'}, 'Runs of proofmass-check that this page started, in the workspace. ',
       h('a', {href: '#/settings'}, 'Settings'), ' give the Python of each engine and the workspace.'),
-    batches.length ? h('div', {class: 'folders'}, batches.slice(0, 30).map(batchRow))
+    batches.length ? h('div', {class: 'folders'}, batches.slice(0, NEWEST).map(batchRow))
       : h('p', {class: 'empty'}, 'No batch yet. Start one with New batch.'),
+    batches.length > NEWEST ? h('p', {class: 'sub'}, `The ${NEWEST} newest of ${batches.length} batches. `
+      + 'To see an older one, open its folder in the workspace below.') : null,
     h('h2', {}, 'Folders', h('span', {class: 'muted'}, 'results files from anywhere, read only')),
     form, recent, say, list);
-  input.focus();
+  input.focus({preventScroll: true});  // the newest batches, at the top, stay in sight
 }
 
 function folderRow(folder) {
@@ -440,7 +456,7 @@ function folderView(folderId, batch) {
         h('td', {}, h('a', {href: runHref(folderId, r.id)}, r.asset), h('div', {class: 'mono muted'}, r.id)),
         h('td', {}, r.engine, ' ',
           r.engine === 'newton' ? h('span', {class: 'badge', title: NEWTON_NOTE}, 'experimental') : null, ' ',
-          r.settings_differ ? h('span', {class: 'badge', title: SETTINGS_NOTE}, 'settings') : null),
+          settingsBadge(r)),
         cells,
         h('td', {}, result(r)),
         measured ? h('td', {class: 'num'}, marginText(r.worst_margin)) : null,
@@ -471,7 +487,7 @@ function folderView(folderId, batch) {
       h('span', {class: 'fail-text'}, `${c.failed} failed`),
       c.errors ? h('span', {class: 'fail-text'}, `${c.errors} stopped with an error`) : null,
       h('span', {class: 'muted'}, `${seconds(runs.reduce((t, r) => t + (typeof r.seconds === 'number' ? r.seconds : 0), 0))} in all`)),
-    runs.some(r => r.settings_differ) ? banner('Some runs have settings that differ from the spec. They carry the mark "settings".') : null,
+    settingsBanner(runs),
     runs.some(r => (r.engine_cannot_run || []).length)
       ? banner('Some runs did not run every check their asset needs: their engine cannot run it yet. They carry the mark '
         + '"not run", and a pass does not cover those checks. Run them in an engine that can.') : null,
@@ -552,7 +568,7 @@ async function runView(folderId, runId) {
     ['Replay', d.replay ? 'recorded: ▶ in a row of the measurements plays it in the inspector' : 'none (run --replay records one)'],
   ];
   // The inspector of this run's asset, with its engine, variants and floor (docs/gui.md, section 6.5).
-  const inspected = {file: d.file, engine: ['physx', 'newton'].includes(d.engine) ? d.engine : 'physx',
+  const inspected = {file: d.file, engine: PLANNED.includes(d.engine) ? d.engine : PLANNED[0],
     variants: Object.entries(d.variants).map(([k, v]) => `${k}=${v}`), floor: d.settings.floor !== null, run: [folderId, runId]};
   // LOAD, INERTIA and TORQUE run no step, so they have no clip in a replay, and scenarios record none (docs/gui.md, 5.5).
   const scenarioIds = new Set(d.scenarios.map(s => s.id));
@@ -642,7 +658,8 @@ async function compareView(refs) {
       h('td', {class: 'mono'}, `${i + 1}`),
       h('td', {}, h('a', {href: runHref(refs[i][0], refs[i][1])}, r.asset),
         h('div', {class: 'mono muted'}, r.layers_sha256 ? `layers ${r.layers_sha256.slice(0, 16)}` : `file ${r.sha256.slice(0, 16)}`)),
-      h('td', {}, r.engine, ' ', r.engine === 'newton' ? h('span', {class: 'badge', title: NEWTON_NOTE}, 'experimental') : null,
+      h('td', {}, r.engine, ' ', r.engine === 'newton' ? h('span', {class: 'badge', title: NEWTON_NOTE}, 'experimental') : null, ' ',
+        settingsBadge(r),
         h('div', {class: 'mono muted'}, Object.entries(r.variants).map(([n, v]) => `${n}=${v}`).join(' '))),
       h('td', {class: 'mono'}, `${r.tool_version} · spec ${r.spec_version}`),
       h('td', {class: 'mono'}, r.id),
@@ -679,6 +696,7 @@ async function compareView(refs) {
     c.same_spec ? null
       : banner('The runs follow different spec versions. spec.md says that their results are not compared, so the page marks no differences.'),
     differBanner(c),
+    settingsBanner(c.runs),
     c.runs.some(r => r.engine === 'newton') ? banner(NEWTON_NOTE, true) : null,
     runsTable,
     h('div', {class: 'toolbar'}, h('label', {}, h('input', {type: 'checkbox', checked: view.onlyDiffers,
@@ -702,7 +720,7 @@ async function pairView(a, b) {
     const changed = pair.comparison.checks.some(row => row.differs);
     return h('tr', {class: changed ? 'differs' : null},
       h('td', {}, h('a', {href: compareHref([[a, pair.a], [b, pair.b]])}, ra.asset)),
-      h('td', {class: 'mono'}, `${ra.engine} ${ra.tool_version}`, h('br'), `${rb.engine} ${rb.tool_version}`),
+      h('td', {class: 'mono'}, `${ra.engine} ${ra.tool_version} `, settingsBadge(ra), h('br'), `${rb.engine} ${rb.tool_version} `, settingsBadge(rb)),
       ids.map(id => {
         const row = byId[id];
         return h('td', {class: 'c'}, sign(row?.cells[0]?.verdict, row?.cells[0]?.detail), h('br'),
@@ -717,6 +735,7 @@ async function pairView(a, b) {
     h('p', {class: 'sub'}, 'Runs are paired by the SHA-256 of the asset\'s layers (of its root file for results of '
       + 'proofmass-check 0.12.0 and older), with the same engine first. ',
       'In each cell, the upper sign is ', h('b', {}, folderA.name), ' and the lower one ', h('b', {}, folderB.name), '.'),
+    settingsBanner(p.pairs.flatMap(pair => pair.comparison.runs)),
     p.pairs.length ? h('div', {class: 'scroll'}, h('table', {},
       h('thead', {}, h('tr', {}, h('th', {}, 'Asset'), h('th', {}, 'Engine and version'), ids.map(id => h('th', {class: 'c'}, id)), h('th', {}, ''))),
       h('tbody', {}, rows))) : h('p', {class: 'empty'}, 'No asset is in both folders.'),
@@ -925,7 +944,7 @@ async function newBatchView() {
   const draft = JSON.parse(sessionStorage.getItem(DRAFT) || 'null') || {};
   let files = draft.files || [];
   let foundText = draft.found || '';  // what the last search found
-  const name = h('input', {type: 'text', size: 40, value: draft.name ?? 'batch', 'aria-label': 'The name of the batch'});
+  const name = h('input', {type: 'text', size: 40, value: draft.name || '', 'aria-label': 'The name of the batch'});
   const where = h('input', {type: 'text', size: 70, placeholder: 'C:\\assets\\lightwheel', 'aria-label': 'A USD file or a folder',
     value: draft.where || '', oninput: () => saveDraft()});
   const filter = h('input', {type: 'text', placeholder: 'Filter the files', 'aria-label': 'Filter the files',
@@ -953,11 +972,18 @@ async function newBatchView() {
     } catch { /* more files than sessionStorage holds: the form is not kept */ }
   }
   const preview = h('div');
+  const stem = f => f.name.split('/').pop().replace(/\.[^.]+$/, '');  // the name of its folder of results
   const visible = () => files.filter(f => !filter.value || f.name.toLowerCase().includes(filter.value.toLowerCase()));
+
+  // The name of a batch the user gives none: that of its first asset, so that the list of batches tells them apart.
+  function assetsName() {
+    const [first, ...more] = files.filter(f => f.ticked).map(stem);
+    return first ? `${first}${more.length ? ` and ${more.length} more` : ''}` : 'batch';
+  }
 
   function body() {
     return {
-      name: name.value, assets: files.filter(f => f.ticked).map(f => f.path),
+      name: name.value.trim() || assetsName(), assets: files.filter(f => f.ticked).map(f => f.path),
       engines: engineBoxes.filter(e => e.box.checked).map(e => e.name),
       repeats: Number(repeats.value), settle_s: Number(settle.value), floor: floor.checked,
       variants: variants.value.split(/[\s,]+/).filter(Boolean), replay: replayBox.checked,
@@ -967,6 +993,7 @@ async function newBatchView() {
 
   let timer = null;
   function update() {
+    name.placeholder = assetsName();
     saveDraft();
     clearTimeout(timer);
     if (!files.some(f => f.ticked)) {  // the server would answer 400: it needs an asset
@@ -986,7 +1013,7 @@ async function newBatchView() {
   function drawFiles() {
     const shown = visible();
     const ticked = files.filter(f => f.ticked).length;
-    const names = files.filter(f => f.ticked).map(f => f.name.split('/').pop().replace(/\.[^.]+$/, ''));
+    const names = files.filter(f => f.ticked).map(stem);
     const times = new Map();  // by the name in lower case: Windows takes Robot and robot for one folder
     for (const n of names) times.set(n.toLowerCase(), (times.get(n.toLowerCase()) || 0) + 1);
     const twice = [...new Set(names.filter(n => times.get(n.toLowerCase()) > 1))];
@@ -1058,7 +1085,7 @@ async function newBatchView() {
     h('div', {class: 'toolbar'}, h('label', {}, 'Variants', variants), h('span', {class: 'muted'}, 'SET=VALUE, more than one with spaces')),
     h('div', {class: 'toolbar'}, h('label', {}, replayBox, 'Replay'), h('span', {class: 'muted'},
       'record the motion of each check and the force at each joint, to play it in the inspector (--replay). '
-      + 'It made runs in Newton about 20 % longer')),
+      + 'In Newton it adds under 1 % to a run of the test assets')),
     h('div', {class: 'toolbar'}, h('label', {}, scenariosBox, 'Scenarios'), h('span', {class: 'muted'},
       'after the checks, put each wheeled robot on slopes of 5 to 30 deg: the steepest it holds braked and climbs '
       + '(--scenarios). Numbers, judged only against a max_slope the asset gives. Up to 28 more drives of each robot')),
@@ -1079,6 +1106,7 @@ async function newBatchView() {
 
 // --- the inspector: an asset before a run, without an engine (docs/gui.md, sections 5.3, 6.5 and 6.6)
 
+const PLANNED = ['physx', 'newton'];  // the engines inspect gives a plan for
 const inspectHref = spec => `#/inspect/${encodeURIComponent(JSON.stringify(spec))}`;
 const EXPECTED_NOTE = 'This plan is expected, not certain: LOAD decides whether the other checks run, '
   + 'and Newton runs DROP only when it builds a free joint. A run shows the real plan.';
@@ -1154,7 +1182,7 @@ async function inspectView(spec) {
   const mine = viewNumber;
   crumbs(['Inspect', null]);
   fill(main, h('h1', {}, 'Inspect'), h('p', {class: 'status'}, `Reading ${spec.file}. A large stage can take a while.`));
-  const engine = spec.engine || 'physx';
+  const engine = spec.engine || PLANNED[0];
   const marks = {};
   let runName = null;
   let r = null;  // the run's details, when the inspector opened from a run
@@ -1255,10 +1283,13 @@ async function inspectView(spec) {
   const sets = Object.entries(d.variant_sets);
   const byPath = Object.fromEntries(d.bodies.map(b => [b.path, b.name]));
   const moving = d.joints.filter(j => j.kind !== 'fixed');
-  const marked = Object.values(marks).filter(m => m === 'fail').length;
+  const marked = d.joints.filter(j => marks[j.name] === 'fail').length;
+  // A check can fail on the whole asset, as DRIVE does, and then no joint has a mark.
+  const failed = r ? Object.keys(r.verdicts).filter(id => r.verdicts[id] === 'FAIL') : [];
+  const outcome = r && r.error ? 'stopped with an error' : failed.length ? `${failed.join(', ')} failed` : 'no check failed';
 
   const jointRows = d.joints.map(j => {
-    const row = h('tr', {class: j.kind === 'fixed' ? 'muted' : null, onclick: () => pick(j.name), title: j.prim},
+    const row = h('tr', {class: j.kind === 'fixed' ? 'muted' : null, ...pickable(() => pick(j.name)), title: j.prim},
       h('td', {class: 'mono'}, marks[j.name] ? sign(marks[j.name] === 'fail' ? 'FAIL' : 'PASS',
         marks[j.name] === 'fail' ? 'a measurement of this joint failed' : 'close to a limit') : null, ' ', j.name),
       h('td', {}, j.kind, j.d6 ? h('div', {class: 'muted'}, `axis of ${j.d6}`) : null),
@@ -1306,7 +1337,7 @@ async function inspectView(spec) {
   const unique = values => [...new Set(values)].join(', ');
   const bodyTableRows = d.bodies.map(b => {
     const own = collidersOf.get(b.path) || [];
-    const row = h('tr', {onclick: () => markBody(b.path), title: b.path},
+    const row = h('tr', {...pickable(() => markBody(b.path)), title: b.path},
       h('td', {class: 'mono'}, b.name, b.path === d.root_body ? h('span', {class: 'muted'}, ' root') : null),
       h('td', {class: 'num'}, b.mass === null ? h('span', {class: 'muted'}, 'the engine computes it') : `${number(b.mass)} kg`),
       h('td', {class: 'num'}, b.density ? `${number(b.density)} kg/m³` : ''),
@@ -1345,7 +1376,7 @@ async function inspectView(spec) {
   if (d.prims) tree = makePrimTree(d, pickPrim, {all: spec.all, find: spec.find}, keepInAddress);
 
   fill(main,
-    h('h1', {}, d.name, h('span', {class: 'seg'}, ['physx', 'newton'].map(e =>
+    h('h1', {}, d.name, h('span', {class: 'seg'}, PLANNED.map(e =>
       h('a', {class: e === engine ? 'on' : null, href: inspectHref({...spec, engine: e})}, e)))),
     h('p', {class: 'sub'}, h('span', {class: 'mono'}, d.file)),
     h('p', {class: 'sub'}, `${d.bodies.length} bodies · ${moving.length} moving joint${moving.length === 1 ? '' : 's'} · `,
@@ -1355,8 +1386,10 @@ async function inspectView(spec) {
       typeof d.floor === 'number' ? `floor at ${(d.floor * 1000).toFixed(1)} mm` : 'no floor',
       sets.length ? ` · variants ${Object.entries(d.variants).map(([k, v]) => `${k}=${v}`).join(' ') || 'none selected'}` : ''),
     sets.length ? h('p', {class: 'sub'}, 'Variant sets: ', sets.map(([k, vs]) => `${k} (${vs.join(', ')})`).join('; ')) : null,
-    runName ? banner(`Joints are marked by the measurements of the run ${runName}: ${marked} failed. `
-      + 'Red: a measurement failed. Amber: it passed close to its limit.', true) : null,
+    runName ? banner(`The run ${runName}: ${outcome}. `
+      + `Its measurements mark the joints: ${marked} with one that failed (red), and in amber those that passed close to a limit.`, true) : null,
+    r && !PLANNED.includes(r.engine) ? banner(`The run is from ${r.engine}. This page has a plan for ${PLANNED.join(' and ')} only, `
+      + `so the plan below is the one for ${engine}.`, true) : null,
     h('div', {class: 'toolbar'}, lookSwitch, lookNote),
     slot,
     h('p', {class: 'sub'}, 'Drag to turn, Shift+drag to move, the wheel to zoom, double-click to reset. '
@@ -1419,8 +1452,11 @@ async function inspectView(spec) {
   viewer = makeViewer(canvas, d, marks, pick);
   viewer.setLook(look);
   loadMeshes();  // not awaited: the replay below reads at the same time
-  const kept = tree && spec.prim && d.prims.find(p => p.path === spec.prim);
-  if (kept) { tree.select(kept.path); pickPrim(kept); }
+  const pickPath = path => {
+    const prim = tree && path && d.prims.find(p => p.path === path);
+    if (prim) { tree.select(prim.path); pickPrim(prim); }
+  };
+  pickPath(spec.prim);
 
   // The replay of the run, when it has one (docs/gui.md, section 6.11). The page reads replay.bin whole.
   if (r && r.replay) {
@@ -1429,8 +1465,10 @@ async function inspectView(spec) {
       const res = await api(`/api/replay?folder=${encodeURIComponent(spec.run[0])}&run=${encodeURIComponent(spec.run[1])}`);
       const replay = parseReplay(await res.arrayBuffer());
       if (mine !== viewNumber) return;
+      const picked = address.prim;  // the player marks the joint of its first clip: the user's own pick stays
       fill(playerBox, makePlayer({replay, viewer, inspect: d, run: r, select: mark, follow: f => { onMark = f; },
         play: spec.play, alive: () => mine === viewNumber}));
+      pickPath(picked);
     } catch (e) {
       if (mine === viewNumber) fill(playerBox, banner(`The replay cannot be shown: ${e.message}`));
     }
