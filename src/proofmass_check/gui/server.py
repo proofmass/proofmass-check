@@ -8,6 +8,7 @@ same browser cannot use the API. The server also checks the Host header, which s
 and the Origin header, and it sends no CORS headers (docs/gui.md, section 4.2).
 """
 
+import contextlib
 import hmac
 import ipaddress
 import json
@@ -133,8 +134,11 @@ class App:
             self.folders.pop(folder_id, None)
 
     def remember(self, path: Path) -> None:
-        """Put a folder the user opened first among the recent folders of the settings file."""
-        with self.settings_lock:
+        """Put a folder the user opened first among the recent folders of the settings file.
+
+        A settings file that cannot be read stays as it is, and the folder opens all the same.
+        """
+        with self.settings_lock, contextlib.suppress(gui_settings.SettingsError):
             found = gui_settings.load(self.settings_path)  # the file's own workspace, not this session's
             found.recent = [str(path), *(p for p in found.recent if p != str(path))][:RECENT]
             gui_settings.save(found, self.settings_path)
@@ -177,6 +181,7 @@ class App:
             "checks": dict(runs.TITLES),  # what each check and scenario does, for the column headers
             "folders": [self.folder_json(folder_id) for folder_id in list(self.folders)],
             "recent": self.recent(),
+            "settings_problem": gui_settings.problem(self.settings_path),  # why the settings file is not used, or None
             "can_pick": self.can_pick,
         }
 
@@ -403,7 +408,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not workspace:
                     raise ApiError(HTTPStatus.BAD_REQUEST, "give the workspace folder")
                 found.workspace = workspace
-            gui_settings.save(found, self.app.settings_path)
+            try:
+                gui_settings.save(found, self.app.settings_path)
+            except gui_settings.SettingsError as e:
+                raise ApiError(HTTPStatus.CONFLICT, str(e)) from None
         return self._settings()
 
     def _check_python(self, body: dict) -> dict:

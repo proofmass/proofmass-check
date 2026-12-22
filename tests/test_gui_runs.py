@@ -218,6 +218,39 @@ def test_compare_a_run_that_stopped_with_one_that_finished():
     assert all(row["differs"] and row["cells"][1] is None for row in c["checks"])
 
 
+def _changed(run: runs.Run, variants=None, **settings) -> runs.Run:
+    run.data["settings"] |= settings
+    if variants is not None:
+        run.data["asset"]["variants"] = variants
+    return run
+
+
+def test_compare_names_what_else_differs():
+    """Two changes at once: a different result does not show which of them made it."""
+    physx, newton = _run("physx.json"), _run("newton.json", engine="newton")
+    assert runs.compare([physx, _run("again.json")])["differ_in"] == []
+    assert runs.compare([physx, newton])["differ_in"] == ["the engine"]
+    physx = _changed(_run("physx.json"), {"Physics": "PhysX"})
+    newton = _changed(
+        _run("newton.json", engine="newton", tool="0.3.0"), {"Physics": "MuJoCo"}, settle_s=3.0, floor=None
+    )
+    assert runs.compare([physx, newton])["differ_in"] == [
+        "the engine",
+        "the variants",
+        "the settings (settle_s, floor)",
+        "the version of proofmass-check",
+    ]
+
+
+def test_compare_counts_only_what_a_run_records():
+    """A run that stopped has no variants or settings, and an older tool version can lack a setting."""
+    run = _changed(_run("arm.json"), {"Physics": "PhysX"}, a_new_setting=1)
+    stopped = runs.Run("e.json", Path("e.json"), error_results(sha="a" * 64))
+    assert runs.compare([run, stopped, _run("older.json")])["differ_in"] == []
+    other = _changed(_run("other.json"), {"Physics": "MuJoCo"})
+    assert runs.compare([stopped, run, other])["differ_in"] == ["the variants"]
+
+
 def test_compare_measurements():
     first = _run("1.json", measurements={"HOLD": [measured("elbow", 0.2 * ONE_DEG, ONE_DEG, True)]})
     second = _run("2.json", measurements={"HOLD": [measured("elbow", 1.5 * ONE_DEG, ONE_DEG, False)]})

@@ -291,13 +291,14 @@ def _assets_problem(assets: list[Path]) -> str | None:
     """Why the assets cannot run, or None.
 
     With several assets, each gets a folder with the name of its file. So two files of one name,
-    in different folders, would write to the same place: run them one at a time.
+    in different folders, would write to the same place: run them one at a time. So would "Robot"
+    and "robot" on Windows, and a batch must run the same on every system.
     """
     missing = [str(a) for a in assets if not a.is_file()]
     if missing:
         return f"no file {', '.join(missing)}"
-    names = [a.stem for a in assets]
-    twice = sorted({n for n in names if names.count(n) > 1})
+    names = [a.stem.lower() for a in assets]
+    twice = sorted({a.stem for a in assets if names.count(a.stem.lower()) > 1})
     if len(assets) > 1 and twice:
         return f"several assets have the same file name ({', '.join(twice)}): run them one at a time"
     return None

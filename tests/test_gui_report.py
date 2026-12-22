@@ -78,6 +78,12 @@ def test_csv_text_never_runs_as_a_formula():
     data = results(details={"LOAD": '=HYPERLINK("http://example.com")'}, file="C:\\=evil.usda")
     row = _rows(report.to_csv([_run("arm.json", data)]))[0]
     assert row["detail"].startswith("'=") and row["asset"] == "'=evil"
+    data = results(
+        details={"LOAD": "-2+3+cmd|' /C calc'!A0"}, measurements={"HOLD": [measured("elbow", -0.5, 1.0, True)]}
+    )
+    rows = _rows(report.to_csv([_run("arm.json", data)]))
+    assert rows[0]["detail"].startswith("'-2+3")
+    assert rows[-1]["value"] == "-0.5"  # a number stays a number
 
 
 def test_html_escapes_the_text_of_results_files():

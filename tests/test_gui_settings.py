@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 import sys
 
+import pytest
+
 from proofmass_check import engines
 from proofmass_check.gui import settings
 
@@ -31,6 +33,42 @@ def test_a_settings_file_that_cannot_be_read(tmp_path):
     assert settings.load(path).recent == ["C:/results", "D:/runs"]
     path.write_text('{"recent": "C:/results"}', encoding="utf-8")
     assert settings.load(path).recent == []
+
+
+def test_a_settings_file_with_a_byte_order_mark(tmp_path):
+    """As PowerShell 5.1 and some editors save it. In 0.19.0 and older, the page took it for an empty file."""
+    path = tmp_path / "gui.json"
+    path.write_text('{"pythons": {"newton": "py"}, "workspace": "D:/zażółć"}', encoding="utf-8-sig")
+    assert settings.problem(path) is None
+    assert settings.load(path).pythons == {"newton": "py"} and settings.load(path).workspace == "D:/zażółć"
+
+
+@pytest.mark.parametrize(
+    ("written", "why"),
+    [
+        (b'{"pythons": {"newton": "py"},}', "not valid JSON: "),
+        ('{"workspace": "D:/zażółć"}'.encode("cp1250"), "its text is not UTF-8"),
+        ('{"workspace": "D:/runs"}'.encode("utf-16"), "its text is not UTF-8"),
+        (b'["D:/runs"]', "not a JSON object"),
+    ],
+)
+def test_a_settings_file_that_cannot_be_read_is_not_written_over(tmp_path, written, why):
+    path = tmp_path / "gui.json"
+    path.write_bytes(written)
+    assert settings.load(path) == settings.GuiSettings()
+    assert why in settings.problem(path) and str(path) in settings.problem(path)
+    with pytest.raises(settings.SettingsError, match="cannot be read"):
+        settings.save(settings.GuiSettings(), path)
+    assert path.read_bytes() == written
+
+
+def test_no_settings_file_or_an_empty_one_is_no_problem(tmp_path):
+    path = tmp_path / "gui.json"
+    assert settings.problem(path) is None
+    path.write_text("\n", encoding="utf-8")
+    assert settings.problem(path) is None
+    settings.save(settings.GuiSettings(workspace="D:/runs"), path)
+    assert settings.load(path).workspace == "D:/runs"
 
 
 def test_a_python_from_the_environment(tmp_path, monkeypatch):

@@ -49,14 +49,38 @@ def env_python(engine: str) -> str:
     return os.environ.get(PYTHON_ENV.get(engine, ""), "").strip().strip('"')
 
 
-def load(path: Path) -> GuiSettings:
-    """The settings in the file, or the defaults when there is no file or it cannot be read."""
+class SettingsError(Exception):
+    """The settings file is there but cannot be read, so save() does not write over it."""
+
+
+def _read(path: Path) -> tuple[dict, str | None]:
+    """The data in the file, and why it cannot be read, or None. No file, or an empty one, is no problem."""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return GuiSettings()
-    if not isinstance(data, dict):
-        return GuiSettings()
+        text = path.read_text(encoding="utf-8-sig")  # an editor on Windows can put a BOM first
+        data = json.loads(text) if text.strip() else {}
+    except FileNotFoundError:
+        return {}, None
+    except json.JSONDecodeError as e:
+        return {}, f"not valid JSON: {e.msg}, line {e.lineno}"
+    except UnicodeDecodeError:
+        return {}, "its text is not UTF-8"
+    except OSError as e:
+        return {}, str(e)
+    return (data, None) if isinstance(data, dict) else ({}, "not a JSON object")
+
+
+def problem(path: Path) -> str | None:
+    """Why the settings file cannot be read, for the user to correct it, or None."""
+    why = _read(path)[1]
+    return why and (
+        f"The settings file {path} cannot be read ({why}), so the page uses the default settings and saves none. "
+        "Correct the file, or delete it to start with new settings."
+    )
+
+
+def load(path: Path) -> GuiSettings:
+    """The settings in the file, or the defaults when there is no file or it cannot be read (problem())."""
+    data = _read(path)[0]
     pythons = data.get("pythons", {})
     settings = GuiSettings(
         pythons={k: str(v) for k, v in pythons.items() if k in engines.ENGINES} if isinstance(pythons, dict) else {}
@@ -69,6 +93,10 @@ def load(path: Path) -> GuiSettings:
 
 
 def save(settings: GuiSettings, path: Path) -> None:
+    """Write the file. SettingsError when the one there cannot be read: it can hold paths the user typed."""
+    why = problem(path)
+    if why:
+        raise SettingsError(why)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(asdict(settings), indent=2) + "\n", encoding="utf-8")
 
