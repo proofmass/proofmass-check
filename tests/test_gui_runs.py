@@ -25,6 +25,9 @@ def test_scan_finds_results_by_their_content_not_their_name(tmp_path):
     write(tmp_path, "g2/physx/results.json", results("g2"))
     write(tmp_path, "g2/newton_results.json", results("g2", engine="newton"))
     write(tmp_path, "g2/validator.json", {"passed": True})  # another tool's JSON: not a problem
+    write(
+        tmp_path, "g2/inspect.json", {"tool": results()["tool"], "name": "g2", "plan": []}
+    )  # inspect --out: nor is it
     write(tmp_path, "g2/notes.txt", "not JSON")
     write(tmp_path, ".venv/results.json", results("hidden"))  # tools live in folders that start with "."
     folder = runs.scan(tmp_path)

@@ -3,7 +3,8 @@
 'use strict';
 /* What the GUI's page does, run in Node without a browser: `node tests/gui_page.js <scenario>`, which
    test_gui_page.py calls for each scenario. The page's scripts run as they are, on a small stand-in for the
-   DOM and for the server. It has no layout and no CSS, so how the page looks needs a real browser. */
+   DOM and for the server. It has no layout and no CSS, and a canvas only remembers the text drawn on it, so how
+   the page looks needs a real browser. */
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -14,23 +15,59 @@ const STATIC = path.join(__dirname, '..', 'src', 'proofmass_check', 'gui', 'stat
 
 class Node {}
 
+let focused = null;  // the element that has the focus, and how it got it
+const MATCHES = {  // the selectors the page uses
+  '.scroll': e => e.className.split(' ').includes('scroll'),
+  '[aria-label]': e => 'aria-label' in e.attrs,
+  'tr.picked': e => e.tag === 'tr' && e.className.split(' ').includes('picked'),
+};
+
 class Element extends Node {
-  constructor(tag) { super(); Object.assign(this, {tag, className: '', value: '', checked: false, disabled: false}); this.attrs = {}; this.children = []; this.listeners = {}; }
+  constructor(tag) {
+    super();
+    Object.assign(this, {tag, className: '', value: '', checked: false, disabled: false, hidden: false, clientWidth: 600, clientHeight: 300,
+      attrs: {}, children: [], listeners: {}, style: {}, drawn: []});
+  }
   setAttribute(name, value) { this.attrs[name] = value; if (name === 'disabled') this.disabled = true; }
   getAttribute(name) { return this.attrs[name] ?? null; }
   addEventListener(name, run) { (this.listeners[name] ||= []).push(run); }
-  fire(name) { for (const run of this.listeners[name] || []) run({target: this, preventDefault() {}}); }
+  fire(name, more) {
+    const event = {target: this, currentTarget: this, preventDefault() {}, stopPropagation() {}, ...more};
+    for (const run of this.listeners[name] || []) run(event);
+  }
   click() { if (!this.disabled) this.fire('click'); }  // as a browser does: a disabled button takes no click
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.children = children; }
-  focus() {}
+  prepend(...children) { this.children.unshift(...children); }
+  focus(options) { focused = {element: this, options}; }
+  scrollIntoView() {}
+  contains(other) { return other === this || this.all().includes(other); }
+  querySelectorAll(selector) { return this.all().filter(MATCHES[selector]); }
+  querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+  get classList() {
+    const toggle = (name, on) => {
+      const names = new Set(this.className.split(' ').filter(Boolean));
+      if (on ?? !names.has(name)) names.add(name); else names.delete(name);
+      this.className = [...names].join(' ');
+    };
+    return {toggle, add: name => toggle(name, true), remove: name => toggle(name, false)};
+  }
+  // A 2D context that keeps its state, as a canvas does, and each text drawn with the alignment it had.
+  getContext() {
+    this.context ||= new Proxy({textAlign: 'start'}, {get: (now, name) => name in now ? now[name]
+      : name === 'fillText' ? words => this.drawn.push({words, align: now.textAlign})
+        : name === 'measureText' ? () => ({width: 10}) : () => {}});
+    return this.context;
+  }
   get textContent() { return this.children.map(c => (c instanceof Node ? c.textContent : c)).join(''); }
   set textContent(text) { this.children = [String(text)]; }
   all() { return this.children.filter(c => c instanceof Node).flatMap(c => [c, ...c.all()]); }
 }
 
-/* Open the page at an address. server: {'/api/path': body => the answer, or an Error for a request that fails}.
-   A path in `held` waits until release() is called, as a slow server. */
+class Observer { observe() {} }
+
+/* Open the page at an address. server: {'/api/path': body => the answer, an ArrayBuffer for a file, or an Error for
+   a request that fails}. A path in `held` waits until release() is called, as a slow server. */
 function open(hash, server) {
   const ids = {main: new Element('main'), crumbs: new Element('nav'), version: new Element('span')};
   const stored = new Map();
@@ -48,12 +85,17 @@ function open(hash, server) {
     const answer = (server[name] || (() => new Error(`no ${name} in this test`)))(options.body && JSON.parse(options.body));
     if (page.held.has(name)) await new Promise(go => page.held.get(name).push(go));
     const failed = answer instanceof Error;
-    return {ok: !failed, status: failed ? 400 : 200, statusText: '', json: async () => (failed ? {error: answer.message} : structuredClone(answer))};
+    return {ok: !failed, status: failed ? 400 : 200, statusText: '', arrayBuffer: async () => answer,
+      json: async () => (failed ? {error: answer.message} : structuredClone(answer))};
   };
-  const window = {addEventListener: (name, run) => (listeners[name] ||= []).push(run), scrollTo() {}};
+  const window = {addEventListener: (name, run) => (listeners[name] ||= []).push(run), scrollTo() {}, devicePixelRatio: 1};
   const context = vm.createContext({
     window, location, fetch, Node, URLSearchParams, setTimeout, clearTimeout, setInterval, clearInterval,
-    document: {getElementById: id => ids[id], createElement: tag => new Element(tag), activeElement: null},
+    TextDecoder, ArrayBuffer, Uint8Array, Float32Array, DataView, IntersectionObserver: Observer, ResizeObserver: Observer,
+    requestAnimationFrame: () => 1, cancelAnimationFrame() {}, getComputedStyle: () => ({getPropertyValue: () => '#888888'}),
+    history: {state: null, replaceState: (_state, _title, to) => { address = to; }},
+    document: {getElementById: id => ids[id], createElement: tag => new Element(tag), addEventListener() {}, removeEventListener() {},
+      get activeElement() { return focused && focused.element; }},
     sessionStorage: {getItem: k => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, v), removeItem: k => stored.delete(k)},
   });
   const scripts = [...fs.readFileSync(path.join(STATIC, 'index.html'), 'utf8').matchAll(/<script src="([^"]+)"/g)];
@@ -68,6 +110,8 @@ function open(hash, server) {
     banners: () => ids.main.all().filter(e => e.className.startsWith('banner')),
     button: text => ids.main.all().find(e => e.tag === 'button' && e.textContent.startsWith(text)),
     labelled: text => ids.main.all().find(e => (e.attrs['aria-label'] || '').startsWith(text)),
+    row: text => ids.main.all().find(e => e.tag === 'tr' && e.attrs.tabindex && e.textContent.includes(text)),
+    run: code => vm.runInContext(code, context),
     ticked: () => JSON.parse(vm.runInContext('JSON.stringify([...selected].map(refOf))', context)),
   });
 }
@@ -83,6 +127,45 @@ const SETTINGS = {workspace: 'C:/ws', workspace_for_session: false, file: 'C:/gu
   engines: [{name: 'newton', needs: 'Newton', python: 'python', env: null}]};
 const compared = differ_in => ({runs: [run('1.json'), run('2.json', 'newton')], same_asset: true, by_layers: true, same_spec: true,
   differ_in, checks: [], measurements: []});
+
+// An arm of one joint, as inspect gives it, and its run in an engine, with a replay of two clips of the joint and
+// one of the whole asset.
+const POSE = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]];
+const link = (name, more) => ({name, path: `/arm/${name}`, pose: POSE, mass: 1, density: null, com: null, inertia: null, colliders: 1, ...more});
+const ARM = {name: 'arm', file: 'C:/arm.usda', sha256: 'a'.repeat(64), layers_sha256: 'b'.repeat(64), tool: {version: '0.19.0'},
+  bodies: [link('base', {spheres: [{centre: [0, 0, 0], radius: 0.1}]}), link('fore')], root_body: '/arm/base', world_fixed: [], held: false,
+  articulated: true, floor: 0, default_friction: 0.5, variants: {}, variant_sets: {}, plan: [], notes: [], sites: [], wheeled: null, derived_mobile: null,
+  render_meshes: {missing: 'none in this test'},
+  prims: ['/arm', '/arm/base', '/arm/fore', '/arm/elbow'].map(path => ({path, type: 'Xform', schemas: ['PhysicsRigidBodyAPI'], attributes: {}, relationships: {}})),
+  joints: [{name: 'elbow', prim: '/arm/elbow', kind: 'revolute', body0: '/arm/base', body1: '/arm/fore', pivot: [0, 0, 0], direction: [0, 0, 1],
+    lower: -1, upper: 1, rest: 0, limited: true, driven: true, pushed: false, drive: null, speed_limit: null, mimic: null, d6: null,
+    carried_mass: 1, carried_centre: null, lever: null, gravity_load: null}]};
+const measured = (check, subject, ok) => ({check, subject, ok, case: '', quantity: 'error', margin: ok ? 0.1 : 2, bound: 'max', limit: 1,
+  shown_value: '1', shown_unit: 'deg', shown_limit: '1'});
+const details = (engine, more) => ({...run('1.json', engine), file: 'C:/arm.usda', layers: [], settings: {}, notes: [], checks: [], scenarios: [],
+  measurements: [], replay: false, ...more});
+const inspecting = `#/inspect/${encodeURIComponent('{"file":"C:/arm.usda","engine":"physx","run":["f1","1.json"]}')}`;
+const inspected = more => ({'/api/state': () => state(), '/api/inspect': () => ARM, '/api/run': () => details('physx', more)});
+
+/* A replay.bin of two frames a clip (docs/gui.md, section 5.5). The elbow has a force only where forces says so. */
+function replayFile(clips) {
+  const width = 1 + 7 * ARM.bodies.length + 1;
+  const header = {engine: 'physx', bodies: ARM.bodies.map(b => b.path), joints: ['elbow'], clips: clips.map((c, i) => ({check: 'HOLD', subject: 'elbow',
+    case: '', attempt: '', operation: 'settle', ok: true, floor: null, ...c, frames: 2, offset: 2 * width * i}))};
+  let text = JSON.stringify(header);
+  text += ' '.repeat((4 - (new TextEncoder().encode(text).length % 4)) % 4);
+  const head = new TextEncoder().encode(text);
+  const file = new ArrayBuffer(16 + head.length + 4 * 2 * width * clips.length);
+  new Uint8Array(file).set(new TextEncoder().encode('PMREPLAY'));
+  new DataView(file).setUint32(8, 2, true);
+  new DataView(file).setUint32(12, head.length, true);
+  new Uint8Array(file).set(head, 16);
+  const values = new Float32Array(file, 16 + head.length);
+  clips.forEach((c, i) => [0, 1].forEach(k => {
+    values.set([k, ...ARM.bodies.flatMap(() => [0, 0, 0, 1, 0, 0, 0]), c.force ?? NaN], (2 * i + k) * width);
+  }));
+  return file;
+}
 
 const SCENARIOS = {
   async a_slow_page_does_not_draw_over_the_next() {
@@ -189,6 +272,137 @@ const SCENARIOS = {
       await page.go(at);
       assert.equal(page.banners()[0]?.textContent, 'The settings file cannot be read', at);
     }
+  },
+
+  async the_home_page_opens_at_its_top_and_counts_the_batches() {
+    let count = 31;
+    const batch = i => ({id: `b${i}`, name: `b${i}`, created: '', state: 'done', engines: [], assets: [], runs: [], path: `C:/b${i}`});
+    const page = open('#/', {'/api/state': () => state(), '/api/batches': () => Array.from({length: count}, (_, i) => batch(i))});
+    await page.settle();
+    assert.equal(focused.options?.preventScroll, true);  // the field is below the batches
+    assert.match(page.main.textContent, /The 30 newest of 31 batches/);
+    count = 30;
+    await page.go('#/x');
+    await page.go('#/');
+    assert.doesNotMatch(page.main.textContent, /newest of/);
+  },
+
+  async a_batch_with_no_name_takes_that_of_its_assets() {
+    const files = ['a/arm.usda', 'b/hand.v2.usda'].map(name => ({name, path: `C:/${name}`, size: 1}));
+    const names = [];
+    const page = open('#/new', {'/api/state': () => state(), '/api/settings': () => SETTINGS, '/api/usd-files': () => ({root: 'C:/', files}),
+      '/api/batches': body => { names.push(body.name); return new Error('not in this test'); }});
+    await page.settle();
+    page.main.all().find(e => e.tag === 'form').fire('submit');
+    await page.settle();
+    const start = async () => { page.button('Start the batch').click(); await page.settle(); };
+    page.button('Tick the files shown').click();
+    await start();
+    page.labelled('The name of the batch').value = 'nightly';
+    await start();
+    assert.deepEqual(names, ['arm and 1 more', 'nightly']);
+  },
+
+  async a_comparison_marks_settings_that_are_not_the_specs() {
+    const answer = compared(['the engine']);
+    answer.runs[1].settings_differ = true;
+    const page = open(`#/compare/${encodeURIComponent('[["f1","1.json"],["f1","2.json"]]')}`, {'/api/state': () => state([folder('f1'), folder('f2')]),
+      '/api/compare': () => answer, '/api/pair': () => ({pairs: [{a: '1.json', b: '2.json', comparison: answer}], only_a: [], only_b: []})});
+    for (const at of [page.hash(), '#/pair/f1/f2']) {
+      await page.go(at);
+      assert.ok(page.banners().some(b => b.textContent.startsWith('Some runs have settings that differ from the spec.')), at);
+      assert.equal(page.main.all().filter(e => e.className === 'badge' && e.textContent === 'settings').length, 1, at);
+    }
+  },
+
+  async the_inspector_says_what_the_run_failed() {
+    let more = {verdicts: {HOLD: 'PASS', DRIVE: 'FAIL'}, measurements: [measured('DRIVE', '', false), measured('HOLD', 'elbow', true)]};
+    const page = open(inspecting, {...inspected(), '/api/run': () => details('mujoco', more)});
+    const banner = async start => {
+      await page.go('#/x');
+      await page.go(inspecting);
+      return page.banners().map(b => b.textContent).find(text => text.startsWith(start));
+    };
+    // DRIVE measures the whole asset, so no joint has its mark.
+    assert.match(await banner('The run arm'), /^The run arm · mujoco: DRIVE failed\. .*: 0 with one that failed/);
+    assert.match(await banner('The run is from'), /^The run is from mujoco\. .* the one for physx\.$/);
+    more = {verdicts: {HOLD: 'FAIL'}, measurements: [measured('HOLD', 'elbow', false)]};
+    assert.match(await banner('The run arm'), /: HOLD failed\. .*: 1 with one that failed/);
+    more = {verdicts: {HOLD: 'PASS'}};
+    assert.match(await banner('The run arm'), /: no check failed\./);
+    more = {verdicts: {}, error: 'the engine stopped'};
+    assert.match(await banner('The run arm'), /: stopped with an error\./);
+  },
+
+  async the_rows_of_the_inspector_take_the_keyboard() {
+    const page = open(inspecting, inspected());
+    await page.settle();
+    const picked = text => page.row(text).className.includes('picked');
+    page.row('elbow').fire('keydown', {key: ' '});  // Space plays and pauses the replay
+    assert.equal(picked('elbow'), false);
+    page.row('elbow').fire('keydown', {key: 'Enter'});
+    assert.equal(picked('elbow'), true);
+    const body = page.main.all().filter(e => e.tag === 'tr' && e.attrs.title === '/arm/fore')[0];
+    assert.equal(body.attrs.tabindex, '0');
+    body.fire('keydown', {key: 'Enter'});
+    assert.ok(body.className.includes('picked') && !picked('elbow'));
+  },
+
+  async the_next_clip_is_the_next_one_in_the_list() {
+    const file = replayFile([{case: 'a', ok: false}, {case: 'b'}, {case: 'c', ok: false}]);
+    const page = open(inspecting, {...inspected({replay: true}), '/api/replay': () => file});
+    await page.settle();
+    const now = () => page.main.all().find(e => e.className === 'clip-title').textContent.slice(-1);
+    const click = text => page.main.all().find(e => e.tag === 'a' && e.textContent.startsWith(text)).click();
+    assert.equal(now(), 'a');
+    page.labelled('Next clip').click();
+    assert.equal(now(), 'b');
+    click('Not ok');  // b is not in this list: its neighbours are
+    page.labelled('Next clip').click();
+    assert.equal(now(), 'c');
+    page.labelled('Next clip').click();
+    assert.equal(now(), 'c');
+    page.labelled('Previous clip').click();
+    assert.equal(now(), 'a');
+    const row = page.main.all().filter(e => e.tag === 'tr' && e.attrs.title === 'settle: play this clip')[1];
+    row.focus();
+    row.fire('keydown', {key: 'Enter'});
+    assert.equal(now(), 'c');
+    assert.ok(focused.element !== row && focused.element.className === 'picked');  // the list is drawn again
+  },
+
+  async a_reload_keeps_the_prim_picked_beside_a_replay() {
+    const file = replayFile([{case: 'a', force: 2}]);
+    const server = {...inspected({replay: true}), '/api/replay': () => file};
+    const row = (page, path) => page.main.all().find(e => e.tag === 'tr' && e.attrs.title === path);
+    const picked = (page, path) => row(page, path).className.includes('picked');
+    const page = open(inspecting, server);
+    await page.settle();
+    assert.ok(picked(page, '/arm/elbow'));  // no pick yet: the joint of the first clip
+    row(page, '/arm/fore').click();
+    assert.match(decodeURIComponent(page.hash()), /"prim":"\/arm\/fore"/);
+    const again = open(page.hash(), server);
+    await again.settle();
+    assert.ok(picked(again, '/arm/fore') && !picked(again, '/arm/elbow'));
+  },
+
+  async a_note_after_a_chart_is_not_cut_off() {
+    const file = replayFile([{case: 'a', force: 2}, {case: 'b'}]);
+    const page = open(inspecting, {...inspected({replay: true}), '/api/replay': () => file});
+    await page.settle();
+    const chart = page.labelled('The force at the chosen joint');
+    assert.ok(chart.drawn.some(t => t.words === '0 s'));  // the chart of the first clip
+    page.labelled('Next clip').click();
+    assert.deepEqual(chart.drawn.at(-1), {words: 'The engine gave no force for this joint.', align: 'left'});
+  },
+
+  async cylinders_are_drawn_when_the_hulls_are_too_many() {
+    const page = open('#/', {'/api/state': () => state(), '/api/batches': () => []});
+    const triangles = count => page.run(`makeViewer(document.createElement('canvas'), {joints: [], sites: [], floor: null, bodies: [{path: '/b', name: 'b',
+      pose: ${JSON.stringify(POSE)}, hulls: [{points: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], triangles: Array(${count}).fill([0, 1, 2])}],
+      cylinders: [{centre: [0, 0, 0], axis: [0, 0, 1], radius: 0.1, height: 0.1}]}]}, {}, () => {}).counts.triangles`);
+    assert.equal(triangles(10), 10 + 64);
+    assert.equal(triangles(100001), 64);  // the view then says: only spheres, cylinders and joints
   },
 };
 
