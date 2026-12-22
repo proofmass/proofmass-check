@@ -1,0 +1,91 @@
+/* SPDX-FileCopyrightText: 2026 Paweł Kikta
+   SPDX-License-Identifier: Apache-2.0 */
+
+/* The look of Proofmass in one file: the colours, the type and the parts that the pages share. The GUI loads it
+   before app.css, and the HTML report carries it before its own rules (report.py). A colour is written only here,
+   and the other styles use its name. tests/test_gui_static.py checks that, and the contrast of the text. */
+
+/* The colours of the reports on proofmass.com: ash paper, white tables, one safety orange. --accent is that orange
+   as text and lines, --fill as a surface, with --on-fill on it. */
+:root{
+  --bg:#F4F4F1; --raised:#FFFFFF; --sunk:#ECEBE7; --line:#D3D3CF; --grid:#DCDBD6;
+  --fg:#141414; --muted:#474744; --dim:#5F5E5A;
+  --accent:#AE4207; --fill:#E85D0E; --on-fill:#141414;
+  --ok:#1E6B34; --ok-bg:#E3EFE4; --bad:#A3221B; --bad-bg:#F6E1DE; --warn:#8A5300; --warn-bg:#F5EAD6;
+  --part:#C9C7C1; --collider:#2F5F9A; --ax-x:#C8302A; --ax-y:#2E8B3E; --ax-z:#2F5FBF;  /* the 3D view */
+  --shadow:0 8px 28px rgba(20,20,20,.18);
+  --sans:"Archivo",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
+  color-scheme:light;
+}
+
+*,*::before,*::after{box-sizing:border-box;border-radius:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+::selection{background:var(--fill);color:var(--on-fill)}
+h1,h2,h3,p,ul,dl,pre{margin:0}
+a{color:var(--fg);text-decoration-color:var(--accent);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Type: Archivo, narrower and heavier in the titles. IBM Plex Mono for codes and values */
+h1{font-size:28px;line-height:1.1;font-weight:800;font-stretch:76%;overflow-wrap:anywhere}
+h2{font-size:18px;line-height:1.2;font-weight:700;font-stretch:90%;overflow-wrap:anywhere}
+h3{font-size:15px;font-weight:650}
+code,.mono{font-family:var(--mono);font-size:.92em}
+.muted{color:var(--muted)}
+.sub{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+
+/* The logo: its text in the colour of the page's text, its mark in the brand orange. Next to it, the tool's name */
+.brand{display:inline-flex;align-items:center;gap:9px;color:var(--fg);text-decoration:none;white-space:nowrap}
+.brand svg{display:block;height:16px;width:auto;aspect-ratio:605/74}
+.logo-word{fill:currentColor}
+.logo-mark{fill:var(--fill)}
+.kind{font:500 12px/1 var(--mono);color:var(--dim);letter-spacing:.06em;text-transform:uppercase}
+
+/* Buttons: a 1 px line, and the main action in orange. One that leads on (go) has an arrow, which moves on hover */
+button,input,select{font:inherit;color:inherit}
+button,a.button{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:transparent;color:var(--fg);
+  border:1px solid var(--line);padding:6px 13px;cursor:pointer;white-space:nowrap;font:600 14px/1.4 var(--sans);font-stretch:88%;
+  text-decoration:none;transition:background-color .15s,color .15s,border-color .15s}
+button:hover,a.button:hover{border-color:var(--fg)}
+button:disabled{opacity:.5;cursor:default}
+button.primary,a.button.primary{background:var(--fill);color:var(--on-fill);border-color:var(--fill);font-weight:700}
+button.primary:hover,a.button.primary:hover{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.go::after{content:"→" / "";transition:transform .2s ease}
+.go:hover::after{transform:translateX(4px)}
+@media (prefers-reduced-motion:reduce){.go:hover::after{transform:none}}
+input[type=text],input[type=number],select{background:var(--raised);border:1px solid var(--line);padding:6px 9px;max-width:100%}
+input[type=text]:focus,input[type=number]:focus,select:focus{border-color:var(--accent);outline:none}
+input::placeholder{color:var(--dim)}
+input[type=checkbox]{accent-color:var(--fill);width:15px;height:15px}
+
+/* Tables, each in a box that scrolls, and the facts of a run */
+.scroll{overflow:auto;border:1px solid var(--line);background:var(--raised)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:6px 10px;border-bottom:1px solid var(--grid);text-align:left;vertical-align:top}
+tbody:last-child tr:last-child td{border-bottom:0}
+thead th{background:var(--sunk);font:500 11.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--dim);
+  border-bottom:1px solid var(--line);white-space:nowrap}
+th.num{text-align:right}
+td.num{text-align:right;font-family:var(--mono);font-size:13px;white-space:nowrap}
+td.c,th.c{text-align:center;padding-left:4px;padding-right:4px}
+dl.facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 18px;font-size:14px}
+dl.facts dt{color:var(--muted)}
+dl.facts dd{margin:0;font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
+
+/* Verdicts: a sign and a colour, never a colour only */
+.v{display:inline-block;min-width:22px;padding:0 6px;font:500 12px/20px var(--mono);text-align:center;white-space:nowrap}
+.v.pass{background:var(--ok-bg);color:var(--ok)}
+.v.fail{background:var(--bad-bg);color:var(--bad)}
+.v.na{color:var(--dim)}
+.v.measured{background:var(--sunk);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line)}
+.v.err{background:var(--bad);color:var(--raised)}
+.badge{display:inline-block;font:500 11px/18px var(--mono);padding:0 6px;border:1px solid var(--accent);color:var(--accent);white-space:nowrap}
+
+/* Banners: facts the reader must not miss (amber), and facts that explain (orange) */
+.banner{border-left:3px solid var(--warn);background:var(--warn-bg);padding:8px 14px}
+.banner.info{border-left-color:var(--fill);background:var(--raised)}
+.notes{padding-left:18px}
+.notes.banner{padding-left:32px}
+pre{white-space:pre-wrap;background:var(--raised);border:1px solid var(--line);padding:12px;font:12px/1.45 var(--mono)}
+pre.error{border-color:var(--bad)}

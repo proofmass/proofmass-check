@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from proofmass_check.gui import report
 from proofmass_check.gui.runs import TITLES
 
 STATIC = Path(__file__).parents[1] / "src" / "proofmass_check" / "gui" / "static"
@@ -34,3 +35,48 @@ def test_the_page_orders_every_check_and_scenario():
     """The matrix's columns follow ORDER in app.js: a check or scenario missing from it would come last."""
     found = re.search(r"^const ORDER = (\[[^\]]*\]);", (STATIC / "app.js").read_text(encoding="utf-8"), re.M | re.S)
     assert json.loads(found.group(1).replace("'", '"')) == list(TITLES)
+
+
+def test_the_page_loads_every_style_the_shared_one_first():
+    """proofmass.css comes first, so that app.css can change one of its rules for the GUI."""
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert re.findall(r'<link rel="stylesheet" href="([^"]+)"', page) == ["proofmass.css", "app.css"]
+    assert sorted(p.name for p in STATIC.glob("*.css")) == ["app.css", "proofmass.css"]
+
+
+def test_colours_are_only_in_the_shared_style():
+    """A colour typed again in another style would stay behind when the shared one changes."""
+    app = (STATIC / "app.css").read_text(encoding="utf-8")
+    for name, css in (("app.css", app), ("report.py", report._CSS)):
+        rules = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+        assert re.findall(r"#[0-9A-Fa-f]{3,8}\b|\b(?:rgb|hsl)a?\(", rules) == [], name
+        used = set(re.findall(r"var\((--[a-z-]+)", rules)) - set(re.findall(r"(--[a-z-]+):", rules))
+        assert used <= set(_shared_colours()) | {"--mono", "--sans", "--shadow"}, name
+
+
+def _shared_colours() -> dict[str, str]:
+    css = (STATIC / "proofmass.css").read_text(encoding="utf-8")
+    return dict(re.findall(r"(--[a-z-]+):(#[0-9A-F]{6});", css))
+
+
+def _contrast(a: str, b: str) -> float:
+    """The contrast of two colours as WCAG 2 counts it, from 1 to 21."""
+
+    def luminance(colour):
+        parts = [int(colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        parts = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in parts]
+        return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+
+    dark, light = sorted((luminance(a), luminance(b)))
+    return (light + 0.05) / (dark + 0.05)
+
+
+def test_the_text_has_enough_contrast():
+    """WCAG 2 asks for 4.5:1 for small text: on the page, in tables, under their heads and in verdicts."""
+    colours = _shared_colours()
+    text = ("fg", "muted", "dim", "accent", "ok", "bad", "warn")
+    pairs = [(t, on) for t in text for on in ("bg", "raised", "sunk")]
+    pairs += [("ok", "ok-bg"), ("bad", "bad-bg"), ("fg", "warn-bg")]
+    pairs += [("on-fill", "fill"), ("raised", "bad"), ("bg", "fg")]
+    ratios = {(t, on): round(_contrast(colours[f"--{t}"], colours[f"--{on}"]), 1) for t, on in pairs}
+    assert {pair: ratio for pair, ratio in ratios.items() if ratio < 4.5} == {}
