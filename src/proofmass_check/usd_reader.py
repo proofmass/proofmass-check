@@ -7,7 +7,9 @@ The reader must work on packages from any maker. So:
 - It selects variants in the stage's session layer. The file on disk does not change.
 - A body's colliders stop where a body nested in it starts.
 - A joint that targets a prim inside a body, such as a mesh, means that body.
-- Polygons are split into triangles. A box collider (UsdGeom.Cube) becomes its 8 corners.
+- Polygons are split into triangles. A box collider (UsdGeom.Cube) becomes its 8 corners, and a cone its apex and
+  CONE_SIDES points of its rim.
+- A file in units other than metres, kilograms and Z up is refused, not converted: the engines get the file as it is.
 - A mass the USD leaves to the engine reads as None.
 - A generic (D6) joint becomes one Joint per free axis, as in PhysX. One to the world with every axis
   free (Isaac Sim's articulation root) is left out, and its path kept in Asset.free_roots: the checks
@@ -34,6 +36,7 @@ from proofmass_check.geometry import quat_to_matrix
 from proofmass_check.model import (
     Asset,
     Body,
+    Capsule,
     Cylinder,
     Drive,
     GripperSite,
@@ -59,8 +62,12 @@ CUBE_TRIANGLES = np.array(
 )  # fmt: skip
 
 
+CONE_SIDES = 64  # the rim of a cone collider: these points sit at most 0.12 % of its radius inside the circle
+
+
 class AssetError(ValueError):
-    """The file cannot be read as an asset: no default prim, or a variant that does not exist."""
+    """The file cannot be read as an asset: no default prim, a variant that does not exist, or units that the checks
+    do not use."""
 
 
 def choose_variants(file: str | Path, engine_sets: Iterable[str], requested: Iterable[str]) -> dict[str, str]:
@@ -92,6 +99,7 @@ def read_asset(file: str | Path, variants: Mapping[str, str] | None = None) -> A
     """Read bodies, joints and gripper sites of the asset in file, with variants selected."""
     variants = dict(variants or {})
     stage = _open_stage(file)
+    _check_units(stage, file)
     default_prim = stage.GetDefaultPrim()
     with Usd.EditContext(stage, stage.GetSessionLayer()):
         for name, value in variants.items():
@@ -235,6 +243,30 @@ def _open_stage(file: str | Path) -> Usd.Stage:
     return stage
 
 
+def _check_units(stage: Usd.Stage, file: str | Path) -> None:
+    """AssetError unless the file is in metres and kilograms, with Z up.
+
+    Newton builds a 10 cm box of a file in centimetres as a box of 10 m, which passes the checks, and turns an asset
+    with Y up. A value that the file does not give is USD's default: 0.01 m, 1 kg and Y up.
+    """
+    found = {
+        "metersPerUnit": f"{UsdGeom.GetStageMetersPerUnit(stage):g}",
+        "kilogramsPerUnit": f"{UsdPhysics.GetStageKilogramsPerUnit(stage):g}",
+        "upAxis": str(UsdGeom.GetStageUpAxis(stage)),
+    }
+    needed = {"metersPerUnit": "1", "kilogramsPerUnit": "1", "upAxis": "Z"}
+    wrong = []
+    for name, value in found.items():
+        if value != needed[name]:
+            default = "" if stage.HasAuthoredMetadata(name) else " (not given: the default of USD)"
+            wrong.append(f"{name} is {value}{default}, not {needed[name]}")
+    if wrong:
+        raise AssetError(
+            f"{Path(file).name}: {'; '.join(wrong)}. The checks do not convert units, so they would test an asset of "
+            "another size, mass or pose. Export it in metres and kilograms with Z up (docs/spec.md, section 2)"
+        )
+
+
 def _matrix(m: Gf.Matrix4d) -> np.ndarray:
     """A Gf matrix as a numpy transform for column vectors. Gf uses row vectors."""
     return np.array(m).T
@@ -278,7 +310,6 @@ def _read_body(prim: Usd.Prim, cache: UsdGeom.XformCache) -> Body:
         diagonal = api.GetDiagonalInertiaAttr().Get()
         if diagonal is not None and any(v > 0 for v in diagonal):  # (0, 0, 0) means "let the engine compute it"
             inertia = np.array(diagonal, float)
-    hulls, cylinders, spheres, volume = _read_colliders(prim, cache, to_body)
     return Body(
         path=str(prim.GetPath()),
         name=prim.GetName(),
@@ -286,19 +317,17 @@ def _read_body(prim: Usd.Prim, cache: UsdGeom.XformCache) -> Body:
         world=_matrix(world),
         mass=mass,
         com=com,
-        hulls=tuple(hulls),
-        cylinders=tuple(cylinders),
-        spheres=tuple(spheres),
         inertia=inertia,
-        volume=volume,
         kinematic=bool(UsdPhysics.RigidBodyAPI(prim).GetKinematicEnabledAttr().Get()),
+        **_read_colliders(prim, cache, to_body),
     )
 
 
-def _read_colliders(body: Usd.Prim, cache: UsdGeom.XformCache, to_body: Gf.Matrix4d):
+def _read_colliders(body: Usd.Prim, cache: UsdGeom.XformCache, to_body: Gf.Matrix4d) -> dict:
     """The colliders under a body prim, in the body's frame, and their solid volume as the USD writes them (None when
-    one has none). They stop at a body nested in it."""
-    hulls, cylinders, spheres, volumes = [], [], [], []
+    one has none), as the arguments of Body. They stop at a body nested in it. A collider that is switched off
+    touches nothing, so it is left out. One of another type goes to unread_colliders, for a note (plan.py)."""
+    shapes, unread, volumes = [], [], []
     below = iter(Usd.PrimRange(body, Usd.TraverseInstanceProxies()))
     for prim in below:
         if prim != body and prim.HasAPI(UsdPhysics.RigidBodyAPI):
@@ -306,38 +335,87 @@ def _read_colliders(body: Usd.Prim, cache: UsdGeom.XformCache, to_body: Gf.Matri
             continue
         if not prim.HasAPI(UsdPhysics.CollisionAPI):
             continue
-        rel = cache.GetLocalToWorldTransform(prim) * to_body
-        stretch = abs(rel.GetDeterminant3())  # a shape's volume grows with the product of its scales
-        if prim.IsA(UsdGeom.Cylinder):
-            cyl = UsdGeom.Cylinder(prim)
-            axis = np.array(rel.TransformDir(Gf.Vec3d(*AXES[cyl.GetAxisAttr().Get()])))
-            cylinders.append(
-                Cylinder(
-                    name=prim.GetName(),
-                    centre=_points(rel, [(0.0, 0.0, 0.0)])[0],
-                    axis=axis / np.linalg.norm(axis),
-                    radius=cyl.GetRadiusAttr().Get(),
-                    height=cyl.GetHeightAttr().Get(),
-                )
-            )
-            volumes.append(math.pi * cyl.GetRadiusAttr().Get() ** 2 * cyl.GetHeightAttr().Get() * stretch)
-        elif prim.IsA(UsdGeom.Sphere):
-            # A sphere scaled more along one axis is an ellipsoid: the largest scale gives a sphere that holds it.
-            scale = max(np.linalg.norm(rel.TransformDir(Gf.Vec3d(*axis))) for axis in np.eye(3))
-            radius = UsdGeom.Sphere(prim).GetRadiusAttr().Get() * scale
-            spheres.append(Sphere(prim.GetName(), _points(rel, [(0.0, 0.0, 0.0)])[0], float(radius)))
-            volumes.append(4 / 3 * math.pi * UsdGeom.Sphere(prim).GetRadiusAttr().Get() ** 3 * stretch)
-        elif prim.IsA(UsdGeom.Cube):
-            half = UsdGeom.Cube(prim).GetSizeAttr().Get() / 2
-            hulls.append(Hull(prim.GetName(), _points(rel, half * CUBE_CORNERS), CUBE_TRIANGLES))
-            volumes.append((2 * half) ** 3 * stretch)
-        elif prim.IsA(UsdGeom.Mesh):
-            shape = _mesh_collider(prim, rel)
-            (spheres if isinstance(shape, Sphere) else hulls).append(shape)
-            mesh = UsdGeom.Mesh(prim)  # the mesh as written, not its approximation: the volume a CAD tool weighs
-            volumes.append(_closed_volume(_points(rel, mesh.GetPointsAttr().Get()), _triangles(mesh)))
-    volume = sum(volumes) if volumes and None not in volumes else None
-    return hulls, cylinders, spheres, volume
+        if UsdPhysics.CollisionAPI(prim).GetCollisionEnabledAttr().Get() is False:
+            continue
+        shape, volume = _read_shape(prim, cache.GetLocalToWorldTransform(prim) * to_body)
+        if shape is None:
+            unread.append(f"{prim.GetName()} ({prim.GetTypeName() or 'no type'})")
+        else:
+            shapes.append(shape)
+            volumes.append(volume)
+    return {
+        "hulls": tuple(s for s in shapes if isinstance(s, Hull)),
+        "cylinders": tuple(s for s in shapes if isinstance(s, Cylinder)),
+        "spheres": tuple(s for s in shapes if isinstance(s, Sphere)),
+        "capsules": tuple(s for s in shapes if isinstance(s, Capsule)),
+        "unread_colliders": tuple(unread),
+        "volume": sum(volumes) if volumes and None not in volumes else None,
+    }
+
+
+def _read_shape(prim: Usd.Prim, rel: Gf.Matrix4d) -> tuple[Hull | Cylinder | Sphere | Capsule | None, float | None]:
+    """A collider in its body's frame, and its volume as the USD writes it (None for a mesh that is not closed). No
+    shape for a prim that is none of the shapes below. rel moves the prim's points to the body's frame."""
+    stretch = abs(rel.GetDeterminant3())  # a shape's volume grows with the product of its scales
+    if prim.IsA(UsdGeom.Mesh):
+        mesh = UsdGeom.Mesh(prim)  # the mesh as written, not its approximation: the volume a CAD tool weighs
+        volume = _closed_volume(_points(rel, mesh.GetPointsAttr().Get()), _triangles(mesh))
+        return _mesh_collider(prim, rel), volume
+    if prim.IsA(UsdGeom.Cube):
+        size = UsdGeom.Cube(prim).GetSizeAttr().Get()
+        return Hull(prim.GetName(), _points(rel, size / 2 * CUBE_CORNERS), CUBE_TRIANGLES), size**3 * stretch
+    if prim.IsA(UsdGeom.Sphere):
+        # A sphere scaled more along one axis is an ellipsoid: the largest scale gives a sphere that holds it.
+        scale = max(np.linalg.norm(rel.TransformDir(Gf.Vec3d(*axis))) for axis in np.eye(3))
+        r = UsdGeom.Sphere(prim).GetRadiusAttr().Get()
+        sphere = Sphere(prim.GetName(), _points(rel, [(0.0, 0.0, 0.0)])[0], float(r * scale))
+        return sphere, 4 / 3 * math.pi * r**3 * stretch
+    schema = next((c for c in (UsdGeom.Cylinder, UsdGeom.Capsule, UsdGeom.Cone) if prim.IsA(c)), None)
+    if schema is None:
+        return None, None
+    r, h = schema(prim).GetRadiusAttr().Get(), schema(prim).GetHeightAttr().Get()
+    around = _cylinder(schema(prim), rel)
+    if schema is UsdGeom.Cylinder:
+        return around, math.pi * r**2 * h * stretch
+    if schema is UsdGeom.Cone:
+        return _cone_hull(around), math.pi * r**2 * h / 3 * stretch
+    ends = [Sphere(around.name, around.centre + s * around.height / 2 * around.axis, around.radius) for s in (-1, 1)]
+    return Capsule(around, tuple(ends)), math.pi * r**2 * (h + 4 / 3 * r) * stretch  # h is without the round ends
+
+
+def _cylinder(shape: UsdGeom.Cylinder | UsdGeom.Capsule | UsdGeom.Cone, rel: Gf.Matrix4d) -> Cylinder:
+    """The cylinder with the radius, height and axis of a round shape, in the body's frame, with the shape's scale.
+
+    The height takes the scale along the axis, and the radius the larger of the two scales across it, as OpenUSD's
+    physics parser gives them to the engines.
+    """
+    token = shape.GetAxisAttr().Get()
+    along = np.array(rel.TransformDir(Gf.Vec3d(*AXES[token])))
+    across = max(np.linalg.norm(rel.TransformDir(Gf.Vec3d(*AXES[t]))) for t in AXES if t != token)
+    length = np.linalg.norm(along)
+    return Cylinder(
+        name=shape.GetPrim().GetName(),
+        centre=_points(rel, [(0.0, 0.0, 0.0)])[0],
+        axis=along / length,
+        radius=float(shape.GetRadiusAttr().Get() * across),
+        height=float(shape.GetHeightAttr().Get() * length),
+    )
+
+
+def _cone_hull(around: Cylinder) -> Hull:
+    """A cone as a hull: its apex, at the end of the axis, and CONE_SIDES points on the rim of its base. around is
+    the cylinder with its radius, height and axis."""
+    first = np.cross(around.axis, np.eye(3)[np.argmin(np.abs(around.axis))])
+    first /= np.linalg.norm(first)
+    angles = np.linspace(0.0, 2 * math.pi, CONE_SIDES, endpoint=False)
+    rim = np.outer(np.cos(angles), first) + np.outer(np.sin(angles), np.cross(around.axis, first))
+    half = around.height / 2 * around.axis
+    points = np.vstack([around.centre + half, around.centre - half + around.radius * rim])
+    k = np.arange(CONE_SIDES)
+    here, following = k + 1, (k + 1) % CONE_SIDES + 1
+    side = np.stack([np.zeros_like(k), here, following], axis=1)
+    base = np.stack([np.ones_like(k), following, here], axis=1)[1:-1]  # fanned from the first rim point
+    return Hull(around.name, points, np.vstack([side, base]))
 
 
 def _closed_volume(points: np.ndarray, triangles: np.ndarray) -> float | None:

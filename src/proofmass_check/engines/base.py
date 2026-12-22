@@ -45,6 +45,8 @@ class LoadOutcome:
     unknown: tuple[str, ...] = ()  # engine joints the reader does not know
     masses: Mapping[str, float] = field(default_factory=dict)  # kg, by body path
     coms: Mapping[str, np.ndarray] = field(default_factory=dict)  # centre of mass in the body's frame, m
+    # Moving joints of the USD that the engine gives no list to compare with, so LOAD cannot say that it built them
+    not_compared: tuple[str, ...] = ()
     # Joints the engine builds but cannot drive or measure one by one yet. The run leaves them out
     # of every check and says so in its notes, so they never pass by default.
     not_addressable: tuple[str, ...] = ()

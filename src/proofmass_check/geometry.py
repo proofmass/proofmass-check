@@ -61,13 +61,13 @@ def tilt(r0: np.ndarray, r1: np.ndarray) -> float:
 def lowest_collider(body: Body, rotation: np.ndarray, position: np.ndarray) -> float:
     """The height of the lowest collider point of a body at a pose, or inf for a body without colliders."""
     lows = [float((hull.points @ rotation.T)[:, 2].min() + position[2]) for hull in body.hulls]
-    for cyl in body.cylinders:
+    for cyl in body.cylinder_parts:
         # The lowest point of a cylinder: its centre, minus the radius times how far the axis is
         # from vertical, minus half the height times how far the axis is from horizontal.
         az = float((rotation @ cyl.axis)[2])
         centre_z = float((rotation @ cyl.centre)[2] + position[2])
         lows.append(centre_z - cyl.radius * math.sqrt(max(0.0, 1 - az**2)) - cyl.height / 2 * abs(az))
-    lows += [float((rotation @ s.centre)[2] + position[2]) - s.radius for s in body.spheres]
+    lows += [float((rotation @ s.centre)[2] + position[2]) - s.radius for s in body.sphere_parts]
     return min(lows, default=math.inf)
 
 

@@ -153,7 +153,7 @@ def test_the_labels_of_each_check(gripper, cabinet):
         by_check.setdefault(clip.check, []).append(clip)
     finger = by_check["TRACK"][0].label.subject
     assert [(c.label.subject, c.label.case) for c in by_check["TRACK"][:2]] == [(finger, "25%"), (finger, "75%")]
-    assert {c.label.case for c in by_check["LIMIT"]} == {"upper"}
+    assert {c.label.case for c in by_check["LIMIT"]} == {"upper", "lower"}
     assert [c.label.attempt for c in by_check["STABLE"]] == [f"pose {n}" for n in range(1, 51)]
     assert [c.label.subject for c in by_check["HOLD"]] == [""]
     grip = by_check["GRIP"][0]

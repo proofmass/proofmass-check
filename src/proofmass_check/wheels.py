@@ -46,7 +46,7 @@ def collider_points(body: Body) -> np.ndarray:
     """Points of the body's colliders in the world, in the file pose: hull points, cylinder rims, sphere points."""
     r, t = body.pose[:3, :3], body.pose[:3, 3]
     pts = [hull.points for hull in body.hulls]
-    for c in body.cylinders:
+    for c in body.cylinder_parts:
         axis = np.asarray(c.axis, float) / np.linalg.norm(c.axis)
         a = np.cross(axis, [1.0, 0.0, 0.0] if abs(axis[0]) < 0.9 else [0.0, 1.0, 0.0])
         a /= np.linalg.norm(a)
@@ -56,7 +56,7 @@ def collider_points(body: Body) -> np.ndarray:
         pts += [np.asarray(c.centre) + axis * s * c.height + ring for s in (-0.5, 0.5)]
     grid = np.array([(x, y, z) for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1) if (x, y, z) != (0, 0, 0)])
     directions = grid / np.linalg.norm(grid, axis=1)[:, None]  # 26 points on each sphere
-    pts += [np.asarray(s.centre) + s.radius * directions for s in body.spheres]
+    pts += [np.asarray(s.centre) + s.radius * directions for s in body.sphere_parts]
     if not pts:
         return np.zeros((0, 3))
     return np.vstack(pts) @ r.T + t

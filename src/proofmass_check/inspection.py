@@ -109,14 +109,14 @@ def _body(body: Body, geometry: bool) -> dict:
         "pose": [_vector(row) for row in body.pose],  # body frame to world, 4x4, for column vectors
         "colliders": body.colliders,
     }
-    if geometry:
+    if geometry:  # a capsule is drawn as its parts: a cylinder and two spheres with its name
         data["hulls"] = [_shown_hull(h) for h in body.hulls]
         data["cylinders"] = [
             {"name": c.name, "centre": _vector(c.centre), "axis": _vector(c.axis), "radius": c.radius,
              "height": c.height}
-            for c in body.cylinders
+            for c in body.cylinder_parts
         ]  # fmt: skip
-        data["spheres"] = [{"name": s.name, "centre": _vector(s.centre), "radius": s.radius} for s in body.spheres]
+        data["spheres"] = [{"name": s.name, "centre": _vector(s.centre), "radius": s.radius} for s in body.sphere_parts]
     return data
 
 

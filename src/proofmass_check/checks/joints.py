@@ -64,20 +64,28 @@ def track(engine: Engine, driven: Sequence[Joint], limited: Sequence[Joint], set
 
 
 def limit(engine: Engine, driven: Sequence[Joint], limited: Sequence[Joint], settings: Settings) -> CheckResult:
-    """Each drive is sent OVERSHOOT of its range past its upper limit. It may stop LIMIT_TOL tolerances past it."""
+    """Each drive is sent OVERSHOOT of its range past each of its limits. It may stop LIMIT_TOL tolerances past one.
+
+    A joint that stops more than that short of a limit did not test it. That is no failure: its drive can be too
+    weak, or a link can meet another one first. The result says so.
+    """
     rows, measurements = [], []
     for joint in limited:
-        target = joint.upper + OVERSHOOT * (joint.upper - joint.lower)
-        seconds = move_time(settings, joint.upper - joint.rest, joint.max_speed)
-        with replay.label(joint.name, "upper") as clip:
-            state = engine.settle({**rest_pose(driven), joint.name: target}, seconds)
-        past = state.positions[joint.name] - joint.upper
-        allowed = LIMIT_TOL * settings.tolerance(joint.revolute)
-        ok = clip.ok = state.finite and past <= allowed
-        # A joint that stops short of its limit is 0 past it. max() keeps a NaN, which then fails.
-        past = max(past, 0.0)
-        measurements.append(Measurement(joint.name, "upper", "past the limit", past, allowed, text.si_unit(joint), ok))
-        rows.append(f"{joint.name} {text.error(joint, past)} past limit{'' if ok else ' FAIL'}")
+        unit, allowed = text.si_unit(joint), LIMIT_TOL * settings.tolerance(joint.revolute)
+        for case, end, outward in (("upper", joint.upper, 1), ("lower", joint.lower, -1)):
+            target = end + outward * OVERSHOOT * (joint.upper - joint.lower)
+            seconds = move_time(settings, end - joint.rest, joint.max_speed)
+            with replay.label(joint.name, case) as clip:
+                state = engine.settle({**rest_pose(driven), joint.name: target}, seconds)
+            past = outward * (state.positions[joint.name] - end)
+            ok = clip.ok = state.finite and past <= allowed
+            # max() keeps a NaN, which then fails
+            measurements.append(Measurement(joint.name, case, "past the limit", max(past, 0.0), allowed, unit, ok))
+            if past < -allowed:
+                measurements.append(Measurement(joint.name, case, "short of the limit", -past, None, unit, True))
+                rows.append(f"{joint.name} {case} {text.error(joint, -past)} short of the limit, so not tested")
+            else:
+                rows.append(f"{joint.name} {case} {text.error(joint, max(past, 0.0))} past{'' if ok else ' FAIL'}")
     return judge("LIMIT", all(m.ok for m in measurements), "; ".join(rows), measurements)
 
 

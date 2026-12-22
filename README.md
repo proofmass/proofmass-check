@@ -23,13 +23,13 @@ asset does when physics runs.
 
 | ID | What it checks | Runs on |
 |---|---|---|
-| `LOAD` | The engine builds every joint and the same total mass as the USD | every asset |
+| `LOAD` | The engine builds the joints and the total mass of the USD, and names the joints it cannot compare | every asset |
 | `INERTIA` | Each body's inertia fits its mass and the size of its colliders; it reads the file and runs nothing | bodies whose USD gives their mass and inertia |
 | `DROP` | Dropped from 10 cm, it comes to rest on the floor | assets that are not fixed to the world and have no position drives |
 | `HOLD` | Drives hold the rest pose under gravity | joints with a position drive |
 | `TRACK` | Drives reach 25 % and 75 % of their range | driven joints with limits |
-| `LIMIT` | Limits stop a drive commanded past them | driven joints with limits |
-| `STABLE` | No explosion in random poses inside the limits | driven joints with limits |
+| `LIMIT` | Both limits stop a drive commanded past them | driven joints with limits |
+| `STABLE` | In random poses inside the limits, no joint still moves fast at the end of the hold | driven joints with limits |
 | `SPEED` | At a 60 Hz physics step, drives stay under their speed limits | driven joints with limits and a speed limit |
 | `PASSIVE` | A door or drawer, pushed, reaches both limits and stops there | limited joints without a position drive |
 | `GRIP` | The gripper holds 85 % of its rated payload, pulled two ways | gripper sites (NVIDIA rules GR.001 to GR.004) |
@@ -182,8 +182,13 @@ The screenshots show demo assets. Their results come from a test engine that run
    what it measured.
 4. **Judge.** Each check compares the measurements with its rule in [docs/spec.md](docs/spec.md).
 
-proofmass-check only measures. It never repairs an asset and never changes a setting to make a
-check pass.
+proofmass-check only measures. It never repairs an asset, and it never changes a setting so that one
+asset passes. The Newton engine has fixed settings of its own, the same for every asset, because
+Newton does not apply some of PhysX's: joint limits are hard, each joint stays within its speed limit,
+and the damping of a wheel's ideal motor is capped. [docs/spec.md](docs/spec.md), section 5, gives each
+one and the reason for it.
+
+An asset must be in metres and kilograms with Z up. proofmass-check refuses any other file.
 
 ## Contributing
 

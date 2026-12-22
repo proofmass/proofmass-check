@@ -26,6 +26,18 @@ def test_load_compares_joints_and_mass(arm):
     )
 
 
+def test_load_names_the_joints_it_cannot_compare(arm):
+    """PhysX does not list a joint outside the articulation. It does not fail LOAD, and LOAD does not say that the
+    engine built it."""
+    masses = {"/unit_arm/base": 8.0, "/unit_arm/arm": 1.44}
+    result = load(arm, LoadOutcome(not_compared=("arm_joint",), masses=masses))
+    assert result.verdict == "PASS"
+    assert result.detail.endswith("; joints not compared, as the engine does not list them: ['arm_joint']")
+    (count,) = [m for m in result.measurements if m.quantity == "joints not compared"]
+    assert (count.value, count.limit, count.ok) == (1, None, True)
+    assert not [m for m in load(arm, LoadOutcome(masses=masses)).measurements if m.quantity == "joints not compared"]
+
+
 def test_masses_the_usd_leaves_to_the_engine(arm):
     base = dataclasses.replace(arm.bodies["/unit_arm/base"], mass=None)
     asset = dataclasses.replace(arm, bodies={**arm.bodies, "/unit_arm/base": base})

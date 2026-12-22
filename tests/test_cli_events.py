@@ -52,7 +52,7 @@ def test_steps_count_the_engine_operations(tmp_path, monkeypatch):
     arm, progress = usd_assets.arm(tmp_path / "arm.usda"), tmp_path / "progress.jsonl"
     cli.main(["run", str(arm), "--out", str(tmp_path / "out"), "--events", str(progress)])
     events = events_of(progress)
-    for check_id, total in (("HOLD", 1), ("TRACK", 2), ("LIMIT", 1), ("STABLE", 50)):
+    for check_id, total in (("HOLD", 1), ("TRACK", 2), ("LIMIT", 2), ("STABLE", 50)):
         start = next(e for e in events if e["event"] == "check" and e["id"] == check_id)
         steps = [e for e in events if e["event"] == "step" and e["id"] == check_id]
         assert start["total"] == total and [s["done"] for s in steps] == list(range(1, total + 1)), check_id
