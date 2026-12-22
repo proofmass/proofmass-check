@@ -231,6 +231,7 @@ def test_html_is_one_file_in_the_look_of_proofmass_com():
     page = report.to_html([_run("arm.json", results())], made="today")
     assert 'class="logo-mark"' in page and 'class="logo-word"' in page
     assert page.count("src:url(data:font/woff2;base64,") == 3  # Archivo, IBM Plex Mono 400 and 500
+    assert "--fill:#E85D0E" in page and "SPDX" not in page  # the styles it shares with the GUI, without their comments
     assert '<link rel="icon" href="data:image/svg+xml;base64,' in page
     # It loads nothing: the only addresses are two links a reader can follow.
     assert re.findall(r"https?://[^\s\"'<>)]+", page) == [

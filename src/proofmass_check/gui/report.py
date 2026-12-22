@@ -123,40 +123,40 @@ def to_html(runs: list[Run], title: str = "proofmass-check results", full_paths:
     incomplete = sum(bool(d.get("engine_cannot_run")) for d in runs_details)
     if incomplete:
         parts.append(
-            f"<p class=callout>{incomplete} of these runs did not run every check their asset needs: their engine "
+            f"<p class=banner>{incomplete} of these runs did not run every check their asset needs: their engine "
             "cannot run it yet. They carry the mark &quot;not run&quot;, and a pass does not cover those checks.</p>"
         )
     ungripped = sum(bool(d.get("gripper_without_site")) for d in runs_details)
     if ungripped:
         parts.append(
-            f"<p class=callout>{ungripped} of these assets have joints that look like a gripper's fingers but no "
+            f"<p class=banner>{ungripped} of these assets have joints that look like a gripper's fingers but no "
             "gripper site, so GRIP and SHAKE did not run. They carry the mark &quot;grip not checked&quot;.</p>"
         )
     unlimited = sum(bool(d.get("wheels_without_force_limit")) for d in runs_details)
     if unlimited:
         parts.append(
-            f"<p class=callout>{unlimited} of these robots have driven wheels with no force limit (maxForce): their "
+            f"<p class=banner>{unlimited} of these robots have driven wheels with no force limit (maxForce): their "
             "motors give any torque, so the wheeled checks did not test whether the motors can move the robot. They "
             "carry the mark &quot;torque not checked&quot;.</p>"
         )
     uniform = sum(bool(d.get("bodies_of_one_density")) for d in runs_details)
     if uniform:
         parts.append(
-            f"<p class=callout>In {uniform} of these assets most of the mass is in bodies of one density, as when a "
+            f"<p class=banner>In {uniform} of these assets most of the mass is in bodies of one density, as when a "
             "CAD tool gives every part its default material. No check tests a body's mass, so their masses may be "
             "wrong. They carry the mark &quot;mass not checked&quot;.</p>"
         )
     unaccepted = sum(_gaps(d) != [] for d in runs_details)
     if unaccepted:
         parts.append(
-            f"<p class=callout>{unaccepted} of these runs did not cover every check the acceptance profiles they "
+            f"<p class=banner>{unaccepted} of these runs did not cover every check the acceptance profiles they "
             "were run with need (run --accept, spec section 8). They carry the mark &quot;acceptance "
             "incomplete&quot;, and each run below lists what it did not cover, with the reason.</p>"
         )
     undescribed = sum(bool(d.get("wheels_without_mobile")) for d in runs_details)
     if undescribed:
         parts.append(
-            f"<p class=callout>{undescribed} of these assets have joints that look like wheels but no "
+            f"<p class=banner>{undescribed} of these assets have joints that look like wheels but no "
             "SimReady_Metadata.mobile, so their wheeled checks did not run. They carry the mark "
             "&quot;wheels not checked&quot;.</p>"
         )
@@ -164,7 +164,7 @@ def to_html(runs: list[Run], title: str = "proofmass-check results", full_paths:
     return _PAGE.format(
         title=escape(title),
         favicon=brand.favicon(),
-        css=brand.report_fonts() + _CSS,
+        css=brand.report_fonts() + brand.styles() + _CSS,
         logo=brand.logo(),
         body="\n".join(parts),
         version=escape(__version__),
@@ -307,11 +307,11 @@ def _run_section(n: int, d: dict, full_paths: bool) -> str:
         "<dl class=facts>" + "".join(f"<dt>{escape(k)}</dt><dd>{escape(str(v))}</dd>" for k, v in facts) + "</dl>",
     ]
     if d["engine"] == "newton":
-        out.append(f"<p class=callout>{NEWTON_NOTE}</p>")
+        out.append(f'<p class="banner info">{NEWTON_NOTE}</p>')
     if d["notes"]:
         out.append("<ul class=notes>" + "".join(f"<li>{escape(str(note))}</li>" for note in d["notes"]) + "</ul>")
     if d["error"]:
-        out.append(f"<p>The run stopped with an error:</p><pre>{escape(d['error'])}</pre>")
+        out.append(f"<p>The run stopped with an error:</p><pre class=error>{escape(d['error'])}</pre>")
     if d.get("acceptance"):
         out.append(_acceptance(d))
     for name, found in (("Check", d["checks"]), ("Scenario", d["scenarios"])):
@@ -415,70 +415,33 @@ _PAGE = """<!doctype html>
 </body></html>
 """
 
-# The CSS of the reports on proofmass.com: ash paper, white tables, one orange, square corners.
+# The report's own CSS, after that of proofmass.css: its bar, its first lines and the space between its parts.
 _CSS = """
-:root{--bg:#F4F4F1;--raised:#FFFFFF;--fg:#141414;--muted:#474744;--dim:#5F5E5A;--line:#D3D3CF;
---accent:#AE4207;--fill:#E85D0E;--ok:#1E6B34;--ok-bg:#E3EFE4;--bad:#A3221B;--bad-bg:#F6E1DE;--warn:#8A5300;
---f-body:"Archivo",system-ui,-apple-system,"Segoe UI",sans-serif;
---f-mono:"IBM Plex Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--bg:#161D25;--raised:#1C242E;--fg:#EEF1F4;--muted:#A6B0BB;--dim:#8A95A1;
---line:#2E3844;--accent:#F2762E;--fill:#F2762E;--ok:#6FD08C;--ok-bg:#1B3326;--bad:#FF8A80;--bad-bg:#3A2124;
---warn:#F5C26B}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 var(--f-body)}
-.wrap{max-width:1120px;margin:0 auto;padding:0 16px}
-header.top{border-bottom:1px solid var(--line)}
-header.top .wrap{display:flex;justify-content:space-between;align-items:center;height:52px}
-.brand{display:inline-flex;align-items:center;color:var(--fg);text-decoration:none}
-.brand svg{display:block;height:17px;width:auto;aspect-ratio:605/74}
-.logo-word{fill:currentColor}.logo-mark{fill:var(--fill)}
-.kind{font:12px var(--f-mono);color:var(--dim)}
-.hero{padding:36px 0 8px}
-.eyebrow{font:500 12px var(--f-mono);color:var(--accent);letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px}
-h1{font-weight:700;font-stretch:90%;font-size:34px;line-height:1.1;margin:0 0 10px;letter-spacing:-.01em;
-overflow-wrap:anywhere}
-.meta{display:flex;flex-wrap:wrap;gap:6px 18px;font:13px var(--f-mono);color:var(--dim);margin:0;padding:0;
+.wrap{max-width:1280px;margin:0 auto;padding:0 16px}
+main p,main ul{margin:12px 0}
+.top{border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;justify-content:space-between;align-items:center;height:52px}
+main .eyebrow{font:500 12px var(--mono);color:var(--accent);letter-spacing:.06em;text-transform:uppercase;
+margin:32px 0 8px}
+main .meta{display:flex;flex-wrap:wrap;gap:6px 18px;font:13px var(--mono);color:var(--dim);margin:10px 0;padding:0;
 list-style:none}
-.lead{max-width:760px;color:var(--muted);margin:16px 0 0}
-h2{font-weight:650;font-stretch:95%;font-size:20px;margin:40px 0 4px;display:flex;flex-wrap:wrap;align-items:baseline;
-gap:6px 12px;overflow-wrap:anywhere}
-h2 small{font:13px var(--f-mono);color:var(--dim)}
-.sub{color:var(--dim);font-size:13px;margin:4px 0 12px}
+.lead{max-width:760px;color:var(--muted)}
+h2{margin:40px 0 4px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
+h2 small{font:13px var(--mono);color:var(--dim)}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);
 border:1px solid var(--line);margin:24px 0 0}
-.stat{background:var(--raised);padding:14px 16px}
-.stat b{display:block;font:500 26px/1.2 var(--f-mono)}
-.stat span{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+.stat{background:var(--raised);padding:12px 16px}
+.stat b{display:block;font:500 26px/1.2 var(--mono)}
+.stat span{font-size:13px;color:var(--dim)}
 .stat.ok b{color:var(--ok)}.stat.bad b{color:var(--bad)}
 section.run{border-top:1px solid var(--line);margin-top:48px}
 section.run h2{margin-top:20px}
-.scroll{overflow-x:auto;border:1px solid var(--line);background:var(--raised);margin:12px 0}
-table{border-collapse:collapse;width:100%;font-size:13.5px}
-th,td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
-tr:last-child td{border-bottom:0}
-th{font:500 11.5px var(--f-mono);color:var(--dim);text-transform:uppercase;letter-spacing:.06em;white-space:nowrap;
-background:var(--bg)}
-td.num,th.num{text-align:right;font-family:var(--f-mono);white-space:nowrap}
-td.c,th.c{text-align:center;padding-left:4px;padding-right:4px}
-td.c{font-family:var(--f-mono)}
-td.detail{font:12.5px/1.6 var(--f-mono);overflow-wrap:anywhere}
-.mono,code{font-family:var(--f-mono);font-size:.92em}
-.v{display:inline-block;font:500 11.5px/1 var(--f-mono);padding:4px 7px;text-transform:uppercase;letter-spacing:.05em;
-white-space:nowrap}
-.v.pass{color:var(--ok);background:var(--ok-bg)}.v.fail,.v.err{color:var(--bad);background:var(--bad-bg)}
-.v.na{color:var(--dim);padding-left:0}
-.v.measured{color:var(--fg);background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}
-.badge{display:inline-block;font:500 11px/18px var(--f-mono);padding:0 6px;border:1px solid var(--accent);
-color:var(--accent);white-space:nowrap}
+.scroll,dl.facts{margin:14px 0}
+td.c{font-family:var(--mono)}
+td.detail{font:12.5px/1.6 var(--mono);overflow-wrap:anywhere}
 .pass{color:var(--ok)}.fail{color:var(--bad)}.na,.measured{color:var(--dim)}
-dl.facts{display:grid;grid-template-columns:max-content 1fr;gap:4px 18px;margin:16px 0;font-size:14px}
-dt{color:var(--dim)}dd{margin:0;font:13px var(--f-mono);overflow-wrap:anywhere}
-.callout{border-left:3px solid var(--fill);background:var(--raised);padding:12px 16px;margin:16px 0}
-ul.notes{padding-left:18px;color:var(--warn)}ul.notes li{margin:4px 0}
-pre{white-space:pre-wrap;background:var(--raised);border:1px solid var(--bad);padding:12px;font:12px/1.45 var(--f-mono)}
-a{color:var(--accent)}
 footer{margin:56px 0 0;border-top:1px solid var(--line)}
-footer .wrap{padding:16px;font:12px var(--f-mono);color:var(--dim);display:flex;justify-content:space-between;gap:12px;
+footer .wrap{padding:16px;font:12px var(--mono);color:var(--dim);display:flex;justify-content:space-between;gap:12px;
 flex-wrap:wrap}
-@media print{body{background:#fff}.scroll{overflow:visible}}
+@media print{body{background:var(--raised)}.scroll{overflow:visible}}
 """
