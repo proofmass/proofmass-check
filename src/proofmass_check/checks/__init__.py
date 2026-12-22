@@ -31,6 +31,7 @@ TITLES = {
     "LIMIT": "joint limits stop a drive commanded past them",
     "STABLE": f"stable in {rules.RANDOM_POSES} random poses inside the limits",
     "SPEED": f"at a {1 / rules.SPEED_DT:.0f} Hz physics step, each drive stays under its speed limit",
+    "TORQUE": "each drive is strong enough to hold the asset in the pose that asks the most of it",
     "PASSIVE": "each joint without a drive, when pushed, reaches both limits and stops there",
     "GRIP": f"holds {rules.GRIP_LOAD:.0%} of gripper_maxPayload pulled two ways",
     "SHAKE": f"holds {rules.GRIP_LOAD:.0%} of gripper_maxPayload shaken at up to 2 g",
@@ -57,7 +58,7 @@ class Measurement:
     quantity: str
     value: float
     limit: float | None
-    unit: str  # "m", "rad", "m/s", "rad/s", "kg", "N", "N m", or "1" for a count or a fraction
+    unit: str  # "m", "rad", "m/s", "rad/s", "m/s2", "rad/s2", "kg", "N", "N m", or "1" for a count or a fraction
     ok: bool
     bound: Literal["max", "min"] = "max"
 

@@ -137,6 +137,48 @@ def arm(path: Path) -> Path:
     return path
 
 
+def reach_arm(path: Path, shoulder=60.0, payload=None) -> Path:
+    """An arm of three hinges that rests pointing up: a pan about Z, and a shoulder and an elbow about Y.
+
+    base: 10 kg, fixed to the world. turret: 2 kg, on the axis of the pan, 0.2 m up.
+    upper: 3 kg, its centre 0.25 m from the shoulder, 0.3 m up. fore: 1 kg, its centre 0.2 m from the elbow, which is
+    0.5 m from the shoulder. Each hinge turns +-100 deg.
+    Stretched out level, the shoulder carries g (3 x 0.25 + 1 x 0.7) = 14.22 N m, and the elbow g x 0.2 = 1.96 N m.
+    The forearm has the moments (0.03, 0.02, 0.01) kg m^2 about its own Y, Z and X: principalAxes turns them.
+    shoulder: the force limit of its drive. payload: gripper_maxPayload of a site 0.4 m from the elbow.
+    """
+    stage = new_stage(path, "reach_arm")
+    UsdPhysics.ArticulationRootAPI.Apply(stage.GetDefaultPrim())
+    body(stage, "/reach_arm/base", (0, 0, 0), 10.0)
+    box_collider(stage, "/reach_arm/base/collider", (0, 0, 0.05), (0.1, 0.1, 0.05))
+    fix_to_world(stage, "/reach_arm/root_joint", "/reach_arm/base")
+    body(stage, "/reach_arm/turret", (0, 0, 0.2), 2.0, com=(0, 0, 0), inertia=(0.01, 0.01, 0.01))
+    body(stage, "/reach_arm/upper", (0, 0, 0.3), 3.0, com=(0, 0, 0.25), inertia=(0.06, 0.06, 0.003))
+    fore = body(stage, "/reach_arm/fore", (0, 0, 0.8), 1.0, com=(0, 0, 0.2), inertia=(0.03, 0.02, 0.01))
+    # the principal axes x, y, z of the forearm are its Y, Z, X: a turn of 120 deg about (1, 1, 1)
+    UsdPhysics.MassAPI(fore).CreatePrincipalAxesAttr(Gf.Quatf(0.5, 0.5, 0.5, 0.5))
+    for name, parent, child, at, axis, limit in (
+        ("pan", "base", "turret", (0, 0, 0.2), "Z", 30.0),
+        ("shoulder", "turret", "upper", (0, 0, 0.1), "Y", shoulder),
+        ("elbow", "upper", "fore", (0, 0, 0.5), "Y", 10.0),
+    ):
+        hinge = joint(stage, UsdPhysics.RevoluteJoint, f"/reach_arm/{name}", f"/reach_arm/{parent}",
+                      f"/reach_arm/{child}", at, axis, -100.0, 100.0)  # fmt: skip
+        drive(hinge, "angular", 100.0, 10.0, limit)
+    if payload is not None:
+        site = UsdGeom.Xform.Define(stage, "/reach_arm/fore/grasp")
+        site.AddTranslateOp().Set(Gf.Vec3d(0, 0, 0.4))
+        site.GetPrim().CreateAttribute("gripper_maxOpening", Sdf.ValueTypeNames.Float).Set(0.06)
+        site.GetPrim().CreateAttribute("gripper_maxPayload", Sdf.ValueTypeNames.Float).Set(payload)
+        for name, points in (
+            ("gripper_forward_axis", [(0, 0, 0), (0, 0, 0.05)]),
+            ("gripper_grip_line", [(0, -0.01, 0), (0, 0.01, 0)]),
+        ):
+            UsdGeom.BasisCurves.Define(stage, f"/reach_arm/fore/grasp/{name}").CreatePointsAttr(points)
+    stage.Save()
+    return path
+
+
 def loose_arm(path: Path) -> Path:
     """The arm, with its base on a D6 joint to the world that leaves every axis free, as Isaac Sim writes the
     root of an articulation (Franka Panda)."""

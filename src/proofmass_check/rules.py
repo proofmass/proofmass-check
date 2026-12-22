@@ -11,7 +11,7 @@ Values are in SI units (m, kg, s, N) unless the name says otherwise.
 import math
 from dataclasses import dataclass
 
-SPEC_VERSION = "0.19"
+SPEC_VERSION = "0.20"
 SEED = 0  # every random choice uses numpy.random.default_rng(SEED)
 GRAVITY = 9.81  # m/s2, along -Z
 
@@ -56,6 +56,14 @@ SPEED_SECONDS = 2.0  # each move lasts this long
 SPEED_SKIP_STEPS = 5  # the first steps of a move are not measured
 SPEED_TOL = 0.05  # a joint may go this fraction over its speed limit
 SPEED_MARGIN = 0.05  # the target stops this fraction of the range short of the far limit
+
+# TORQUE: the search for the pose that asks the most of a drive, and a note
+TORQUE_POSES = 512  # random poses inside the limits, tried first
+TORQUE_STARTS = 8  # the search goes on from this many of them, the ones that ask the most
+TORQUE_GRID = 25  # places tried for one joint at a time, around where it is
+TORQUE_WIDTHS = (1.0, 1.0, 0.1, 0.01)  # ... up to this fraction of its range to each side, one pass for each
+TORQUE_SPARE = 20.0  # a note when even the most loaded drive gives at least this many times what gravity asks
+TORQUE_LOADED = 0.01  # gravity loads a joint that needs at least this fraction of the most its mass can ask
 
 # PASSIVE
 PUSH_SETTLE = 2  # a push lasts this many SETTLE_S

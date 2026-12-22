@@ -39,7 +39,7 @@ def test_profiles_from_the_command_line():
     assert required(["rigid-prop"]) == ("LOAD", "DROP")
     both = required(["mobile-robot", "manipulator"])
     assert both == tuple(c for c in TITLES if c in {"LOAD", "HOLD", "TRACK", "LIMIT", "STABLE", "SPEED",
-                                                   "STAND", "DRIVE", "STRAFE", "TURN", "STEER"})  # fmt: skip
+                                                   "TORQUE", "STAND", "DRIVE", "STRAFE", "TURN", "STEER"})  # fmt: skip
 
 
 def test_a_pass_with_a_gap_is_incomplete_and_a_check_that_cannot_apply_is_not_required():

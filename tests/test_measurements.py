@@ -18,7 +18,7 @@ from proofmass_check.rules import ANGULAR_TOL_DEG, GRIP_LOAD, LIMIT_TOL, PUSH_SE
 from proofmass_check.runner import run_checks
 
 SCHEMA = json.loads(resources.files("proofmass_check").joinpath("results.schema.json").read_text(encoding="utf-8"))
-UNITS = {"m", "rad", "m/s", "rad/s", "kg", "N", "N m", "1"}
+UNITS = {"m", "rad", "m/s", "rad/s", "m/s2", "rad/s2", "kg", "N", "N m", "1"}
 ASSETS = ("arm", "tooled_arm", "gripper", "mimic_gripper", "cabinet", "prop", "rover")
 
 

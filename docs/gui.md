@@ -300,7 +300,7 @@ without starting an engine. `--out FILE` writes the JSON to a file.
 - **The plan without an engine:** the plan needs the engine's `supported` set, and
   `engines/physx.py` imports isaacsim at the top. So what depends only on the asset is in
   `engines/capabilities.py`, which imports no engine, and the engines take it from there: PhysX
-  runs only LOAD, INERTIA, DROP and PASSIVE on an asset without PhysicsArticulationRootAPI, and Newton does
+  runs only LOAD, INERTIA, DROP, TORQUE and PASSIVE on an asset without PhysicsArticulationRootAPI, and Newton does
   not run SPEED. The variant sets each engine reads, and whether it
   reads MjcActuator, are there too.
 - **Render meshes:** `--render-meshes FILE` writes the meshes a renderer draws (`render_meshes.py`)
@@ -360,8 +360,8 @@ With several assets, each asset's folder gets its own `replay.bin`, as it gets i
 **What is recorded:**
 
 - Each engine operation gives one clip: a settle, a move, a push, a drop, a drive, or one trial of
-  the grip scene. LOAD gives none, because it only builds the asset, and INERTIA gives none,
-  because it reads the file and runs nothing.
+  the grip scene. LOAD gives none, because it only builds the asset, and INERTIA and TORQUE give none,
+  because they run nothing.
 - A frame holds its time from the start of the clip, then the position and rotation of each body
   of `asset.bodies`, in the world. A clip of the grip scene also holds the grip box, after the
   bodies.
@@ -623,7 +623,7 @@ folded away.
   and it never changes a verdict. In Newton it matters most, because its results can differ from
   run to run (spec.md section 5).
 - When the run has a replay (phase 4, built), each row has a play button. It opens the inspector
-  and plays the clips of that measurement (section 6.11). A row of LOAD or INERTIA has none: they
+  and plays the clips of that measurement (section 6.11). A row of LOAD, INERTIA or TORQUE has none: they
   run no step, so they give no clip, and a scenario records none. The header says whether the run
   has a replay.
 

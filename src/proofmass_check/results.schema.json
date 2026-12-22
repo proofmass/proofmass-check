@@ -61,7 +61,7 @@
     "engine_cannot_run": {
       "type": "array",
       "description": "Checks that apply to the asset but that the engine cannot run yet: they are N/A, and a PASS does not cover them (docs/spec.md, section 5). Older results do not have it.",
-      "items": {"enum": ["LOAD", "INERTIA", "DROP", "HOLD", "TRACK", "LIMIT", "STABLE", "SPEED", "PASSIVE", "GRIP", "SHAKE",
+      "items": {"enum": ["LOAD", "INERTIA", "DROP", "HOLD", "TRACK", "LIMIT", "STABLE", "SPEED", "TORQUE", "PASSIVE", "GRIP", "SHAKE",
                          "STAND", "DRIVE", "STRAFE", "TURN", "STEER"]}
     },
     "gripper_without_site": {
@@ -90,7 +90,7 @@
         "type": "object",
         "required": ["id", "title", "verdict", "detail"],
         "properties": {
-          "id": {"enum": ["LOAD", "INERTIA", "DROP", "HOLD", "TRACK", "LIMIT", "STABLE", "SPEED", "PASSIVE", "GRIP", "SHAKE",
+          "id": {"enum": ["LOAD", "INERTIA", "DROP", "HOLD", "TRACK", "LIMIT", "STABLE", "SPEED", "TORQUE", "PASSIVE", "GRIP", "SHAKE",
                          "STAND", "DRIVE", "STRAFE", "TURN", "STEER"]},
           "title": {"type": "string"},
           "verdict": {"enum": ["PASS", "FAIL", "N/A"]},
@@ -112,7 +112,7 @@
                 "value": {"type": ["number", "null"], "description": "null when the engine gave a value that is not finite."},
                 "limit": {"type": ["number", "null"], "description": "The rule's limit. null for a number the check reports but does not judge."},
                 "bound": {"enum": ["max", "min"], "description": "max: the rule wants value <= limit. min: value >= limit."},
-                "unit": {"enum": ["m", "rad", "m/s", "rad/s", "kg", "N", "N m", "1"]},
+                "unit": {"enum": ["m", "rad", "m/s", "rad/s", "m/s2", "rad/s2", "kg", "N", "N m", "1"]},
                 "ok": {"type": "boolean", "description": "What the check decided for this number."}
               }
             }

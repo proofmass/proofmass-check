@@ -18,6 +18,7 @@ import numpy as np
 
 JointKind = Literal["revolute", "prismatic", "fixed", "other"]
 DriveKind = Literal["position", "velocity"]
+NO_FORCE_LIMIT = 1e30  # a maxForce this large is no limit: files write inf or the largest float32, 3.4e38
 
 
 @dataclass(frozen=True, eq=False)
@@ -79,6 +80,8 @@ class Body:
     # Each prim with PhysicsCollisionAPI of a type that the reader does not read, as "name (type)"
     unread_colliders: tuple[str, ...] = ()
     inertia: np.ndarray | None = None  # principal moments, kg m^2, or None when the USD leaves them to the engine
+    principal_axes: np.ndarray = field(default_factory=lambda: np.eye(3))  # 3x3, their directions in the body's frame
+    com_given: bool = True  # False: the USD does not give com, and the engine computes it
     # m^3: the solid volume of its colliders as the USD writes them, before any approximation, or None when one of
     # them has none (a mesh that is not closed) or the body has no collider
     volume: float | None = None
@@ -125,6 +128,11 @@ class Drive:
         if self.damping > 0:
             return "velocity"
         return None
+
+    @property
+    def force_limit(self) -> float | None:
+        """The most the drive gives (N or N m), or None when nothing limits it."""
+        return None if self.max_force is None or self.max_force >= NO_FORCE_LIMIT else self.max_force
 
 
 @dataclass(frozen=True)

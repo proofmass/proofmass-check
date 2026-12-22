@@ -28,12 +28,12 @@ CAPABILITIES = {
 def supported(engine: str, asset: Asset | None = None) -> frozenset[str]:
     """The checks an engine can run on an asset, as far as the asset alone tells.
 
-    INERTIA reads the file, so every engine runs it. PhysX runs the drive and grip checks only on an
+    INERTIA and TORQUE run nothing, so every engine has them. PhysX runs the drive and grip checks only on an
     articulation. Newton cannot run SPEED yet. A Newton model with no free joint also has no DROP, and
     only the built model tells that, so the Newton engine leaves it out itself.
     """
     if engine == "physx" and asset is not None and not asset.articulated:
-        return frozenset({"LOAD", "INERTIA", "DROP", "PASSIVE"})
+        return frozenset({"LOAD", "INERTIA", "DROP", "TORQUE", "PASSIVE"})
     if engine == "newton":
         return frozenset(TITLES) - {"SPEED"}
     return frozenset(TITLES)
