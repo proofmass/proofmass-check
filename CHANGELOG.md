@@ -8,6 +8,15 @@ and the spec version.
 
 ## [Unreleased]
 
+### Changed
+
+- GUI: the page is light, in the colours of the reports on proofmass.com: ash paper, white tables and
+  one orange. Before, it was graphite. Its titles are smaller, so the results start higher.
+- The GUI and the HTML report take their colours, type, tables, verdicts and banners from one file,
+  `gui/static/proofmass.css`, so they look the same. The report is light, whatever the system's theme:
+  before, it was dark on a system with a dark theme. It is wider, so its table of checks shows the
+  results without scrolling on a screen 1300 px wide or more.
+
 ## [0.20.0] - 2026-12-22
 
 The checks follow docs/spec.md, version 0.18, as in 0.19.0, and the verdicts and measurements do not

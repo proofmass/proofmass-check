@@ -1,13 +1,15 @@
 # SPDX-FileCopyrightText: 2026 Paweł Kikta
 # SPDX-License-Identifier: Apache-2.0
-"""The look of proofmass.com for the GUI's page and its HTML report: the Proofmass logo, the favicon and the fonts.
+"""The look of proofmass.com for the GUI's page and its HTML report: the logo, the favicon, the fonts and the styles.
 
 The logo is in logo.svg only. The server puts it in the page, and the report puts it in its file.
 The fonts are in static/fonts (SIL OFL 1.1, see NOTICE). The page loads them from its own server;
 a report carries them in its file, so that it looks the same on a computer without them.
+The styles that both share are in static/proofmass.css.
 """
 
 import base64
+import re
 from functools import cache
 from pathlib import Path
 
@@ -48,3 +50,10 @@ def report_fonts() -> str:
             f'src:url(data:font/woff2;base64,{data}) format("woff2")}}'
         )
     return "\n".join(rules)
+
+
+@cache
+def styles() -> str:
+    """proofmass.css for a report, without its comments: the styles that the report shares with the GUI."""
+    css = (STATIC / "proofmass.css").read_text(encoding="utf-8")
+    return re.sub(r"/\*.*?\*/", "", css, flags=re.S).strip()
