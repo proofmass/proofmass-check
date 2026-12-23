@@ -6,7 +6,7 @@ Newton runs on NVIDIA Warp with the MuJoCo Warp solver, on the GPU. Runs of step
 CUDA graphs, which makes a step several times faster.
 
 MuJoCo Warp holds constraints and contacts in buffers of a fixed size. They start at Newton's own
-sizes. When a measurement runs out of one, the engine doubles that buffer and runs it again.
+sizes. When a measurement runs out of one at any step, the engine doubles that buffer and runs it again.
 
 A wheeled robot gets two models. The joint checks hold its base, with no floor, so the importer fixes its
 root to the world; drive() needs it free on the floor, so it gets a second model, built at its first call.
@@ -108,6 +108,14 @@ def _clamp_speeds(qd: wp.array(dtype=wp.float32), limit: wp.array(dtype=wp.float
     limit, not even newton:velocityLimit."""
     i = wp.tid()
     qd[i] = wp.clamp(qd[i], -limit[i], limit[i])
+
+
+@wp.kernel
+def _keep_overflow(step: wp.array(dtype=wp.int32), run: wp.array(dtype=wp.int32)):
+    """The overflow bits of one step, added to those of the steps before it. Newton clears MuJoCo Warp's bits at the
+    start of each step (since 1.8), so after a run they show the last step only."""
+    i = wp.tid()
+    run[i] = run[i] | step[i]
 
 
 def create() -> "NewtonEngine":
@@ -320,6 +328,7 @@ class _Sim:
         # One contact per finger lets the box sink in and turn. Newton's default is 1 contact per pair,
         # MuJoCo's own default is 4, and multiccd gives several.
         self.options = {"cone": "elliptic", "impratio": 10.0, "enable_multiccd": True} if box else {}
+        self.overflow = wp.zeros(1, dtype=wp.int32, device=DEVICE)  # of every step since reset(), for grow()
         self._new_solver(FIRST_SIZES)
         self._cap_velocity_damping()
         self.control = model.control()
@@ -369,11 +378,11 @@ class _Sim:
             self.solver.notify_model_changed(newton.ModelFlags.JOINT_DOF_PROPERTIES)
 
     def grow(self) -> bool:
-        """After a measurement: a new solver with twice each buffer that ran out. False when none ran out, or one
-        that ran out is already MAX_BUFFER.
+        """After a measurement: a new solver with twice each buffer that ran out in any of its steps. False when none
+        ran out, or one that ran out is already MAX_BUFFER.
         """
         data = self.solver.mjw_data
-        overflow = int(np.bitwise_or.reduce(data.overflow.numpy()))
+        overflow = int(np.bitwise_or.reduce(self.overflow.numpy()))
         sizes = {"njmax": int(data.njmax), "nconmax": int(data.naconmax)}  # one world, so naconmax is nconmax
         ran_out = [name for name, bits in BUFFERS.items() if overflow & bits]
         if not ran_out or any(sizes[name] >= MAX_BUFFER for name in ran_out):
@@ -387,6 +396,7 @@ class _Sim:
         self.solver.step(self.s0, self.s1, self.control, None, STEP, observables=self.observables)
         if self.speed_limit is not None:  # Newton gives the state to MuJoCo again at each step, so this holds
             wp.launch(_clamp_speeds, self.model.joint_dof_count, (self.s1.joint_qd, self.speed_limit), device=DEVICE)
+        wp.launch(_keep_overflow, 1, (self.solver.mjw_data.overflow, self.overflow), device=DEVICE)  # one world
         self.s0, self.s1 = self.s1, self.s0
 
     def reset(self, lift: float = 0.0):
@@ -397,7 +407,7 @@ class _Sim:
         # step starts from. After a run that ended in NaN, that data is NaN too, and every later run would
         # end in NaN. The solver's reset clears that data. NONE: it leaves our states as they are.
         self.solver.reset(self.s0, flags=newton.StateFlags.NONE)
-        self.solver.mjw_data.overflow.zero_()  # MuJoCo Warp only sets its overflow bits; grow() reads them
+        self.overflow.zero_()
         if lift:
             q = self.s0.joint_q.numpy()
             for name in self.free:

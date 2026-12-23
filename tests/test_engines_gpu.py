@@ -492,6 +492,28 @@ def test_a_measurement_that_runs_out_of_a_solver_buffer_runs_again_with_a_larger
     assert small_sizes.positions == pytest.approx(newton_sizes.positions, abs=1e-6)
 
 
+def test_a_buffer_that_runs_out_before_the_last_step_grows(engine, arm, monkeypatch):
+    """Newton clears MuJoCo Warp's overflow bits at each step. From the last step's bits alone, the engine would take
+    the result of a run that left out constraints on its way. For LeKiwi on rollers, that can turn DRIVE into a FAIL.
+    """
+    if engine.name != "newton":
+        pytest.skip("the buffers are MuJoCo Warp's")
+    from proofmass_check.engines import newton as newton_engine
+
+    monkeypatch.setattr(newton_engine, "FIRST_SIZES", {"njmax": 4})  # the bar on the floor needs 8
+    engine.open(arm, floor=0.2)  # just under the bar
+    sim = engine.sim
+    sim.reset()
+    sim.targets({"arm_joint": 0.3})  # down onto the floor, where the buffer runs out
+    sim.run(0.5)
+    sim.targets({"arm_joint": -0.3})  # and up again, where it does not
+    sim.run(0.5)
+    assert sim.solver.mjw_data.overflow.numpy()[0] == 0  # what the last step says
+    assert sim.grow()
+    sim.reset()
+    assert not sim.grow()  # a reset starts the count again
+
+
 def test_an_asset_after_another_gives_the_same_results(engine, arm, prop):
     """`run` with several assets runs them in one start of the engine, so a run must not depend on the one before.
 
