@@ -8,6 +8,17 @@ and the spec version.
 
 ## [Unreleased]
 
+### Fixed
+
+- Newton: a measurement that ran out of MuJoCo Warp's buffer for constraints or for contacts could give
+  its result all the same, with constraints left out. The engine runs such a measurement again with a
+  larger buffer, but it saw only what ran out in the last step: since version 1.8, Newton clears those
+  marks at each step. It now keeps them for every step. This was so with Newton 1.8 or newer, in the
+  Docker image since 0.15.0. On LeKiwi with rollers, DRIVE left out constraints in 23 to 4336 of its 8000
+  steps in each of 40 runs, and one earlier run failed DRIVE where the others passed. With nothing left
+  out, 768 copies of the robot in one simulation all pass, within 0.1 mm of 293.5 mm. A robot with many
+  contacts takes longer now, because its first measurement runs again until the buffer is large enough.
+
 ## [0.21.0] - 2026-12-22
 
 The checks follow docs/spec.md, version 0.20 (0.20.0 followed 0.18), and some verdicts change. A new
