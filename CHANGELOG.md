@@ -8,6 +8,12 @@ and the spec version.
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-23
+
+The checks follow docs/spec.md, version 0.20, as 0.21.0 does. This release corrects one fault of the Newton
+engine, which could give a wrong result for an asset with many contacts, such as a robot on rollers. Run such
+an asset again in Newton. Results of PhysX do not change.
+
 ### Fixed
 
 - Newton: a measurement that ran out of MuJoCo Warp's buffer for constraints or for contacts could give
@@ -1145,7 +1151,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.21.1...HEAD
+[0.21.1]: https://github.com/proofmass/proofmass-check/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/proofmass/proofmass-check/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/proofmass/proofmass-check/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/proofmass/proofmass-check/compare/v0.18.0...v0.19.0
