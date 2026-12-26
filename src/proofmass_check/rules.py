@@ -11,7 +11,7 @@ Values are in SI units (m, kg, s, N) unless the name says otherwise.
 import math
 from dataclasses import dataclass
 
-SPEC_VERSION = "0.20"
+SPEC_VERSION = "0.21"
 SEED = 0  # every random choice uses numpy.random.default_rng(SEED)
 GRAVITY = 9.81  # m/s2, along -Z
 
@@ -45,6 +45,7 @@ REST_SPEED = 0.05  # m/s: slower than this counts as at rest
 FLOOR_TOL = 0.002  # the lowest collider ends within this distance of the floor, above or below
 
 # HOLD, TRACK, LIMIT, STABLE
+SAG_MAX = 20  # HOLD, TRACK: a soft drive may let a joint sag by this many of its tolerances
 TRACK_AT = (0.25, 0.75)  # TRACK targets, as fractions of the joint range
 OVERSHOOT = 0.2  # LIMIT commands a joint this fraction of its range past each limit
 LIMIT_TOL = 2  # "at a limit" means within this many joint tolerances of it

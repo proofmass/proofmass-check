@@ -8,6 +8,9 @@ and the spec version.
 
 ## [Unreleased]
 
+The checks follow docs/spec.md, version 0.21. HOLD and TRACK can now pass an asset with soft drives that failed
+them. No PASS becomes a FAIL.
+
 ### Added
 
 - GUI: the settings show the version of each engine that is installed in its Python, such as
@@ -17,6 +20,11 @@ and the spec version.
 
 ### Changed
 
+- HOLD and TRACK: a joint passes at its target (in HOLD, its rest position), as before, or where the spring of its
+  drive balances gravity, up to `SAG_MAX` = 20 tolerances (10 deg, or 40 mm) from the target. Before, they
+  failed every drive soft enough to sag by more than 0.5 deg, also one with the stiffness of the real servo, and
+  passed one far too stiff. A drive at its force limit, and a joint that rests on a limit or on another link,
+  still fail. The results give the sag, and a note names the joints that sag and their stiffness.
 - GUI: the test of a Python in the settings fails when its engine is not installed there. Before, a Python with
   proofmass-check alone passed it, and the first run failed.
 

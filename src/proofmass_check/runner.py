@@ -10,7 +10,7 @@ from proofmass_check.checks import TITLES, CheckResult, not_applicable
 from proofmass_check.checks.drop import drop
 from proofmass_check.checks.grip import grip_and_shake
 from proofmass_check.checks.inertia import inertia
-from proofmass_check.checks.joints import hold, limit, stable, track
+from proofmass_check.checks.joints import hold, limit, sag_notes, stable, track
 from proofmass_check.checks.load import built, load, with_engine_masses
 from proofmass_check.checks.passive import passive
 from proofmass_check.checks.speed import speed
@@ -133,7 +133,8 @@ def run_checks(
 
 
 def _notes(plan: Plan, asset: Asset, results: dict[str, CheckResult], settings: Settings, engine: str, outcome):
-    notes = list(plan.notes) + force_limit_notes(asset, plan.driven, results["TORQUE"])
+    notes = list(plan.notes) + sag_notes(plan.driven, [results["HOLD"], results["TRACK"]])
+    notes += force_limit_notes(asset, plan.driven, results["TORQUE"])
     notes += [f"settings differ from the spec: {change}" for change in settings.changes()]
     if outcome.not_addressable:
         names = ", ".join(outcome.not_addressable)
@@ -147,8 +148,8 @@ def _run_planned(engine: Engine, asset: Asset, plan: Plan, settings: Settings, f
     # Each step gives one or more results. GRIP also gives SHAKE, because both use the same grip scene.
     steps = {
         "DROP": lambda: [drop(engine, asset, floor)],
-        "HOLD": lambda: [hold(engine, plan.driven, settings)],
-        "TRACK": lambda: [track(engine, plan.driven, plan.limited, settings)],
+        "HOLD": lambda: [hold(engine, asset, plan.driven, settings)],
+        "TRACK": lambda: [track(engine, asset, plan.driven, plan.limited, settings)],
         "LIMIT": lambda: [limit(engine, plan.driven, plan.limited, settings)],
         "STABLE": lambda: [stable(engine, plan.driven, plan.limited, settings)],
         "SPEED": lambda: [speed(engine, plan.driven, plan.speed_limited, settings)],
