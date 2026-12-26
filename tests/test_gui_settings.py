@@ -87,3 +87,18 @@ def test_check_a_python():
     assert ok and text.startswith("proofmass-check ")
     assert settings.check_python("") == (False, "no Python set")
     assert settings.check_python("C:/no/python.exe") == (False, "no file C:/no/python.exe")
+
+
+def test_versions_of_an_engine(tmp_path, monkeypatch):
+    """Of what is installed in its Python, which is not the GUI's. Another package there does not count."""
+    for name, version in (("newton", "1.9.0"), ("isaacsim_core", "6.1.0")):
+        info = tmp_path / f"{name}-{version}.dist-info"
+        info.mkdir()
+        (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n", encoding="utf-8")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    assert set(engines.PACKAGES) == set(engines.ENGINES)
+    monkeypatch.setitem(engines.PACKAGES, "newton", {"newton": "newton", "warp": "no-such-package"})
+    assert settings.engine_versions(sys.executable, "newton") == {"newton": "1.9.0", "warp": None}
+    monkeypatch.setitem(engines.PACKAGES, "physx", {"isaacsim": "no-such-isaacsim"})
+    assert settings.engine_versions(sys.executable, "physx") == {"isaacsim": None}
+    assert settings.engine_versions(str(tmp_path / "no.exe"), "newton") == {}

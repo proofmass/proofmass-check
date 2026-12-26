@@ -19,6 +19,18 @@ from pathlib import Path
 from proofmass_check import engines
 
 CHECK_SECONDS = 120  # the most a Python may take to print its version: a first start can be slow
+# What a Python runs to print the versions of some packages, None for one that it does not have. It reads what the
+# installer wrote down and imports no package, so no engine starts.
+VERSIONS = """
+import importlib.metadata, json, sys
+found = {}
+for name, package in json.loads(sys.argv[1]).items():
+    try:
+        found[name] = importlib.metadata.version(package)
+    except importlib.metadata.PackageNotFoundError:
+        found[name] = None
+print(json.dumps(found))
+"""
 # engine: the environment variable that gives its Python when the settings file sets none. ProofmassEngine
 # reads the same names, so one environment serves both.
 PYTHON_ENV = {"physx": "PROOFMASS_ISAAC_PYTHON", "newton": "PROOFMASS_NEWTON_PYTHON"}
@@ -111,9 +123,21 @@ def check_python(python: str) -> tuple[bool, str]:
         return False, "no Python set"
     if not Path(python).is_file():
         return False, f"no file {python}"
+    return _run(python, "-m", "proofmass_check", "--version")
+
+
+def engine_versions(python: str, engine: str) -> dict[str, str | None]:
+    """The versions of an engine's packages in its Python, by the names a run gives them (engines.PACKAGES): None for
+    a package that is not there, and {} when the Python does not say. It does not start the engine."""
+    ok, text = _run(python, "-c", VERSIONS, json.dumps(engines.PACKAGES[engine]))
+    return json.loads(text) if ok else {}
+
+
+def _run(python: str, *arguments: str) -> tuple[bool, str]:
+    """Run a Python: (it worked, the last line it printed or why it failed)."""
     try:
         done = subprocess.run(
-            [python, "-m", "proofmass_check", "--version"],
+            [python, *arguments],
             capture_output=True,
             text=True,
             timeout=CHECK_SECONDS,

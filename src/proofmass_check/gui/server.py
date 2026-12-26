@@ -415,13 +415,26 @@ class Handler(BaseHTTPRequestHandler):
         return self._settings()
 
     def _check_python(self, body: dict) -> dict:
-        """Whether an engine's Python runs proofmass-check, and whether it is the GUI's version."""
+        """Whether an engine's Python runs proofmass-check and has the engine, their versions, and whether that
+        proofmass-check is the GUI's version."""
         engine = body.get("engine")
         if engine not in engines.ENGINES:
             raise ApiError(HTTPStatus.BAD_REQUEST, f"no engine {engine}")
-        ok, text = gui_settings.check_python(self.app.settings().python(engine))
+        python = self.app.settings().python(engine)
+        ok, text = gui_settings.check_python(python)
         same = ok and text.split()[1:2] == [__version__]  # it prints "proofmass-check 0.2.0 (spec 0.3)"
-        return {"engine": engine, "ok": ok, "text": text, "same_version": same, "version": __version__}
+        versions = gui_settings.engine_versions(python, engine) if ok else {}
+        missing = [name for name, found in versions.items() if found is None]
+        if missing:
+            ok, text = False, f"{text}, but this Python has no {' and no '.join(missing)}"
+        return {
+            "engine": engine,
+            "ok": ok,
+            "text": text,
+            "engine_versions": {name: found for name, found in versions.items() if found},
+            "same_version": same,
+            "version": __version__,
+        }
 
     def _batch(self, folder: Path) -> dict:
         """A batch's state, and the ID of its folder among the open folders, for its matrix."""

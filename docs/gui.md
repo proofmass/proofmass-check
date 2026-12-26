@@ -101,7 +101,9 @@ opened last (section 6.1).
   Python comes from, and saving the page does not copy it into the file. A Python saved in the
   file takes its place.
 - The GUI tests each Python with `<python> -m proofmass_check --version` and shows the tool and
-  spec versions it prints, or the error.
+  spec versions it prints, or the error. It also shows the version of the engine there, by the names
+  that a run records: `isaacsim` for PhysX, `newton` and `warp` for Newton. It reads them from what
+  the installer wrote down, so no engine starts. A Python without its engine fails the test.
 - When a worker's version differs from the GUI's, the batch's page says so. To see it before a
   batch, test the Python in the settings. `batch.json` records the version of every worker.
 - `inspect` needs pxr without Isaac Sim: the GUI's own Python with the `usd` extra, or Newton's.
@@ -799,8 +801,9 @@ verdicts differ is marked.
 
 ### 6.9 Settings (phase 2, built)
 
-The Python of each engine, with Browse… and a button that tests it (section 4.1), and the
-workspace. A field is saved when the user leaves it, and when they leave the page with it changed,
+The Python of each engine, with Browse… and the versions installed in it, and the workspace. The page
+reads the versions when it opens and when a Python changes, and the Test button reads them again
+(section 4.1). A field is saved when the user leaves it, and when they leave the page with it changed,
 so a path typed without a click on Save is not lost. A workspace given with `--workspace` is that
 session's only: it stays out of the file. A Python that comes from an environment variable carries
 the variable's name. A note says that Isaac Sim asks for its licence the first time it starts, and that the GUI never

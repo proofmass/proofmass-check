@@ -8,6 +8,18 @@ and the spec version.
 
 ## [Unreleased]
 
+### Added
+
+- GUI: the settings show the version of each engine that is installed in its Python, such as
+  `isaacsim 6.1.0.0` or `newton 1.9.0 · warp 1.20.1`, as soon as the page opens. Before, the page gave only
+  the version of proofmass-check, after a click on Test, and the "Isaac Sim 6.1" next to PhysX is what it
+  needs, not what is there. No engine starts for this.
+
+### Changed
+
+- GUI: the test of a Python in the settings fails when its engine is not installed there. Before, a Python with
+  proofmass-check alone passed it, and the first run failed.
+
 ## [0.21.1] - 2026-12-23
 
 The checks follow docs/spec.md, version 0.20, as 0.21.0 does. This release corrects one fault of the Newton
