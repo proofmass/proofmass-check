@@ -10,6 +10,11 @@ and the spec version.
 
 ### Added
 
+- GUI: the Lab, a page that explains the physics values of an asset and their units. The first five entries are
+  Radian, Torque, Inertia, Stiffness and Damping. Each says what the unit means, gives an example to work out by
+  hand, the attribute in the USD file, what goes wrong and which checks read it, beside a drawing with sliders. A
+  "?" in the inspector, beside the limits, the drive, the gravity load, the inertia and their attributes, opens
+  the entry in a new tab (docs/gui.md, section 6.12).
 - GUI: the settings show the version of each engine that is installed in its Python, such as
   `isaacsim 6.1.0.0` or `newton 1.9.0 · warp 1.20.1`, as soon as the page opens. Before, the page gave only
   the version of proofmass-check, after a click on Test, and the "Isaac Sim 6.1" next to PhysX is what it

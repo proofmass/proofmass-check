@@ -309,6 +309,7 @@ async function route() {
     else if (parts[0] === 'b') await batchView(parts[1]);
     else if (parts[0] === 'settings') await settingsView();
     else if (parts[0] === 'new') await newBatchView();
+    else if (parts[0] === 'lab') labView(parts[1]);
     else if (parts[0] === 'inspect') await inspectView(JSON.parse(parts[1]));
     else if (parts[0] === 'compare') await compareView(JSON.parse(parts[1]));
     else if (parts[0] === 'pair') await pairView(parts[1], parts[2]);
@@ -1412,14 +1413,15 @@ async function inspectView(spec) {
     h('h2', {}, 'Joints', h('span', {class: 'muted'}, 'click a row to find it in 3D and see its range')),
     h('div', {class: 'toolbar'}, h('span', {class: 'seg', role: 'group', 'aria-label': 'Show the joints'}, filterLinks)),
     h('div', {class: 'scroll'}, h('table', {class: 'joints pickable'},
-      h('thead', {}, h('tr', {}, ['Joint', 'Type', 'Moves', 'Limits', 'Rest', 'Drive', 'Speed limit', 'Carries',
-        'Gravity load / max force', 'Follows'].map(t => h('th', {}, t)))),
+      h('thead', {}, h('tr', {}, ['Joint', 'Type', 'Moves', ['Limits ', labMark('radian')], 'Rest',
+        ['Drive ', labMark('stiffness', 'k'), ' ', labMark('damping', 'd')], 'Speed limit', 'Carries',
+        ['Gravity load / max force ', labMark('torque')], 'Follows'].map(t => h('th', {}, t)))),
       h('tbody', {}, jointRows))),
     h('p', {class: 'sub'}, 'The gravity load is the largest torque or force that gravity puts on the joint, from the mass it carries. '
       + 'It is the number PASSIVE starts its push from. The page shows it next to the drive\'s max force, and decides nothing from it.'),
     h('h2', {}, 'Bodies', h('span', {class: 'muted'}, 'the links: click a row to find it in 3D and in the USD prims')),
     h('div', {class: 'scroll'}, h('table', {class: 'pickable'}, h('thead', {}, h('tr', {},
-      ['Body', 'Mass', 'Density', 'Centre of mass', 'Inertia', 'Colliders'].map(t => h('th', {}, t)))),
+      ['Body', 'Mass', 'Density', 'Centre of mass', ['Inertia ', labMark('inertia')], 'Colliders'].map(t => h('th', {}, t)))),
       h('tbody', {}, bodyTableRows))),
     h('p', {class: 'sub'}, 'The centre of mass is in the body\'s frame. The inertia is the three principal moments. '
       + 'The density is the mass over the volume of the body\'s colliders as written, when they are closed: '

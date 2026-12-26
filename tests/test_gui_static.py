@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from proofmass_check import rules
 from proofmass_check.gui import report
 from proofmass_check.gui.runs import TITLES
 
@@ -35,6 +36,19 @@ def test_the_page_orders_every_check_and_scenario():
     """The matrix's columns follow ORDER in app.js: a check or scenario missing from it would come last."""
     found = re.search(r"^const ORDER = (\[[^\]]*\]);", (STATIC / "app.js").read_text(encoding="utf-8"), re.M | re.S)
     assert json.loads(found.group(1).replace("'", '"')) == list(TITLES)
+
+
+def test_the_lab_quotes_the_numbers_of_the_rules():
+    """The Lab's entries explain the rules, so a number that changes in rules.py changes there too."""
+    found = re.search(r"^const LAB_RULES = \{([^}]*)\};", (STATIC / "lab.js").read_text(encoding="utf-8"), re.M)
+    quoted = {name: float(value) for name, value in re.findall(r"(\w+): ([\d.]+)", found.group(1))}
+    assert quoted == {name: getattr(rules, name) for name in quoted} and len(quoted) == 6
+
+
+def test_the_lab_names_checks_that_exist():
+    script = (STATIC / "lab.js").read_text(encoding="utf-8")
+    named = {name for names in re.findall(r"checks: \[([^\]]*)\]", script) for name in re.findall(r"'(\w+)'", names)}
+    assert named and named <= set(TITLES)
 
 
 def test_the_page_loads_every_style_the_shared_one_first():

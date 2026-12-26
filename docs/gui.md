@@ -1,9 +1,9 @@
 # proofmass-check GUI: design
 
-The viewer, the runner, the inspector and the replay are built (phases 1 to 4, section 8). Experiments
-are not. This file says what the GUI does, how it is built, and what it needed from the rest of
-proofmass-check. [spec.md](spec.md) stays the
-authority for the checks: the GUI shows what the checks decide, and never decides itself.
+The viewer, the runner, the inspector and the replay are built (phases 1 to 4, section 8), and the Lab
+(section 6.12). Experiments are not. This file says what the GUI does, how it is built, and what it
+needed from the rest of proofmass-check. [spec.md](spec.md) stays the authority for the checks: the GUI
+shows what the checks decide, and never decides itself.
 
 ## 1. Goal
 
@@ -78,7 +78,7 @@ browser --HTTP, 127.0.0.1--> proofmass-check gui            any Python 3.11+ wit
 - The front end is static HTML, CSS and JavaScript in `src/proofmass_check/gui/static/`, with no
   build step and no library of others. The 3D view (`viewer3d.js`) draws the colliders' triangles
   from far to near on a 2D canvas, which is enough for convex hulls of a few dozen faces.
-  `prims.js` draws the tree of the USD prims (section 6.5).
+  `prims.js` draws the tree of the USD prims (section 6.5), and `lab.js` holds the Lab (section 6.12).
 - Engines run only in workers. The server never imports pxr, isaacsim or newton, because each
   engine needs its own Python (README, "Engines"), and in Isaac Sim pxr exists only after Isaac
   Sim has started.
@@ -894,6 +894,26 @@ the inspector (section 4.1). `player.js` reads the file and plays it; `viewer3d.
   whole. It takes the name from `replay.file` in `results.json`. The name must be a file name
   only, without a folder or "..", and the file must be in the folder of the results file. The
   answer is 404 when the run has no replay, and 409 when the file's id is not the run's.
+
+### 6.12 Lab (built)
+
+What the physics values of an asset mean, in one place, for a person who is new to them: why a stiffness
+is in N m/rad, and what 100 of them do to an arm. The first five entries are Radian, Torque, Inertia,
+Stiffness and Damping, in that order, because each one uses the ones before it.
+
+- **An entry:** what the unit says, an example to work out by hand, the attribute in the USD file and its
+  unit there, what goes wrong, and which checks read the value.
+- **A drawing** beside the text, with sliders. It calculates a textbook case in the page: one arm, one load,
+  no friction. It is not an engine, it reads no asset, and it decides nothing about one.
+- **"?" in the inspector:** beside the limits, the drive (k and d), the gravity load and the inertia in the
+  tables, and beside the attributes of a prim that have an entry. The tooltip gives the short answer. A click
+  opens the entry in a new tab, because the inspector would read the asset again on the way back.
+- **Numbers of the spec:** an entry that quotes one takes it from `LAB_RULES` in `lab.js`, and a test compares
+  those with `rules.py`.
+- **A new entry** goes into `LAB` in `lab.js`, after the entries that it uses, and its attributes into
+  `labOfAttribute()`.
+- **What stays out:** results of assets, and the values of a maker's product. An example here is one that a
+  reader can check with a calculator.
 
 ## 7. How results are shown
 
