@@ -195,6 +195,19 @@ const SCENARIOS = {
     assert.equal(page.title(), 'Settings');
   },
 
+  async the_settings_show_the_version_of_an_engine() {
+    const answers = [
+      {ok: true, text: 'proofmass-check 0.19.0 (spec 0.18)', engine_versions: {newton: '1.9.0', warp: '1.20.1'}, same_version: true, version: '0.19.0'},
+      {ok: false, text: 'proofmass-check 0.19.0 (spec 0.18), but this Python has no newton', engine_versions: {}, same_version: true, version: '0.19.0'}];
+    const page = open('#/settings', {'/api/state': () => state(), '/api/settings': () => SETTINGS, '/api/check-python': () => answers.shift()});
+    const said = () => page.main.all().filter(e => e.className.startsWith('status')).map(e => [e.className, e.textContent]).filter(([, text]) => text);
+    await page.settle();
+    assert.deepEqual(said(), [['status', '✓ newton 1.9.0 · warp 1.20.1 · proofmass-check 0.19.0 (spec 0.18)']]);  // without a click
+    page.button('Test').click();
+    await page.settle();
+    assert.deepEqual(said()[0], ['status err', '✕ proofmass-check 0.19.0 (spec 0.18), but this Python has no newton']);
+  },
+
   async ticks_of_a_closed_folder_go() {
     let folders = [folder('f1', run('1.json')), folder('f2', run('2.json'))];
     const page = open('#/f/f1', {

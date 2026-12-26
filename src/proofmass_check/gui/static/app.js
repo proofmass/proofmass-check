@@ -888,25 +888,30 @@ async function settingsView() {
   const fields = s.engines.map(engine => {
     const input = h('input', {type: 'text', size: 70, value: engine.python, 'aria-label': `The Python of ${engine.name}`,
       placeholder: engine.name === 'physx' ? 'C:\\isaacsim\\.venv\\Scripts\\python.exe' : 'C:\\newton\\.venv\\Scripts\\python.exe',
-      oninput: edited, onchange: saveNow});
-    const answer = h('p', {class: 'status'});
-    const test = async () => {
-      await save();
-      answer.textContent = 'Starting it…';
-      answer.className = 'status';
+      oninput: edited, onchange: () => test()});
+    const answer = status();
+    let asked = 0;  // an answer for the Python that was here before is not shown
+    // What is installed in the Python: the engine and proofmass-check. It does not start the engine.
+    const read = async () => {
+      const mine = asked += 1;
+      answer.say('Reading its versions…');
       const found = await apiJson('/api/check-python', {engine: engine.name});
-      answer.textContent = found.ok
-        ? `✓ ${found.text}${found.same_version ? '' : `. This page is ${found.version}: results follow the spec of the version that ran them.`}`
-        : `✕ ${found.text}`;
-      answer.className = `status${found.ok ? '' : ' err'}`;
+      if (mine !== asked) return;
+      const versions = [...Object.entries(found.engine_versions).map(([name, v]) => `${name} ${v}`), found.text].join(' · ');
+      answer.say(found.ok
+        ? `✓ ${versions}${found.same_version ? '' : `. This page is ${found.version}: results follow the spec of the version that ran them.`}`
+        : `✕ ${versions}`, !found.ok);
     };
+    const failed = e => answer.say(e.message, true);
+    const test = () => save().then(read).catch(failed);
+    if (engine.python) read().catch(failed);
     // A Python from an environment variable stays there: saving the page does not copy it into the settings file.
     const fromEnv = engine.env ? engine.python : null;
     return {name: engine.name, input, fromEnv, element: h('div', {class: 'field'},
       h('label', {class: 'name'}, engine.name),
       h('p', {class: 'sub'}, `Its Python needs ${engine.needs}. The page runs `, h('code', {}, 'python -m proofmass_check'), ' in it.'),
       h('div', {class: 'toolbar'}, input, browse(input, 'python', say),
-        h('button', {onclick: () => test().catch(e => say.say(e.message, true))}, 'Test')),
+        h('button', {onclick: test}, 'Test')),
       engine.env ? h('p', {class: 'sub'}, 'From the environment variable ', h('code', {}, engine.env),
         '. A Python saved here takes its place.') : null,
       answer)};

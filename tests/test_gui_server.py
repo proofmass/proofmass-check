@@ -267,7 +267,8 @@ def test_settings_name_the_variable_a_python_comes_from(gui, monkeypatch):
     by_name = {e["name"]: e for e in api(port, "GET", "/api/settings")["engines"]}
     assert by_name["newton"]["python"] == sys.executable and by_name["newton"]["env"] == "PROOFMASS_NEWTON_PYTHON"
     assert by_name["physx"]["python"] == "" and by_name["physx"]["env"] is None
-    assert api(port, "POST", "/api/check-python", {"engine": "newton"})["ok"]  # a batch uses it too
+    found = api(port, "POST", "/api/check-python", {"engine": "newton"})  # a batch uses it too
+    assert found["text"].startswith("proofmass-check ")
     api(port, "POST", "/api/settings", {"pythons": {"newton": "/elsewhere/python"}})
     by_name = {e["name"]: e for e in api(port, "GET", "/api/settings")["engines"]}
     assert by_name["newton"]["python"] == "/elsewhere/python" and by_name["newton"]["env"] is None
@@ -332,12 +333,18 @@ def test_gui_with_another_host_needs_a_port(capsys):
     assert "--host needs --port" in capsys.readouterr().err
 
 
-def test_check_the_python_of_an_engine(gui):
+def test_check_the_python_of_an_engine(gui, monkeypatch):
     port, _ = gui
     assert api(port, "POST", "/api/check-python", {"engine": "physx"})["text"] == "no Python set"
     api(port, "POST", "/api/settings", {"pythons": {"physx": sys.executable}})
+    monkeypatch.setattr(gui_settings, "engine_versions", lambda python, engine: {"isaacsim": "6.1.0.0"})
     found = api(port, "POST", "/api/check-python", {"engine": "physx"})
     assert found["ok"] and found["same_version"] and found["text"].startswith("proofmass-check ")
+    assert found["engine_versions"] == {"isaacsim": "6.1.0.0"}
+    monkeypatch.setattr(gui_settings, "engine_versions", lambda python, engine: {"newton": None, "warp": "1.20.1"})
+    found = api(port, "POST", "/api/check-python", {"engine": "physx"})
+    assert not found["ok"] and found["text"].endswith("but this Python has no newton")
+    assert found["engine_versions"] == {"warp": "1.20.1"}
 
 
 def test_a_batch_that_cannot_start_says_why(gui, tmp_path):

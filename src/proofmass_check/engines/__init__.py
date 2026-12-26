@@ -11,12 +11,15 @@ import sys
 
 from proofmass_check.engines.base import Engine, EngineBuildError
 
-__all__ = ["ENGINES", "Engine", "EngineBuildError", "EngineUnavailableError", "create"]
+__all__ = ["ENGINES", "PACKAGES", "Engine", "EngineBuildError", "EngineUnavailableError", "create"]
 
 ENGINES = {
     "physx": ("proofmass_check.engines.physx", "Isaac Sim 6.1 (see NVIDIA's guide to installing Isaac Sim with pip)"),
     "newton": ("proofmass_check.engines.newton", 'Newton (pip install "newton[sim,importers]")'),
 }
+
+# The packages whose versions a run records (Engine.version), by the names it gives them.
+PACKAGES = {"physx": {"isaacsim": "isaacsim"}, "newton": {"newton": "newton", "warp": "warp-lang"}}
 
 
 class EngineUnavailableError(RuntimeError):
