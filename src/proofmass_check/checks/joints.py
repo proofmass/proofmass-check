@@ -6,15 +6,19 @@ Every move starts from the rest pose. The joint under test gets a target, and ev
 position-driven joint holds its rest position.
 """
 
-from collections.abc import Sequence
+import math
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 
 from proofmass_check import replay
 from proofmass_check.checks import CheckResult, Measurement, judge, text
 from proofmass_check.engines.base import Engine
-from proofmass_check.model import Joint
-from proofmass_check.rules import LIMIT_TOL, OVERSHOOT, SEED, TRACK_AT, UNSTABLE_SPEED, Settings
+from proofmass_check.model import Asset, Joint
+from proofmass_check.rules import HOLD_SAG_MAX, LIMIT_TOL, OVERSHOOT, SEED, TRACK_AT, UNSTABLE_SPEED, Settings
+from proofmass_check.statics import Tree
+
+SAG = "sag at the place where the drive balances gravity"
 
 
 def rest_pose(driven: Sequence[Joint]) -> dict[str, float]:
@@ -30,18 +34,68 @@ def move_time(settings: Settings, distance: float, max_speed: float) -> float:
     return settings.settle_s + (abs(distance) / max_speed if max_speed > 0 else 0.0)
 
 
-def hold(engine: Engine, driven: Sequence[Joint], settings: Settings) -> CheckResult:
+def hold(engine: Engine, asset: Asset, driven: Sequence[Joint], settings: Settings) -> CheckResult:
+    """Each joint ends at its rest position, or where the spring of its drive balances gravity.
+
+    A drive is a spring, so a soft one lets its joint sag by load / stiffness, as the servo of a small arm does. That
+    is no fault of the asset, up to HOLD_SAG_MAX tolerances. A joint anywhere else is held by something other than its
+    drive, such as a limit, or by a drive that gives all it has.
+    """
     with replay.label() as clip:
         state = engine.settle(rest_pose(driven), settings.settle_s)
-    measurements = []
+    balance = _balance(asset, driven, state.positions) if state.finite else {}
+    rows, measurements = [], []
     for joint in driven:
-        error, tolerance = abs(state.positions[joint.name] - joint.rest), settings.tolerance(joint.revolute)
+        unit, tolerance = text.si_unit(joint), settings.tolerance(joint.revolute)
+        position = state.positions[joint.name]
+        error = abs(position - joint.rest)
         ok = state.finite and error <= tolerance
-        measurements.append(Measurement(joint.name, "", "error", error, tolerance, text.si_unit(joint), ok))
-    rows = [f"{m.subject} {text.error(j, m.value)}" for j, m in zip(driven, measurements, strict=True)]
-    detail = "; ".join(row + ("" if m.ok else " FAIL") for row, m in zip(rows, measurements, strict=True))
+        row = f"{joint.name} {text.error(joint, error)}"
+        off = abs(position - balance.get(joint.name, math.nan))
+        if not ok and off <= tolerance:  # NaN, for a joint without such a place, is not
+            most = HOLD_SAG_MAX * tolerance
+            ok = error <= most
+            measurements.append(Measurement(joint.name, "", "error", off, tolerance, unit, True))
+            measurements.append(Measurement(joint.name, "", SAG, error, most, unit, ok))
+            row += " sag, as its stiffness gives"
+        else:
+            measurements.append(Measurement(joint.name, "", "error", error, tolerance, unit, ok))
+        rows.append(row + ("" if ok else " FAIL"))
     clip.ok = all(m.ok for m in measurements)
-    return judge("HOLD", clip.ok, detail, measurements)
+    return judge("HOLD", clip.ok, "; ".join(rows), measurements)
+
+
+def _balance(asset: Asset, driven: Sequence[Joint], positions: Mapping[str, float]) -> dict[str, float]:
+    """Where the spring of each drive balances what gravity asks of it in the pose the asset ended in, for a drive that
+    is strong enough for it. Not for a joint that statics.Tree leaves out, nor for an "acceleration" drive, whose
+    stiffness is not a torque per angle."""
+    tree = Tree(asset, [j for j in asset.joints if j.moves])  # a joint without a drive is where the engine left it
+    loads = tree.gravity(np.array([[positions.get(j.name, j.rest) for j in tree.joints]]))[0]
+    found = {}
+    for joint in driven:
+        if joint.name not in tree.column or joint.drive.mode == "acceleration":
+            continue
+        load, most = float(loads[tree.column[joint.name]]), joint.drive.force_limit
+        if most is None or abs(load) <= most:
+            found[joint.name] = joint.rest - load / joint.drive.stiffness
+    return found
+
+
+def sag_notes(driven: Sequence[Joint], result: CheckResult) -> list[str]:
+    """The note on the joints that HOLD let sag, or none. It is right for a soft servo, and a stiffness in a wrong
+    unit can look the same."""
+    sags = {m.subject: m.value for m in result.measurements if m.quantity == SAG and m.ok}
+    if not sags:
+        return []
+    rows = [
+        f"{j.name} {text.error(j, sags[j.name])} ({j.drive.stiffness:.3g} {'N m/rad' if j.revolute else 'N/m'})"
+        for j in driven
+        if j.name in sags
+    ]
+    return [
+        f"at rest, soft drives let their joints sag by load / stiffness: {', '.join(rows)}. This is right for a soft "
+        "servo, but a stiffness in a wrong unit gives it too: compare it with the maker's (docs/spec.md, HOLD)"
+    ]
 
 
 def track(engine: Engine, driven: Sequence[Joint], limited: Sequence[Joint], settings: Settings) -> CheckResult:
