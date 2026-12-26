@@ -45,7 +45,7 @@ REST_SPEED = 0.05  # m/s: slower than this counts as at rest
 FLOOR_TOL = 0.002  # the lowest collider ends within this distance of the floor, above or below
 
 # HOLD, TRACK, LIMIT, STABLE
-HOLD_SAG_MAX = 20  # HOLD: a soft drive may let a joint sag by this many of its tolerances
+SAG_MAX = 20  # HOLD, TRACK: a soft drive may let a joint sag by this many of its tolerances
 TRACK_AT = (0.25, 0.75)  # TRACK targets, as fractions of the joint range
 OVERSHOOT = 0.2  # LIMIT commands a joint this fraction of its range past each limit
 LIMIT_TOL = 2  # "at a limit" means within this many joint tolerances of it

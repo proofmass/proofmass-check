@@ -133,7 +133,7 @@ def run_checks(
 
 
 def _notes(plan: Plan, asset: Asset, results: dict[str, CheckResult], settings: Settings, engine: str, outcome):
-    notes = list(plan.notes) + sag_notes(plan.driven, results["HOLD"])
+    notes = list(plan.notes) + sag_notes(plan.driven, [results["HOLD"], results["TRACK"]])
     notes += force_limit_notes(asset, plan.driven, results["TORQUE"])
     notes += [f"settings differ from the spec: {change}" for change in settings.changes()]
     if outcome.not_addressable:
@@ -149,7 +149,7 @@ def _run_planned(engine: Engine, asset: Asset, plan: Plan, settings: Settings, f
     steps = {
         "DROP": lambda: [drop(engine, asset, floor)],
         "HOLD": lambda: [hold(engine, asset, plan.driven, settings)],
-        "TRACK": lambda: [track(engine, plan.driven, plan.limited, settings)],
+        "TRACK": lambda: [track(engine, asset, plan.driven, plan.limited, settings)],
         "LIMIT": lambda: [limit(engine, plan.driven, plan.limited, settings)],
         "STABLE": lambda: [stable(engine, plan.driven, plan.limited, settings)],
         "SPEED": lambda: [speed(engine, plan.driven, plan.speed_limited, settings)],

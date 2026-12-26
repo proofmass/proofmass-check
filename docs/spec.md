@@ -1,7 +1,7 @@
 # proofmass-check specification
 
-Version 0.21 (draft). Version 0.21 lets a soft drive sag in HOLD: a joint passes at its rest position,
-or where the spring of its drive balances gravity (section 4.1). No PASS becomes a FAIL.
+Version 0.21 (draft). Version 0.21 lets a soft drive sag in HOLD and TRACK: a joint passes at its
+target, or where the spring of its drive balances gravity (section 4.1). No PASS becomes a FAIL.
 Version 0.20 adds TORQUE: each drive is strong enough to hold the asset
 in the pose that asks the most of it (section 4.1). The `manipulator` profile needs it (section 8).
 Version 0.19 refuses a file that is not in metres and kilograms
@@ -347,8 +347,8 @@ and PASSIVE failed.
 
 - **Setup:** every position-driven joint is driven to its rest position for `SETTLE_S`.
 - **Rule:** every one ends within one tolerance of its rest position, or of the place where the spring of
-  its drive balances gravity. That place is at most `HOLD_SAG_MAX` = 20 tolerances from rest: 10 deg, or
-  40 mm.
+  its drive balances gravity. That place is at most `SAG_MAX` = 20 tolerances from the rest position:
+  10 deg, or 40 mm.
 - **Why a joint may sag:** a drive is a spring, so its joint sags by load / stiffness. A soft drive can be the
   true one. In 50 public recordings of an SO-101 arm (SAGE, github.com/isaac-sim2real/sage), its joints were up
   to 8.2 deg from their commands in 186 holds. With a stiffness fitted to these motions, 18.6 N m/rad, the elbow
@@ -365,13 +365,15 @@ and PASSIVE failed.
   sag too. A note names the joints that sag and their stiffness. Compare it with the maker's: a stiffness in a
   wrong unit can sag as a soft servo does. The rule cannot tell them apart, and the sag's limit only
   catches a large one. For a sliding joint we have no measurement behind that limit.
-- **TRACK has no such rule:** a soft arm whose joints have limits can pass HOLD and fail TRACK.
 
 ### TRACK: drives reach targets inside their range
 
 - **Setup:** each driven joint with limits, one at a time, is driven to `TRACK_AT` = (0.25, 0.75)
   of its range. The other driven joints hold their rest positions.
-- **Rule:** each target is reached within one tolerance.
+- **Rule:** the joint ends within one tolerance of its target, or of the place where the spring of its
+  drive balances gravity, at most `SAG_MAX` tolerances from the target. It is HOLD's rule, with the target in
+  place of the rest position. Only the joint that moves is judged: another soft joint can sag while it holds its
+  rest position, and HOLD judges that.
 
 ### LIMIT: limits stop a drive commanded past them
 
@@ -760,8 +762,8 @@ site, or empty for the whole asset), a case, a quantity, a value and a limit in 
 | LOAD | asset | joints the engine did not build: 0; engine joints not in the USD: 0; joints not compared: none, only when there are some; mass difference (a fraction of the USD mass): `MASS_TOL`, only when the USD gives every mass |
 | INERTIA | body | inertia over its colliders' inertia: at least `INERTIA_MIN_RATIO`, at most `INERTIA_MAX_RATIO` |
 | DROP | asset | final speed: `REST_SPEED`; lowest collider from the floor (signed): `FLOOR_TOL`; tilt: none |
-| HOLD | joint | error, from the rest position or, for a joint that sags, from the place where its drive balances gravity: one tolerance; sag at the place where the drive balances gravity: `HOLD_SAG_MAX` tolerances, only for a joint that sags |
-| TRACK | joint, `25%` and `75%` | error: one tolerance |
+| HOLD | joint | error, from the rest position or, for a joint that sags, from the place where its drive balances gravity: one tolerance; sag at the place where the drive balances gravity: `SAG_MAX` tolerances, only for a joint that sags |
+| TRACK | joint, `25%` and `75%` | as HOLD, from the target in place of the rest position |
 | LIMIT | joint, `upper` and `lower` | past the limit: `LIMIT_TOL` tolerances; short of the limit: none, only for a joint that stopped further than that before it |
 | STABLE | asset | unstable poses: 0 |
 | SPEED | joint | highest speed: the speed limit plus `SPEED_TOL`; driven joints outside their limits at the end: 0; speed in the steps not measured: none |
