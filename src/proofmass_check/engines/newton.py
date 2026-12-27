@@ -26,8 +26,8 @@ puts the drive's force limit on the joint (jnt_actfrcrange), not on the actuator
   a run of an arm takes about 3.5 times longer. UR5e still misses HOLD and TRACK in Newton alone.
 - Since MuJoCo 4, a drive at its force limit has no implicit damping. Where dt x kd is larger than the
   link's inertia, such a drive jumps between its speed limits every step (the jaw of an SO-101: 2.1 N m s/rad
-  on 1.4e-5 kg m2), and a step short enough would be 1/80 of ours. So the engine adds the missing inertia as
-  armature (_steady_light_drives). Before MuJoCo 4, the implicit damping acted as that much more inertia.
+  on 1.4e-5 kg m2), and a step short enough would be 1/80 of ours. So the engine adds inertia as armature
+  (_steady_light_drives): what is missing, or less, so that the drive can still stop the joint.
 """
 
 import functools
@@ -99,6 +99,13 @@ BOX_PRIORITY = 1  # mujoco:geom_priority
 # load / damping: TurtleBot3's wheels by under 0.004 rad/s of 15. Measured on TurtleBot3, Create 3, Jackal and
 # Jetbot: a ratio up to 1e4 gives the commanded speed, 1e5 gives 4 to 6 % more.
 VELOCITY_DAMPING = 1e3
+
+# The most inertia that the engine gives a light joint (_steady_light_drives) is what its drive, at its force limit,
+# can stop from the joint's speed limit within the drive's own time constant, kd / kp, or within STOP_STEPS steps when
+# those take longer. With more, the joint swings past its target and comes back after the check has read it. For a
+# joint with no speed limit, one step at the force limit then changes the speed by SPEED_JUMP, in rad/s or m/s.
+STOP_STEPS = 10
+SPEED_JUMP = 1.0
 
 
 @wp.kernel
@@ -388,17 +395,23 @@ class _Sim:
         a solver that grow() builds later has it too. Gives what it added, by joint name, in kg m2 or kg.
 
         At its force limit, a position drive has no implicit damping. One step then takes the joint past the speed the
-        drive wants when damping x STEP is larger than the inertia the joint moves, so the armature makes up the
-        difference. It changes no place where a joint comes to rest.
+        drive wants when damping x STEP is larger than the inertia the joint moves. The armature makes up the
+        difference, but only so far that the drive can still stop the joint (STOP_STEPS). It changes no place where a
+        joint comes to rest.
         """
         inverse, model = self._inverse_inertia(), self.model
-        armature, damping = model.joint_armature.numpy(), model.joint_target_kd.numpy()
+        armature, force = model.joint_armature.numpy(), model.joint_effort_limit.numpy()
+        stiffness, damping = model.joint_target_ke.numpy(), model.joint_target_kd.numpy()
         position = model.joint_target_mode.numpy() == int(newton.JointTargetMode.POSITION)
         added = {}
         for joint in asset.joints:
             dof = self.qd_at.get(joint.name)
             if dof in inverse and position[dof]:
-                missing = float(damping[dof]) * STEP - 1 / inverse[dof]
+                stoppable = STEP / SPEED_JUMP  # times the force limit
+                if joint.max_speed > 0 and stiffness[dof] > 0:
+                    time = max(float(damping[dof] / stiffness[dof]), STOP_STEPS * STEP)
+                    stoppable = max(stoppable, time / joint.max_speed)
+                missing = min(float(damping[dof]) * STEP, float(force[dof]) * stoppable) - 1 / inverse[dof]
                 if missing > 0:
                     armature[dof] += missing
                     added[joint.name] = missing
