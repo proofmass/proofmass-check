@@ -5,7 +5,7 @@
    attributes and relationships, as usdview shows them (docs/gui.md, section 6.5). It reads `prims`
    from inspect, and says what the checks read of a prim: a body, a joint, a collider and its physics
    material. It decides nothing.
-   h(), fill(), number(), millimetres(), position() and driveText() are app.js's. */
+   h(), fill(), number(), millimetres(), position() and driveText() are app.js's, labMark() and labOfAttribute() lab.js's. */
 
 // A prim is a physics prim when its type, a schema or an attribute has one of these names.
 const PHYSICS_NAME = /^(Physics|Physx|PhysX|Mjc|Newton)/;
@@ -171,8 +171,10 @@ function makePrimTree(d, onPick, shown = {}, onShown = () => {}) {
       found.length ? [h('h4', {}, 'What the checks read'),
         h('dl', {class: 'facts'}, found.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]))] : null,
       h('h4', {}, `Authored attributes (${attributes.length})`),
-      attributes.length ? h('table', {class: 'attributes-table'}, h('tbody', {}, attributes.map(([k, v]) =>
-        h('tr', {}, h('td', {class: 'mono'}, k), h('td', {class: 'mono'}, v)))))
+      attributes.length ? h('table', {class: 'attributes-table'}, h('tbody', {}, attributes.map(([k, v]) => {
+        const entry = labOfAttribute(k, p.type);
+        return h('tr', {}, h('td', {class: 'mono'}, k, entry ? [' ', labMark(entry)] : null), h('td', {class: 'mono'}, v));
+      })))
         : h('p', {class: 'muted'}, 'none'),
       relationships.length ? [h('h4', {}, `Relationships (${relationships.length})`),
         h('table', {class: 'attributes-table'}, h('tbody', {}, relationships.map(([k, targets]) =>
