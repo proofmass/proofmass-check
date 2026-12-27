@@ -50,6 +50,8 @@ class LoadOutcome:
     # Joints the engine builds but cannot drive or measure one by one yet. The run leaves them out
     # of every check and says so in its notes, so they never pass by default.
     not_addressable: tuple[str, ...] = ()
+    # Inertia the engine added to a joint to keep its drive steady, by joint name: kg m2, or kg along a prismatic one
+    added_armature: Mapping[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, eq=False)

@@ -22,13 +22,12 @@ its force limit. MuJoCo solves the drive's damping implicitly, its stiffness exp
 puts the drive's force limit on the joint (jnt_actfrcrange), not on the actuator:
 - A drive too stiff for its link's inertia swings: stable only while
   (w dt)^2 < 4 + 2 dt kd / I, with w = sqrt(ke / I). At 0.002 s, UR5e's wrist_3 was 150 times over.
-- MuJoCo Warp drops the implicit damping only for a force that the actuator's own range clamps.
-  At the joint's limit it keeps it, so a saturated drive moves as if the link had dt x kd more
-  inertia (Franka's joint5 at 0.002 s: 9.2 kg m2 on 0.005). With the limit on the actuator, the
-  damping turns explicit, and such drives jump between their speed limits every step; so it stays
-  on the joint.
-Both shrink with dt, so STEP is 0.0005 s: the misses they gave at 0.002 s on CRX, Gen3 and Franka are
-gone, and a run of an arm takes about 3.5 times longer. UR5e still misses HOLD and TRACK in Newton alone.
+  This shrinks with dt, so STEP is 0.0005 s: the misses at 0.002 s on CRX, Gen3 and Franka are gone, and
+  a run of an arm takes about 3.5 times longer. UR5e still misses HOLD and TRACK in Newton alone.
+- Since MuJoCo 4, a drive at its force limit has no implicit damping. Where dt x kd is larger than the
+  link's inertia, such a drive jumps between its speed limits every step (the jaw of an SO-101: 2.1 N m s/rad
+  on 1.4e-5 kg m2), and a step short enough would be 1/80 of ours. So the engine adds the missing inertia as
+  armature (_steady_light_drives). Before MuJoCo 4, the implicit damping acted as that much more inertia.
 """
 
 import functools
@@ -190,6 +189,7 @@ class NewtonEngine:
             masses={path: float(masses[i]) for path, i in built.items()},
             coms={path: np.array(coms[i], float) for path, i in built.items()},
             not_addressable=tuple(not_addressable),
+            added_armature=sim.added_armature,
         )
 
     @_repeated_while_a_buffer_runs_out
@@ -297,6 +297,7 @@ class _Sim:
                 UsdPhysics.Joint(stage.GetPrimAtPath(path)).CreateJointEnabledAttr(False)
             _hard_limits(stage)
             _self_collisions(stage)
+            _armatures(stage)
         builder = newton.ModelBuilder()
         newton.solvers.SolverMuJoCo.register_custom_attributes(builder)  # so the importer reads the mjc: data
         # A collider with no physics material gets PhysX's default friction, not Newton's 1.0 (docs/spec.md, section 1).
@@ -338,6 +339,7 @@ class _Sim:
         self.q_at = _first_index(names, model.joint_q_start.numpy().tolist(), model.joint_coord_count)
         self.qd_at = _first_index(names, model.joint_qd_start.numpy().tolist(), model.joint_dof_count)
         self.speed_limit = _speed_limits(asset, self.qd_at, model.joint_dof_count)
+        self.added_armature = self._steady_light_drives(asset)
         free = int(newton.JointType.FREE)
         self.free = [n for n, t in zip(names, model.joint_type.numpy().tolist(), strict=True) if t == free]
         self.bodies = dict(info["path_body_map"])  # USD path: body index
@@ -362,20 +364,48 @@ class _Sim:
 
     def _cap_velocity_damping(self):
         """Each velocity drive's damping at most VELOCITY_DAMPING x its inertia / STEP, in the model, so a solver that
-        grow() builds later has it too. The inertia is MuJoCo's: the inverse of dof_invweight0, the inertia the joint
-        moves in the rest pose. A position drive keeps its damping."""
-        inverse = self.solver.mjw_model.dof_invweight0.numpy().ravel()
-        to_newton = self.solver.mjc_dof_to_newton_dof.numpy().ravel()  # -1: a degree of freedom Newton does not have
+        grow() builds later has it too. A position drive keeps its damping."""
         damping = self.model.joint_target_kd.numpy()
         velocity = self.model.joint_target_mode.numpy() == int(newton.JointTargetMode.VELOCITY)
         capped = False
-        for dof, i in zip(to_newton.tolist(), inverse.tolist(), strict=True):
-            if dof >= 0 and velocity[dof] and i > 0 and damping[dof] > VELOCITY_DAMPING / (STEP * i):
+        for dof, i in self._inverse_inertia().items():
+            if velocity[dof] and damping[dof] > VELOCITY_DAMPING / (STEP * i):
                 damping[dof] = VELOCITY_DAMPING / (STEP * i)
                 capped = True
         if capped:
             self.model.joint_target_kd.assign(damping)
             self.solver.notify_model_changed(newton.ModelFlags.JOINT_DOF_PROPERTIES)
+
+    def _inverse_inertia(self) -> dict[int, float]:
+        """By Newton's degree of freedom, one over the inertia the joint moves in the rest pose: MuJoCo's
+        dof_invweight0, which counts the armature."""
+        inverse = self.solver.mjw_model.dof_invweight0.numpy().ravel()
+        to_newton = self.solver.mjc_dof_to_newton_dof.numpy().ravel()  # -1: a degree of freedom Newton does not have
+        return {dof: i for dof, i in zip(to_newton.tolist(), inverse.tolist(), strict=True) if dof >= 0 and i > 0}
+
+    def _steady_light_drives(self, asset: Asset) -> dict[str, float]:
+        """Armature for each joint whose drive would jump between its speed limits at its force limit, in the model, so
+        a solver that grow() builds later has it too. Gives what it added, by joint name, in kg m2 or kg.
+
+        At its force limit, a position drive has no implicit damping. One step then takes the joint past the speed the
+        drive wants when damping x STEP is larger than the inertia the joint moves, so the armature makes up the
+        difference. It changes no place where a joint comes to rest.
+        """
+        inverse, model = self._inverse_inertia(), self.model
+        armature, damping = model.joint_armature.numpy(), model.joint_target_kd.numpy()
+        position = model.joint_target_mode.numpy() == int(newton.JointTargetMode.POSITION)
+        added = {}
+        for joint in asset.joints:
+            dof = self.qd_at.get(joint.name)
+            if dof in inverse and position[dof]:
+                missing = float(damping[dof]) * STEP - 1 / inverse[dof]
+                if missing > 0:
+                    armature[dof] += missing
+                    added[joint.name] = missing
+        if added:
+            model.joint_armature.assign(armature)
+            self.solver.notify_model_changed(newton.ModelFlags.JOINT_DOF_PROPERTIES)
+        return added
 
     def grow(self) -> bool:
         """After a measurement: a new solver with twice each buffer that ran out in any of its steps. False when none
@@ -603,6 +633,21 @@ def _self_collisions(stage: Usd.Stage) -> None:
         ):
             value = bool(prim.GetAttribute("physxArticulation:enabledSelfCollisions").Get())
             prim.CreateAttribute("newton:selfCollisionEnabled", Sdf.ValueTypeNames.Bool).Set(value)
+
+
+def _armatures(stage: Usd.Stage) -> None:
+    """Each joint's armature, the inertia of the rotor that turns with it, as newton:armature, on the current edit
+    target. Newton reads only its own attribute, in the same units (kg m2, or kg). An authored newton:armature is
+    kept. MuJoCo's comes next, because MuJoCo solves the model, and then PhysX's, per axis before per joint."""
+    for prim in stage.Traverse():
+        if not prim.IsA(UsdPhysics.Joint) or _authored(prim, "newton:armature"):
+            continue
+        axis = "linear" if prim.IsA(UsdPhysics.PrismaticJoint) else "angular"
+        for name in ("mjc:armature", f"physxJointAxis:{axis}:armature", "physxJoint:armature"):
+            if _authored(prim, name):
+                value = float(prim.GetAttribute(name).Get())
+                prim.CreateAttribute("newton:armature", Sdf.ValueTypeNames.Float).Set(value)
+                break
 
 
 def _speed_limits(asset: Asset, qd_at: dict[str, int], dofs: int) -> wp.array | None:

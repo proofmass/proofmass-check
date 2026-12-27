@@ -437,6 +437,83 @@ def test_newton_turns_off_self_collisions_as_the_asset_says(engine, tmp_path, au
     assert ((min(left, right), max(left, right)) not in model.shape_collision_filter_pairs) == fingers_collide
 
 
+@pytest.mark.parametrize(
+    ("authored", "armature"),
+    [
+        ({}, 0.0),
+        ({"physxJoint:armature": 0.1}, 0.1),
+        ({"physxJoint:armature": 0.1, "physxJointAxis:angular:armature": 0.2}, 0.2),
+        ({"physxJointAxis:angular:armature": 0.2, "mjc:armature": 0.3}, 0.3),
+        ({"mjc:armature": 0.3, "newton:armature": 0.4}, 0.4),
+    ],
+)
+def test_newton_reads_the_armature_of_every_schema(engine, tmp_path, authored, armature):
+    """Newton reads only newton:armature, so an arm from Isaac Sim would lose the inertia of its rotors."""
+    if engine.name != "newton":
+        pytest.skip("PhysX reads its own armature")
+    import usd_assets
+    from pxr import Sdf, Usd
+
+    from proofmass_check.usd_reader import read_asset
+
+    path = usd_assets.arm(tmp_path / "arm.usda")
+    stage = Usd.Stage.Open(str(path))
+    for name, value in authored.items():
+        stage.GetPrimAtPath("/unit_arm/arm_joint").CreateAttribute(name, Sdf.ValueTypeNames.Float).Set(value)
+    stage.Save()
+    engine.open(read_asset(path), floor=None)
+    assert engine.sim.model.joint_armature.numpy()[engine.sim.qd_at["arm_joint"]] == pytest.approx(armature)
+    assert not engine.load().added_armature  # its drive moves more inertia than its damping over a step
+
+
+def small_jaw(path, armature=None):
+    """usd_assets.reach_arm with the servo of an SO-101 on a forearm as light as its jaw, 1.4e-5 kg m2."""
+    import usd_assets
+    from pxr import Gf, Sdf, Usd, UsdPhysics
+
+    from proofmass_check.usd_reader import read_asset
+
+    stage = Usd.Stage.Open(str(usd_assets.reach_arm(path)))
+    mass = UsdPhysics.MassAPI(stage.GetPrimAtPath("/reach_arm/fore"))
+    mass.GetMassAttr().Set(0.012)
+    mass.GetCenterOfMassAttr().Set(Gf.Vec3f(0, 0, 0.02))
+    mass.GetDiagonalInertiaAttr().Set(Gf.Vec3f(9e-6, 9e-6, 9e-6))
+    elbow = stage.GetPrimAtPath("/reach_arm/elbow")
+    drive = UsdPhysics.DriveAPI(elbow, "angular")
+    drive.GetStiffnessAttr().Set(math.radians(18.6))
+    drive.GetDampingAttr().Set(math.radians(2.1))
+    drive.GetMaxForceAttr().Set(3.35)
+    elbow.CreateAttribute("physxJoint:maxJointVelocity", Sdf.ValueTypeNames.Float).Set(math.degrees(10.0))
+    if armature is not None:
+        elbow.CreateAttribute("physxJoint:armature", Sdf.ValueTypeNames.Float).Set(armature)
+    stage.Save()
+    return read_asset(path)
+
+
+@pytest.mark.parametrize("armature", [None, 0.028])
+def test_newton_keeps_a_light_joint_steady_at_its_drives_force_limit(engine, tmp_path, armature):
+    """The drive asks for more than its 3.35 N m from 10 deg on. Without the added inertia, the joint turned between
+    its speed limits, 10 rad/s, at every step, and its drive pushed the rest of the arm at every step too."""
+    if engine.name != "newton":
+        pytest.skip("PhysX solves the drive with its limit")
+    engine.open(small_jaw(tmp_path / "arm.usda", armature=armature), floor=None)
+    added = engine.load().added_armature
+    if armature is None:
+        assert added["elbow"] == pytest.approx(2.1 * 0.0005, rel=0.03)  # damping x step, less its own 1.4e-5
+    else:
+        assert "elbow" not in added  # the maker's rotor is more than enough
+    sim, speeds = engine.sim, []
+    sim.reset()
+    sim.targets({"elbow": math.radians(20), "shoulder": 0.0, "pan": 0.0})
+    for _ in range(50):
+        sim.advance(2)
+        speeds.append(float(sim.s0.joint_qd.numpy()[sim.qd_at["elbow"]]))
+    assert min(speeds) > -0.01 and max(speeds) < 3.5  # one way, at stiffness x 20 deg / damping = 3.1 rad/s at most
+    state = engine.settle({"elbow": math.radians(20), "shoulder": 0.0, "pan": 0.0}, 1.5)
+    assert math.degrees(state.positions["elbow"]) == pytest.approx(20, abs=0.1)
+    assert math.degrees(state.positions["shoulder"]) == pytest.approx(0, abs=0.1)
+
+
 def test_newton_refuses_a_joint_written_from_the_outer_link_in_with_one_line(engine, tmp_path):
     """Newton's importer refuses such a joint (Isaac Sim's Leatherback has them) with a ValueError. The engine
     reports it as an EngineBuildError, which the CLI prints as one line, not a traceback."""

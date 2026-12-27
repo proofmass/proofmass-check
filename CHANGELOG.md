@@ -8,8 +8,9 @@ and the spec version.
 
 ## [Unreleased]
 
-The checks follow docs/spec.md, version 0.21. HOLD and TRACK can now pass an asset with soft drives that failed
-them. No PASS becomes a FAIL.
+The checks follow docs/spec.md, version 0.22. HOLD and TRACK can now pass an asset with soft drives that failed
+them. In Newton, a verdict can also change for an asset that gives its joints an armature, or that has a drive
+with much damping on a light joint.
 
 ### Added
 
@@ -30,6 +31,12 @@ them. No PASS becomes a FAIL.
   failed every drive soft enough to sag by more than 0.5 deg, also one with the stiffness of the real servo, and
   passed one far too stiff. A drive at its force limit, and a joint that rests on a limit or on another link,
   still fail. The results give the sag, and a note names the joints that sag and their stiffness.
+- Newton: the engine reads a joint's armature, the inertia of its motor's rotor, also as `mjc:armature`,
+  `physxJointAxis:<axis>:armature` and `physxJoint:armature`, which Isaac Sim writes. Before, it read only
+  `newton:armature` and left the others out with no note.
+- Newton: a drive on a light joint no longer jumps between its speed limits when it reaches its force limit, which
+  failed TRACK, such as on J6 of Fanuc's CRX-10iA/L and joint 5 of Franka Panda. MuJoCo 4, in Newton 1.9, no longer
+  damps such a drive implicitly. The engine adds the inertia that is missing, and a note gives it for each joint.
 - GUI: the test of a Python in the settings fails when its engine is not installed there. Before, a Python with
   proofmass-check alone passed it, and the first run failed.
 
