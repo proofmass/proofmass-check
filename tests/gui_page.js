@@ -436,7 +436,9 @@ const SCENARIOS = {
     const said = () => page.main.all().find(e => e.attrs.role === 'status').textContent;
     const move = (label, value) => page.labelled(label).fire('input', {target: {value: String(value)}});
     assert.match(said(), /^The arm rests 5\.59 deg below its target: 9\.76 N m \/ 100 N m\/rad = 0\.0976 rad\.$/);
-    assert.match(page.main.textContent, /HOLD✕ more than 0\.5 deg off/);
+    assert.match(page.main.textContent, /HOLD✓ sags, but at most 10 deg/);
+    move('Stiffness', 0);  // the other end: 5 N m/rad
+    assert.match(page.main.textContent, /HOLD✕ sags more than 10 deg/);
     move('Stiffness', 100);  // the end of a log slider: 2000 N m/rad
     assert.match(said(), /^The arm rests 0\.28 deg/);
     assert.match(page.main.textContent, /HOLD✓ within 0\.5 deg/);
@@ -465,6 +467,11 @@ const SCENARIOS = {
     near(compute('inertia', {mass: 2, length: 0.5, torque: 5}).acceleration, 10);
     const {sag} = compute('stiffness', {stiffness: 30, mass: 3, length: 0.8});
     near(30 * sag, 3 * 9.81 * 0.8 * Math.cos(sag));  // the spring balances the load
+    // HOLD passes the arm up to a sag of 10 deg (rules.py: SAG_MAX tolerances).
+    for (const [sagged, holds] of [[9.99, true], [10.01, false]]) {
+      const stiffness = 2 * 9.81 * 0.5 * Math.cos(sagged * Math.PI / 180) / (sagged * Math.PI / 180);
+      assert.equal(compute('stiffness', {stiffness, mass: 2, length: 0.5}).holds, holds);
+    }
 
     // The formula of the drive's answer, against small steps of torque = stiffness x error - damping x speed:
     // too little damping, just enough, and too much.
