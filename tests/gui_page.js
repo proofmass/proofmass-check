@@ -94,7 +94,8 @@ function open(hash, server) {
     TextDecoder, ArrayBuffer, Uint8Array, Float32Array, DataView, IntersectionObserver: Observer, ResizeObserver: Observer,
     requestAnimationFrame: () => 1, cancelAnimationFrame() {}, getComputedStyle: () => ({getPropertyValue: () => '#888888'}),
     history: {state: null, replaceState: (_state, _title, to) => { address = to; }},
-    document: {getElementById: id => ids[id], createElement: tag => new Element(tag), addEventListener() {}, removeEventListener() {},
+    document: {getElementById: id => ids[id], createElement: tag => new Element(tag),
+      createElementNS: (_space, tag) => new Element(tag), addEventListener() {}, removeEventListener() {},
       get activeElement() { return focused && focused.element; }},
     sessionStorage: {getItem: k => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, v), removeItem: k => stored.delete(k)},
   });
@@ -407,6 +408,99 @@ const SCENARIOS = {
     assert.ok(chart.drawn.some(t => t.words === '0 s'));  // the chart of the first clip
     page.labelled('Next clip').click();
     assert.deepEqual(chart.drawn.at(-1), {words: 'The engine gave no force for this joint.', align: 'left'});
+  },
+
+  async the_lab_opens_each_entry_and_goes_on_to_the_next() {
+    const page = open('#/lab', {'/api/state': () => state([], {checks: {HOLD: 'holds the rest pose'}})});
+    await page.settle();
+    assert.equal(page.title(), 'Lab');
+    const links = () => page.main.all().filter(e => e.tag === 'a').map(e => [e.attrs.href, e.textContent]);
+    const entries = links();
+    assert.deepEqual(entries.map(([, title]) => title), ['Radian', 'Torque', 'Inertia', 'Stiffness', 'Damping']);
+    for (const [i, [href, title]] of entries.entries()) {
+      await page.go(href);
+      assert.ok(page.title().startsWith(title));
+      assert.doesNotMatch(page.main.textContent, /undefined|NaN|\[object/, title);
+      assert.equal(links().some(([to, text]) => text.startsWith('Next: ') && to === entries[i + 1]?.[0]), i + 1 < entries.length);
+      for (const link of links().map(([to]) => to)) assert.ok(entries.some(([to]) => to === link), `${title}: no entry ${link}`);
+    }
+    await page.go('#/lab/stiffness');
+    assert.match(page.main.textContent, /HOLDholds the rest pose/);
+    await page.go('#/lab/no-such-entry');
+    assert.equal(page.title(), 'Lab');
+  },
+
+  async a_drawing_of_the_lab_follows_its_sliders() {
+    const page = open('#/lab/stiffness', {'/api/state': () => state()});
+    await page.settle();
+    const said = () => page.main.all().find(e => e.attrs.role === 'status').textContent;
+    const move = (label, value) => page.labelled(label).fire('input', {target: {value: String(value)}});
+    assert.match(said(), /^The arm rests 5\.59 deg below its target: 9\.76 N m \/ 100 N m\/rad = 0\.0976 rad\.$/);
+    assert.match(page.main.textContent, /HOLD✕ more than 0\.5 deg off/);
+    move('Stiffness', 100);  // the end of a log slider: 2000 N m/rad
+    assert.match(said(), /^The arm rests 0\.28 deg/);
+    assert.match(page.main.textContent, /HOLD✓ within 0\.5 deg/);
+    assert.equal(page.labelled('Stiffness').attrs['aria-valuetext'], '2,000 N m/rad');
+    assert.equal(page.main.all().find(e => e.tag === 'svg').attrs['aria-label'], said());
+    for (const entry of ['radian', 'torque', 'inertia', 'stiffness', 'damping']) {  // no slider breaks a drawing at its ends
+      await page.go(`#/lab/${entry}`);
+      for (const input of page.main.all().filter(e => e.tag === 'input')) {
+        for (const end of [input.attrs.min, input.attrs.max]) {
+          input.fire('input', {target: {value: String(end)}});
+          assert.doesNotMatch(page.main.textContent, /undefined|NaN|Infinity|∞/, `${entry}, ${input.attrs['aria-label']} at ${end}`);
+          for (const e of page.main.all()) assert.doesNotMatch(Object.values(e.attrs).join(' '), /NaN|Infinity/, entry);
+        }
+      }
+    }
+  },
+
+  async the_lab_calculates_the_physics() {
+    const page = open('#/', {'/api/state': () => state(), '/api/batches': () => []});
+    const compute = (id, values) => JSON.parse(page.run(`JSON.stringify(labEntry('${id}').figure.compute(${JSON.stringify(values)}))`));
+    const near = (found, right, within = 1e-6) => assert.ok(Math.abs(found - right) <= within, `${found} is not ${right}`);
+    near(compute('radian', {angle: 180, length: 0.5}).rad, Math.PI);
+    near(compute('radian', {angle: 0.5, length: 0.5}).travel, 0.00436, 1e-5);
+    near(compute('torque', {mass: 2, length: 0.5, raised: 0}).torque, 9.81);
+    near(compute('torque', {mass: 2, length: 0.5, raised: 60}).torque, 9.81 / 2);
+    near(compute('inertia', {mass: 2, length: 0.5, torque: 5}).acceleration, 10);
+    const {sag} = compute('stiffness', {stiffness: 30, mass: 3, length: 0.8});
+    near(30 * sag, 3 * 9.81 * 0.8 * Math.cos(sag));  // the spring balances the load
+
+    // The formula of the drive's answer, against small steps of torque = stiffness x error - damping x speed:
+    // too little damping, just enough, and too much.
+    near(compute('damping', {damping: 3, stiffness: 100, inertia: 0.25}).least, 10);
+    for (const damping of [0, 3, 10, 40]) {
+      const [stiffness, inertia, step] = [100, 0.25, 1e-5];
+      let [angle, speed, most] = [0, 0, 0];
+      for (let i = 0; i < 150000; i += 1) {
+        speed += step * (stiffness * (1 - angle) - damping * speed) / inertia;
+        angle += step * speed;
+        most = Math.max(most, angle);
+      }
+      const found = compute('damping', {damping, stiffness, inertia});
+      near(found.read, 30 * angle, 0.01);  // deg, after 1.5 s
+      near(found.past, Math.max(0, most - 1), 1e-3);
+    }
+  },
+
+  async the_inspector_links_its_values_to_the_lab() {
+    const attributes = {'physics:lowerLimit': '-57', 'drive:angular:physics:stiffness': '1.75', 'physics:axis': 'Z'};
+    const prims = ARM.prims.map(p => (p.path === '/arm/elbow' ? {...p, type: 'PhysicsRevoluteJoint', attributes} : p));
+    const page = open(inspecting, {...inspected(), '/api/inspect': () => ({...ARM, prims})});
+    await page.settle();
+    const marks = () => page.main.all().filter(e => e.className === 'why');
+    const table = [['radian', '?'], ['stiffness', 'k?'], ['damping', 'd?'], ['torque', '?'], ['inertia', '?']];
+    assert.deepEqual(marks().map(e => [e.attrs.href.replace('#/lab/', ''), e.textContent]), table);
+    assert.ok(marks().every(e => e.attrs.target === '_blank'));  // the inspector keeps its place
+    assert.match(marks()[1].attrs.title, /^Stiffness, N m\/rad\. How much torque/);
+    page.row('elbow').click();  // its prim's attributes: the limit and the stiffness have an entry, the axis has none
+    assert.deepEqual(marks().slice(table.length).map(e => e.attrs.href), ['#/lab/radian', '#/lab/stiffness']);
+    const of = (name, type) => page.run(`labOfAttribute('${name}', '${type}')`);
+    assert.equal(of('physics:lowerLimit', 'PhysicsPrismaticJoint'), null);  // a length
+    assert.equal(of('drive:linear:physics:targetPosition', 'PhysicsPrismaticJoint'), null);
+    assert.equal(of('drive:linear:physics:damping', 'PhysicsPrismaticJoint'), 'damping');
+    assert.equal(of('drive:rotX:physics:maxForce', 'PhysicsJoint'), 'torque');
+    assert.equal(of('physics:diagonalInertia', 'Xform'), 'inertia');
   },
 
   async cylinders_are_drawn_when_the_hulls_are_too_many() {

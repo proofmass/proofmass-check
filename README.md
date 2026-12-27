@@ -166,7 +166,8 @@ their physics materials, a 3D view of the colliders with the joints that failed 
 of the USD prims with the schemas, attributes and relationships of each. For a run with
 `--replay` (or Replay ticked in a new batch), ▶ in a row of the measurements plays that check in
 the same 3D view, as the engine moved the bodies, with the force at each joint against its drive's
-max force. The page itself runs in any Python that has proofmass-check, without an engine.
+max force. The Lab explains the physics values and their units, such as a stiffness in N m/rad, with
+drawings to try. The page itself runs in any Python that has proofmass-check, without an engine.
 [docs/gui.md](docs/gui.md) describes it.
 
 ![The inspector: the checks a run failed, a 3D view of the arm's colliders, and the range of the joint that failed](https://raw.githubusercontent.com/proofmass/proofmass-check/main/docs/images/gui-inspect.png)
