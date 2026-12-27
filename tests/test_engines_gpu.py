@@ -157,6 +157,17 @@ def test_an_arm_on_a_free_root_joint_is_held(engine, loose_arm):
     expect(results, "DROP", "N/A")
 
 
+def test_a_soft_arm_whose_base_is_the_articulation_root_is_held(engine, soft_arm):
+    """Spec 0.23: the joint that holds the base is the root of the articulation. In PhysX, a fixed joint beside a root
+    on the base let the pan stop 1.13 deg from its target, though it carries no load."""
+    results = verdicts(engine, soft_arm)
+    for check_id in ("LOAD", "HOLD", "TRACK"):
+        expect(results, check_id)
+    motion = engine.settle({"pan": math.radians(-45), "shoulder": 0.0}, 3.0)
+    assert math.degrees(motion.positions["pan"]) == pytest.approx(-45, abs=0.05)
+    assert 1.3 < math.degrees(motion.positions["shoulder"]) < 1.5  # the sag of its spring
+
+
 def test_only_newton_drives_a_joint_from_its_mjc_actuator(engine, actuated_arm):
     results = verdicts(engine, actuated_arm)
     expect(results, "LOAD")
@@ -604,7 +615,7 @@ def test_an_asset_after_another_gives_the_same_results(engine, arm, prop):
     assert again == first
 
 
-@pytest.mark.parametrize("name", ["prop", "arm", "cabinet", "gripper", "rover", "loose_arm"])
+@pytest.mark.parametrize("name", ["prop", "arm", "cabinet", "gripper", "rover", "loose_arm", "soft_arm"])
 def test_a_replay_changes_no_result(engine, name, request):
     """Recording only reads the state (docs/gui.md, section 5.5). In Newton, numbers can differ from run to run,
     so there only the verdicts must match.

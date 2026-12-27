@@ -81,6 +81,7 @@ def make_plan(
             f"the asset is not fixed to the world: the checks hold its root body ({root}) where the file puts it, "
             "as a scene fixes an arm (docs/spec.md, section 3)"
         )
+    notes += _root_on_body_notes(asset)
     notes += _unread_collider_notes(asset)
     notes += _loose_body_notes(asset)
     if cannot:  # a PASS does not cover these: the run must say so where a reader of the verdict looks
@@ -123,6 +124,22 @@ def make_plan(
         reasons,
         force_limited,
     )
+
+
+def _root_on_body_notes(asset: Asset) -> list[str]:
+    """The note on an asset that is fixed to the world but has its articulation root on a body, or none. PhysX then
+    solves a free base and a separate constraint that holds it, and a drive can stop away from its target. The file is
+    not changed for the checks, so it can fail HOLD and TRACK in PhysX alone. It decides nothing but a note."""
+    if not asset.world_fixed or not asset.root_on_body:
+        return []
+    joint = asset.world_fixed[0]
+    return [
+        f"PhysicsArticulationRootAPI is on the body {asset.bodies[asset.root_on_body].name}, and {joint} fixes the "
+        "asset to the world: PhysX solves the base as a free one that a separate constraint holds, so a drive with "
+        "little stiffness for its damping can stop away from its target, and HOLD or TRACK can fail in PhysX alone. "
+        f"Put the API, with its PhysxArticulationAPI, on {joint} or on a prim above the bodies (docs/spec.md, "
+        "section 5)"
+    ]
 
 
 COLLIDERS_NAMED = 3  # the note names this many colliders that the reader does not read

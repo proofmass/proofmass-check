@@ -56,6 +56,11 @@ def loose_arm(tmp_path):
 
 
 @pytest.fixture
+def soft_arm(tmp_path):
+    return _read("soft_arm", tmp_path)
+
+
+@pytest.fixture
 def actuated_arm(tmp_path):
     return _read("actuated_arm", tmp_path)
 

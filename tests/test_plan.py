@@ -272,6 +272,18 @@ def test_hulls_of_more_than_64_vertices_are_noted(tmp_path, omni):
     )
 
 
+def test_an_articulation_root_on_a_fixed_base_is_noted(tmp_path, soft_arm, arm):
+    """PhysX takes such a base as free. The checks do not change the file, so the run says what to change."""
+    fixed = read_asset(usd_assets.soft_arm(tmp_path / "fixed.usda", fixed=True))
+    for engine in ("physx", "newton"):  # the fault is in the file, whichever engine runs
+        [note] = [n for n in make_plan(fixed, engine, ALL, Settings()).notes if "ArticulationRootAPI" in n]
+        assert "on the body base, and root_joint fixes the asset to the world" in note
+        assert "Put the API, with its PhysxArticulationAPI, on root_joint" in note
+    # a base that no joint of the file holds must have its root on a body, and a root above the bodies is right
+    for fine in (soft_arm, arm):
+        assert not any("ArticulationRootAPI" in n for n in make_plan(fine, "physx", ALL, Settings()).notes)
+
+
 def test_colliders_the_checks_do_not_read_are_noted(prop):
     (path, box), *_ = prop.bodies.items()
     assert not [n for n in make_plan(prop, "fake", ALL, Settings()).notes if "do not read" in n]

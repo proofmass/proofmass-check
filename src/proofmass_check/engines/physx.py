@@ -34,7 +34,8 @@ from proofmass_check.engines.base import (
     ramped,
 )
 from proofmass_check.engines.capabilities import CAPABILITIES, supported
-from proofmass_check.geometry import matrix_to_quat, quat_to_matrix
+from proofmass_check.engines.pin import pin_base
+from proofmass_check.geometry import quat_to_matrix
 from proofmass_check.model import Asset, Joint
 from proofmass_check.replay import Recorder
 from proofmass_check.rules import DEFAULT_FRICTION, GRAVITY, MIN_FRICTION
@@ -335,17 +336,15 @@ class _Scene:
     def _hold_base(self) -> None:
         """A fixed joint that holds the root body where the file puts it, turned as the file turns it."""
         from isaacsim.core.utils.stage import get_current_stage
-        from pxr import Gf, UsdPhysics
 
-        pin = UsdPhysics.FixedJoint.Define(get_current_stage(), f"{ROOT}/proofmass_check_hold_base")
-        pin.CreateBody1Rel().SetTargets([self.stage_path(self.asset.root_body)])
-        pose = self.asset.bodies[self.asset.root_body].pose
-        x, y, z = pose[:3, 3]
-        pin.CreateLocalPos0Attr(Gf.Vec3f(float(x), float(y), float(z)))
-        w, qx, qy, qz = (float(v) for v in matrix_to_quat(pose[:3, :3]))
-        pin.CreateLocalRot0Attr(Gf.Quatf(w, qx, qy, qz))
-        pin.CreateLocalPos1Attr(Gf.Vec3f(0, 0, 0))
-        pin.CreateLocalRot1Attr(Gf.Quatf(1, 0, 0, 0))
+        base, root = self.asset.root_body, self.asset.root_on_body
+        pin_base(
+            get_current_stage(),
+            f"{ROOT}/proofmass_check_hold_base",
+            self.stage_path(base),
+            self.asset.bodies[base].pose,
+            self.stage_path(root) if root else None,
+        )
 
     def stage_path(self, body_path: str) -> str:
         """Where a body of the file is on the test stage."""
