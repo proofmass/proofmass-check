@@ -8,7 +8,7 @@ and the spec version.
 
 ## [Unreleased]
 
-## [0.23.0] - 2026-12-27
+## [0.23.0] - 2026-12-28
 
 The checks follow docs/spec.md, version 0.25. Run an asset again in two cases. When two of its joints have the same
 name, a PASS from an older version can be false, in both engines. In Newton, when the run has the note on added
