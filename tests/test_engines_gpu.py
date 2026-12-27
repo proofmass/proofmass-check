@@ -48,6 +48,19 @@ def test_a_prop_comes_to_rest(engine, prop):
     expect(results, "DROP")
 
 
+def test_isaac_sim_runs_without_its_file_watcher_and_its_crash_reporter(engine):
+    """With the watcher, Kit loads an extension again when one of its files changes, also in the middle of a check.
+    The crash reporter sends NVIDIA a dump of the process's memory."""
+    if engine.name != "physx":
+        pytest.skip("the settings of Isaac Sim")
+    import carb
+
+    assert carb.settings.get_settings().get("/app/extensions/fsWatcherEnabled") is False
+    plugins = [plugin.impl.name for plugin in carb.get_framework().get_plugins()]
+    assert "carb.settings.plugin" in plugins  # the list is read right
+    assert not [name for name in plugins if "crashreporter" in name]
+
+
 def test_the_physx_floor_is_one_plane_with_the_floor_material(engine, prop):
     """Isaac Sim's GroundPlane puts two colliders at one place, a Plane and a triangle Mesh, and on the Mesh PhysX
     gave a cylinder wheel far too much friction. The floor keeps only the Plane, with a material for physics: the
