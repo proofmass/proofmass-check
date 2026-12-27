@@ -30,6 +30,7 @@ from proofmass_check.engines.base import (
     LoadOutcome,
     Motion,
     World,
+    names_in_asset,
     ramp_seconds,
     ramped,
 )
@@ -323,11 +324,23 @@ class _Scene:
             self.root = SingleRigidPrim(prim_path=self.stage_path(asset.root_body), name="root")
             self.world.scene.add(self.root)
         self.world.reset()
-        self.names = list(self.art.dof_names) if self.art is not None else []
+        self.names = self._joint_names() if self.art is not None else []
         self._dof = {name: i for i, name in enumerate(self.names)}
         self.controller = self.art.get_articulation_controller() if self.art is not None else None
         if self.art is not None:
             self._reset_to_file_pose()
+
+    def _joint_names(self) -> list[str]:
+        """The asset's name of each degree of freedom of the articulation, in Isaac Sim's order."""
+        names = list(self.art.dof_names)
+        if not any(j.repeated for j in self.asset.joints):
+            return names
+        # SingleArticulation gives the names only. The view under it also has the path of each joint.
+        paths = self.art._articulation_view._physics_view.dof_paths[0]
+        file = f"/{self.asset.name}"
+        return names_in_asset(
+            self.asset, [(file + path[len(ROOT) :], own) for path, own in zip(paths, names, strict=True)]
+        )
 
     def _reset_to_file_pose(self) -> None:
         """Make every reset put each joint at its rest position, as the file has it.

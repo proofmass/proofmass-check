@@ -76,6 +76,16 @@ def test_a_drive_too_weak_for_the_worst_pose_fails_though_it_holds_the_rest_pose
     assert abs(float(row.split("at shoulder ")[1].split(" deg")[0])) == pytest.approx(90, abs=1)
 
 
+@pytest.mark.parametrize("weak", ["left", "right"])
+def test_a_weak_arm_fails_beside_a_strong_one_with_the_same_joint_name(tmp_path, weak):
+    asset = read_asset(usd_assets.two_arms(tmp_path / "two.usda", weak=weak))
+    result = run(asset)
+    load = G * 1.44 * 0.2
+    assert result.verdict == "FAIL"
+    assert values(result) == pytest.approx({"left/joint1": load, "right/joint1": load}, rel=1e-4)
+    assert [(m.subject, m.limit) for m in result.measurements if not m.ok] == [(f"{weak}/joint1", pytest.approx(0.1))]
+
+
 def test_the_acceleration_uses_the_inertia_about_the_axis(tmp_path):
     """Reported, not judged: gravity never loads the pan, so a wrong force limit shows only here."""
     result = run(reach_arm(tmp_path))

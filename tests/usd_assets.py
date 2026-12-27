@@ -179,6 +179,50 @@ def reach_arm(path: Path, shoulder=60.0, payload=None) -> Path:
     return path
 
 
+def two_arms(path: Path, weak: str | None = None, instances: bool = False) -> Path:
+    """A robot with two arms, left and right, that references one arm twice: each has a link1 and a joint1.
+
+    base: 8 kg, a 0.2 m box, fixed to the world 0.5 m up. link1: 1.44 kg, its centre of mass 0.2 m out along X from
+    joint1, a hinge about Y that turns +-60 deg. So each joint1 carries 9.81 x 1.44 x 0.2 = 2.83 N m, on a drive of
+    100 N m/deg and 2 N m s/deg, at most 50 N m.
+    weak: the arm whose drive gives at most 0.1 N m, so it falls. instances: the arms are instances of one prim.
+    """
+    stage = new_stage(path, "two_arms")
+    UsdPhysics.ArticulationRootAPI.Apply(stage.GetDefaultPrim())
+    base = body(stage, "/two_arms/base", (0, 0, 0.5), 8.0)
+    box_collider(stage, "/two_arms/base/collider", (0, 0, 0), (0.1, 0.1, 0.1))
+    fixed = UsdPhysics.FixedJoint.Define(stage, "/two_arms/root_joint")
+    fixed.CreateBody1Rel().SetTargets([base.GetPath()])
+    fixed.CreateLocalPos0Attr(Gf.Vec3f(0, 0, 0.5))
+    for side, y in (("left", 0.3), ("right", -0.3)):
+        source = f"/arm_{side}"  # beside the default prim: not a part of the asset
+        UsdGeom.Xform.Define(stage, source)
+        body(stage, f"{source}/link1", (0.1, y, 0.5), 1.44, com=(0.2, 0, 0))
+        box_collider(stage, f"{source}/link1/collider", (0.2, 0, 0), (0.2, 0.03, 0.03))
+        hinge = joint(stage, UsdPhysics.RevoluteJoint, f"{source}/joint1", base.GetPath(), f"{source}/link1",
+                      (0.1, y, 0), "Y", -60.0, 60.0)  # fmt: skip
+        drive(hinge, "angular", 100.0, 2.0, 0.1 if side == weak else 50.0)
+        arm = UsdGeom.Xform.Define(stage, f"/two_arms/{side}").GetPrim()
+        arm.GetReferences().AddInternalReference(source)
+        arm.SetInstanceable(instances)
+    stage.Save()
+    return path
+
+
+def lidded_box(path: Path, hinge: str) -> Path:
+    """A free box with a lid on a hinge about Y with this name, without a drive: 2 kg and 0.5 kg, on z = 0."""
+    stage = new_stage(path, "lidded")
+    UsdPhysics.ArticulationRootAPI.Apply(stage.GetDefaultPrim())
+    body(stage, "/lidded/box", (0, 0, 0.1), 2.0)
+    box_collider(stage, "/lidded/box/collider", (0, 0, 0), (0.1, 0.1, 0.1))
+    body(stage, "/lidded/lid", (-0.1, 0, 0.21), 0.5, com=(0.1, 0, 0))
+    box_collider(stage, "/lidded/lid/collider", (0.1, 0, 0), (0.09, 0.09, 0.005))
+    joint(stage, UsdPhysics.RevoluteJoint, f"/lidded/{hinge}", "/lidded/box", "/lidded/lid", (-0.1, 0, 0.11), "Y",
+          -90.0, 0.0)  # fmt: skip
+    stage.Save()
+    return path
+
+
 def loose_arm(path: Path) -> Path:
     """The arm, with its base on a D6 joint to the world that leaves every axis free, as Isaac Sim writes the
     root of an articulation (Franka Panda)."""

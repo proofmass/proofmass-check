@@ -151,7 +151,7 @@ class Joint:
     names the joint it came from.
     """
 
-    name: str
+    name: str  # no other joint of the asset has it: the checks, the engines and the results find a joint by it
     kind: JointKind
     usd_type: str  # for example "PhysicsRevoluteJoint"
     body0: str | None  # body path, or None for the world
@@ -177,7 +177,10 @@ class Joint:
     mjc_drive: Drive | None = None  # the drive its MjcActuator gives, for an engine that reads one
     mimic: Mimic | None = None
     d6: str | None = None
-    prim: str = ""  # the path of the joint's prim in the stage, for a person who looks for it
+    prim: str = ""  # the path of the joint's prim in the stage: an engine lists a joint by it, and a person finds it
+    # Its name in the file, when other joints have the same one, as in two arms that reference one arm file. `name`
+    # then starts with prims above it, such as left/joint1 (docs/spec.md, section 2). "" when `name` is the file's.
+    repeated: str = ""
 
     @property
     def revolute(self) -> bool:

@@ -55,7 +55,7 @@ own files do not change: run the checks on it. The GUI's inspector shows the sam
 | `radius` | float | mean radius of the driven wheels, m |
 | `track` | float | distance between the left and the right driven wheels, m. Omni: twice the mean distance of the driven wheels from `axle_center` |
 | `axle_center` | [x, y] | centre of the driven axle, m (omni: of the driven wheels; Ackermann: of the axle whose wheels do not steer). The robot turns about this point. An Ackermann robot turns about a centre on the line across the robot (along Y) through it. |
-| `wheels` | dictionary | one entry per wheel joint, by joint name (below) |
+| `wheels` | dictionary | one entry per wheel joint, by joint name (below). For joints that have the same name in the file, the name with the prims above it, such as `left/wheel_joint` ([spec, section 2](spec.md)) |
 | `steering` | dictionary | Ackermann only: one entry per steering joint, by joint name (below) |
 | `wheelbase` | float | optional, Ackermann with steering at the front only: from the driven axle to the steering joints along X, m. Isaac Sim's Ackermann controller takes it; the checks do not read it |
 | `front_track` | float | optional, as `wheelbase`: distance between the two steering joints, m |
