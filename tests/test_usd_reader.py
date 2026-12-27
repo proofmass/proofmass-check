@@ -437,6 +437,123 @@ def test_d6_joint_axes(tmp_path):
     assert asset.joint("handle_temp_joint").physx_static_friction_effort == 0.0
 
 
+@pytest.mark.parametrize("instances", [False, True])
+def test_joints_with_one_name_get_names_of_their_own(tmp_path, instances):
+    """A robot that references one arm file twice has two joints joint1. Each check finds a joint by its name, so one
+    would hide the other."""
+    asset = read_asset(usd_assets.two_arms(tmp_path / "two.usda", weak="left", instances=instances))
+    assert [(j.name, j.repeated, j.prim) for j in asset.joints] == [
+        ("root_joint", "", "/two_arms/root_joint"),
+        ("left/joint1", "joint1", "/two_arms/left/joint1"),
+        ("right/joint1", "joint1", "/two_arms/right/joint1"),
+    ]
+    assert asset.joint("left/joint1").drive.force_limit == pytest.approx(0.1)
+    assert asset.joint("right/joint1").drive.force_limit == 50.0
+
+
+def named_joints(path, *prims):
+    """An asset with two bodies and a fixed joint between them at each of these paths below the default prim."""
+    stage = usd_assets.new_stage(path, "r")
+    for name in ("a", "b"):
+        UsdPhysics.RigidBodyAPI.Apply(UsdGeom.Xform.Define(stage, f"/r/bodies/{name}").GetPrim())
+    for prim in prims:
+        fixed = UsdPhysics.FixedJoint.Define(stage, f"/r/{prim}")
+        fixed.CreateBody0Rel().SetTargets(["/r/bodies/a"])
+        fixed.CreateBody1Rel().SetTargets(["/r/bodies/b"])
+    stage.Save()
+    return stage
+
+
+@pytest.mark.parametrize(
+    ("prims", "names"),
+    [
+        (("x/hinge", "y/lock"), ["hinge", "lock"]),  # names of their own already
+        (("hinge", "x/hinge"), ["r/hinge", "x/hinge"]),
+        (("x/arm/hinge", "y/arm/hinge", "lock"), ["x/arm/hinge", "y/arm/hinge", "lock"]),  # arm/hinge is not enough
+    ],
+)
+def test_as_many_prims_above_as_it_takes(tmp_path, prims, names):
+    named_joints(tmp_path / "names.usda", *prims)
+    assert [j.name for j in read_asset(tmp_path / "names.usda").joints] == names
+
+
+def test_the_axes_of_d6_joints_get_names_of_their_own(tmp_path):
+    """The axes of two D6 joints with one name, and three axes that Isaac Sim's importer names the same."""
+    stage = named_joints(tmp_path / "d6.usda", "x/lock")
+    for path, named in (("x/leg", {}), ("y/leg", {}), ("p", {"rotX": "hip"}), ("q", {"rotX": "hip", "rotY": "hip"})):
+        leg = UsdPhysics.Joint.Define(stage, f"/r/{path}")
+        leg.CreateBody0Rel().SetTargets(["/r/bodies/a"])
+        leg.CreateBody1Rel().SetTargets(["/r/bodies/b"])
+        for axis in ("transX", "transY", "transZ", "rotZ"):
+            limit = UsdPhysics.LimitAPI.Apply(leg.GetPrim(), axis)
+            limit.CreateLowAttr(1.0)
+            limit.CreateHighAttr(-1.0)  # locked
+        for axis, name in named.items():
+            leg.GetPrim().CreateAttribute(f"mjcf:{axis}:name", Sdf.ValueTypeNames.String).Set(name)
+    stage.Save()
+    assert [j.name for j in read_asset(tmp_path / "d6.usda").joints] == [
+        "lock", "x/leg:rotX", "x/leg:rotY", "y/leg:rotX", "y/leg:rotY",
+        "r/p/hip#1", "p:rotY", "r/q/hip#1", "r/q/hip#2",
+    ]  # fmt: skip
+
+
+def test_a_joint_with_the_name_of_the_one_to_the_world_does_not_hold_the_asset(tmp_path):
+    """A tool's fixed joint has the name of the base's and comes first in the file. The arm it is on is not the root."""
+    stage = Usd.Stage.Open(str(usd_assets.arm(tmp_path / "arm.usda")))
+    tool = usd_assets.body(stage, "/unit_arm/tool", (0, 0, 0.5), 0.1)
+    held = UsdPhysics.FixedJoint.Define(stage, "/unit_arm/arm/root_joint")
+    held.CreateBody0Rel().SetTargets(["/unit_arm/arm"])
+    held.CreateBody1Rel().SetTargets([tool.GetPath()])
+    stage.Save()
+    asset = read_asset(tmp_path / "arm.usda")
+    assert asset.world_fixed == ("unit_arm/root_joint",) and asset.root_body == "/unit_arm/base"
+
+
+def test_a_mimic_follows_the_leader_of_its_own_arm(tmp_path):
+    path = usd_assets.two_arms(tmp_path / "two.usda")
+    stage = Usd.Stage.Open(str(path))
+    follower = usd_assets.joint(
+        stage, UsdPhysics.RevoluteJoint, "/two_arms/follower", "/two_arms/base", "/two_arms/left/link1", (0, 0, 0), "Y"
+    )
+    rel = follower.CreateRelationship("newton:mimicJoint")
+    for leader, name in (("left/joint1", "left/joint1"), ("right/joint1", "right/joint1"), ("base", "base")):
+        rel.SetTargets([f"/two_arms/{leader}"])
+        stage.Save()
+        assert read_asset(path).joint("follower").mimic.leader == name
+    # a leader that is switched off is no joint, so the one that shares its name does not lead instead
+    rel.SetTargets(["/two_arms/left/joint1"])
+    UsdPhysics.Joint(stage.GetPrimAtPath("/two_arms/left/joint1")).CreateJointEnabledAttr(False)
+    stage.Save()
+    asset = read_asset(path)
+    assert asset.joint("joint1").prim == "/two_arms/right/joint1"
+    assert asset.joint("follower").mimic.leader == "/two_arms/left/joint1"
+
+
+def test_a_wheel_described_by_a_name_that_two_joints_have(rover, tmp_path):
+    """The description would drive one wheel for both, so it must say which joint it means."""
+    path = usd_assets.rover(tmp_path / "rover.usda")
+    stage = Usd.Stage.Open(str(path))
+    (left, right) = (w.name for w in rover.wheeled.wheels)
+    layer = stage.GetRootLayer()
+    for side, name in (("left", left), ("right", right)):
+        source = rover.joint(name).prim
+        UsdGeom.Xform.Define(stage, f"/rover/{side}")
+        assert Sdf.CopySpec(layer, source, layer, f"/rover/{side}/spin")
+        stage.RemovePrim(source)
+    data = dict(layer.customLayerData)
+    wheels = data["SimReady_Metadata"]["mobile"]["wheels"]
+    data["SimReady_Metadata"]["mobile"]["wheels"] = {"spin": wheels[left]}
+    layer.customLayerData = data
+    stage.Save()
+    with pytest.raises(AssetError, match=r"describes spin, and 2 joints have that name.*left/spin, right/spin"):
+        read_asset(path)
+    data["SimReady_Metadata"]["mobile"]["wheels"] = {"left/spin": wheels[left], "right/spin": wheels[right]}
+    layer.customLayerData = data
+    stage.Save()
+    asset = read_asset(path)
+    assert [asset.joint(w.name).prim for w in asset.wheeled.wheels] == ["/rover/left/spin", "/rover/right/spin"]
+
+
 def test_the_body_that_is_the_root_of_the_articulation(soft_arm, arm, prop):
     assert soft_arm.articulation_roots == ("/soft_arm/base",) and soft_arm.root_on_body == "/soft_arm/base"
     assert arm.articulation_roots == ("/unit_arm",) and arm.root_on_body is None

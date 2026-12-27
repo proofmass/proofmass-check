@@ -553,6 +553,59 @@ def test_newton_adds_no_more_inertia_than_the_drive_can_stop(engine, tmp_path, m
     assert math.degrees(state.positions["shoulder"]) == pytest.approx(0, abs=0.1)
 
 
+@pytest.mark.parametrize("weak", [None, "left", "right"])
+def test_each_of_two_joints_with_one_name_is_tested(engine, tmp_path, weak):
+    """An arm that falls beside one that holds, both on a joint joint1. By the name alone, one of them stood for both:
+    the arm that fell could pass."""
+    import usd_assets
+
+    from proofmass_check.rules import Settings
+    from proofmass_check.runner import run_checks
+    from proofmass_check.usd_reader import read_asset
+
+    asset = read_asset(usd_assets.two_arms(tmp_path / "two.usda", weak=weak))
+    results = {r.id: r for r in run_checks(engine, asset, Settings()).results}
+    assert results["LOAD"].verdict == "PASS", results["LOAD"].detail
+    fails = {f"{weak}/joint1"} if weak else set()
+    for check in ("HOLD", "TRACK"):
+        rows = results[check].measurements
+        assert {m.subject for m in rows} == {"left/joint1", "right/joint1"}
+        assert {m.subject for m in rows if not m.ok} == fails, results[check].detail
+        assert results[check].verdict == ("FAIL" if weak else "PASS")
+
+
+def test_newton_finds_joints_with_one_name_in_instances(engine, tmp_path):
+    """PhysX does not build rigid bodies in instances."""
+    if engine.name != "newton":
+        pytest.skip("the instances that Newton builds")
+    import usd_assets
+
+    from proofmass_check.usd_reader import read_asset
+
+    asset = read_asset(usd_assets.two_arms(tmp_path / "two.usda", instances=True))
+    engine.open(asset, floor=None)
+    assert engine.load().missing == ()
+    targets = {"left/joint1": 0.2, "right/joint1": -0.3}
+    assert engine.settle(targets, 1.5).positions == pytest.approx(targets, abs=1e-3)
+
+
+def test_newton_lifts_a_free_asset_whose_joint_has_the_name_newton_gives_its_base(engine, tmp_path):
+    """Newton calls the free joint it adds for the base joint_1. DROP lifts that one, not the asset's joint_1."""
+    if engine.name != "newton":
+        pytest.skip("the names of the Newton engine")
+    import usd_assets
+
+    from proofmass_check.usd_reader import read_asset
+
+    engine.open(read_asset(usd_assets.lidded_box(tmp_path / "box.usda", "joint_1")), floor=0.0)
+    sim = engine.sim
+    assert sorted(label.rsplit("/", 1)[-1] for label in sim.model.joint_label) == ["joint_1", "joint_1"]
+    before = sim.init.body_q.numpy()[:, 2].copy()
+    sim.reset(lift=0.25)
+    assert sim.s0.body_q.numpy()[:, 2] == pytest.approx(before + 0.25, abs=1e-5)
+    assert sim.s0.joint_q.numpy()[sim.q_at["joint_1"]] == 0.0
+
+
 def test_newton_refuses_a_joint_written_from_the_outer_link_in_with_one_line(engine, tmp_path):
     """Newton's importer refuses such a joint (Isaac Sim's Leatherback has them) with a ValueError. The engine
     reports it as an EngineBuildError, which the CLI prints as one line, not a traceback."""

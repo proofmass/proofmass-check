@@ -15,7 +15,7 @@ at its end. Each frame after the first also has the force at each joint of the r
 last step. Recording only reads the state, so it changes no result.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -150,6 +150,22 @@ def ramped(wheels: Mapping[str, float], ramp: Mapping[str, float], t: float) -> 
 def ramp_seconds(wheels: Mapping[str, float], ramp: Mapping[str, float]) -> float:
     """How long the slowest ramp of ramped() lasts: 0 without one."""
     return max((abs(speed) / ramp[name] for name, speed in wheels.items() if name in ramp), default=0.0)
+
+
+def names_in_asset(asset: Asset, listed: Iterable[tuple[str, str]]) -> list[str]:
+    """The asset's names of the joints that an engine lists, each as the path of its prim in the file and the name the
+    engine gives it, which is the file's.
+
+    A name that several joints have in the file does not say which one it is, so the path does. An engine can add to
+    the path of a joint with several axes the number of the axis. A joint that the path does not find either gets its
+    path as its name: LOAD then fails, as the asset has no joint of that name.
+    """
+    names = []
+    for path, own in listed:
+        same = [j for j in asset.joints if j.repeated == own]
+        found = max((j for j in same if path.startswith(j.prim)), key=lambda j: len(j.prim), default=None)
+        names.append(own if not same else path if found is None else found.name)
+    return names
 
 
 class GripScene(Protocol):
