@@ -10,7 +10,9 @@
    h(), fill(), number(), crumbs(), main and state are app.js's. */
 
 // The numbers of docs/spec.md that the entries quote. tests/test_gui_static.py compares them with rules.py.
-const LAB_RULES = {GRAVITY: 9.81, SETTLE_S: 1.5, ANGULAR_TOL_DEG: 0.5, LINEAR_TOL: 0.002, INERTIA_MIN_RATIO: 0.01, INERTIA_MAX_RATIO: 100};
+const LAB_RULES = {GRAVITY: 9.81, SETTLE_S: 1.5, ANGULAR_TOL_DEG: 0.5, LINEAR_TOL: 0.002, SAG_MAX: 20, INERTIA_MIN_RATIO: 0.01,
+  INERTIA_MAX_RATIO: 100};
+const SAG_DEG = LAB_RULES.SAG_MAX * LAB_RULES.ANGULAR_TOL_DEG;  // the most that HOLD and TRACK let a revolute joint sag
 const DEG = 180 / Math.PI;  // degrees in one radian
 
 function svg(tag, attrs, ...children) {
@@ -194,12 +196,15 @@ const LAB = [
           + 'which the engine multiplies by the inertia, so the same number means something else.']]],
       ['What goes wrong', [
         'A value per radian written in the attribute that counts per degree. The drive is 57 times too stiff.',
-        'Too soft: the arm sags under its own weight, and HOLD and TRACK fail.',
+        `Too soft: the arm sags far under its own weight. HOLD and TRACK fail it when the sag is more than ${SAG_DEG} deg.`,
+        'A small sag is no fault: the servo of a small arm is soft too. But a stiffness in a wrong unit can sag just like it.',
         'Too stiff: the checks pass, but the model hides the sag of the real arm. No check knows the real stiffness. Compare it with '
           + 'the data of the maker, or with a measurement.']],
       ['In proofmass-check', [
         'A joint whose drive has stiffness is a position drive. HOLD, TRACK and LIMIT test it.',
-        `At rest it must be within ${LAB_RULES.ANGULAR_TOL_DEG} deg of its target, or ${LAB_RULES.LINEAR_TOL * 1000} mm for a sliding joint.`]],
+        `HOLD and TRACK pass it within ${LAB_RULES.ANGULAR_TOL_DEG} deg of its target, or ${LAB_RULES.LINEAR_TOL * 1000} mm for a sliding joint.`,
+        `They also pass it where its spring balances gravity, up to ${SAG_DEG} deg or ${LAB_RULES.SAG_MAX * LAB_RULES.LINEAR_TOL * 1000} mm from the target. `
+          + 'A note in the results then gives the sag and the stiffness of the joint.']],
     ],
     figure: {
       sliders: [{name: 'stiffness', label: 'Stiffness', unit: 'N m/rad', min: 5, max: 2000, log: true, value: 100}, MASS, LENGTH],
@@ -212,7 +217,7 @@ const LAB = [
           const middle = (low + high) / 2;
           if (v.stiffness * middle < most * Math.cos(middle)) low = middle; else high = middle;
         }
-        return {sag: low, torque: v.stiffness * low, perDegree: v.stiffness / DEG, holds: low * DEG <= LAB_RULES.ANGULAR_TOL_DEG};
+        return {sag: low, torque: v.stiffness * low, perDegree: v.stiffness / DEG, holds: low * DEG <= SAG_DEG};
       },
       draw(v, r) {
         const at = [70, 50], reach = 80 + 130 * v.length, tip = along(...at, reach, -r.sag);
@@ -222,7 +227,8 @@ const LAB = [
       say: (v, r) => `The arm rests ${fixed(r.sag * DEG, 2)} deg below its target: ${fixed(r.torque, 2)} N m / ${number(v.stiffness)} N m/rad = ${fixed(r.sag, 4)} rad.`,
       facts: (v, r) => [['In the USD file', `${number(r.perDegree)} N m/deg`], ['Torque at rest', `${fixed(r.torque, 2)} N m`],
         ['Below the target', `${fixed(r.sag * DEG, 2)} deg`],
-        ['HOLD', r.holds ? `within ${LAB_RULES.ANGULAR_TOL_DEG} deg` : `more than ${LAB_RULES.ANGULAR_TOL_DEG} deg off`, r.holds]],
+        ['HOLD', !r.holds ? `sags more than ${SAG_DEG} deg` : r.sag * DEG <= LAB_RULES.ANGULAR_TOL_DEG ? `within ${LAB_RULES.ANGULAR_TOL_DEG} deg`
+          : `sags, but at most ${SAG_DEG} deg`, r.holds]],
     },
   },
   {
