@@ -8,6 +8,12 @@ and the spec version.
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-27
+
+The checks follow docs/spec.md, version 0.20, as 0.21.1 does, and no result changes. This release is about the
+GUI: a page that explains the physics values of an asset, and the installed version of each engine in the
+settings.
+
 ### Added
 
 - GUI: the Lab, a page that explains the physics values of an asset and their units. The first five entries are
@@ -1168,7 +1174,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.21.1...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/proofmass/proofmass-check/compare/v0.21.1...v0.22.0
 [0.21.1]: https://github.com/proofmass/proofmass-check/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/proofmass/proofmass-check/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/proofmass/proofmass-check/compare/v0.19.0...v0.20.0
