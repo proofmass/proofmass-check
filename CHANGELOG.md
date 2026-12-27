@@ -8,10 +8,12 @@ and the spec version.
 
 ## [Unreleased]
 
-The checks follow docs/spec.md, version 0.23. HOLD and TRACK can now pass an asset with soft drives that failed
-them. In Newton, a verdict can also change for an asset that gives its joints an armature, or that has a drive
-with much damping on a light joint. In PhysX, one can change for an arm with soft drives and a light base that is not
-fixed to the world.
+## [0.22.0] - 2026-12-27
+
+The checks follow docs/spec.md, version 0.23. Three changes can turn a FAIL of HOLD or TRACK into a PASS, so run
+such an asset again: soft drives, in both engines; in Newton, joints with an armature, or a drive with much damping
+on a light joint; in PhysX, soft drives on an arm with a light base that is not fixed to the world. The GUI has a
+new page, the Lab, that explains the physics values of an asset.
 
 ### Added
 
@@ -1190,7 +1192,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.21.1...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/proofmass/proofmass-check/compare/v0.21.1...v0.22.0
 [0.21.1]: https://github.com/proofmass/proofmass-check/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/proofmass/proofmass-check/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/proofmass/proofmass-check/compare/v0.19.0...v0.20.0
