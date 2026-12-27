@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """The joint that holds the base on the PhysX engine's stage, read by the physics parser that comes with USD."""
 
+import subprocess
+import sys
+
 import numpy as np
 import pytest
 import usd_assets
@@ -13,6 +16,16 @@ from proofmass_check.usd_reader import read_asset
 PIN = "/World/asset/pin"
 # the parser's name in newer versions of USD, else its first name
 PARSE = getattr(UsdPhysics, "UsdPhysicsLoadStageFromPrimRange", None) or UsdPhysics.LoadUsdPhysicsFromRange
+
+
+def test_the_physx_engine_loads_no_usd_before_isaac_sim_starts():
+    """Isaac Sim brings its own USD, and it does not start when pxr is loaded before it. The engine's module is
+    imported before the start, so nothing that it imports can load pxr. A stand-in for isaacsim is enough here."""
+    code = (
+        "import sys, types; sys.modules['isaacsim'] = types.ModuleType('isaacsim'); "
+        "import proofmass_check.engines.physx; sys.exit('pxr' in sys.modules)"
+    )
+    assert subprocess.run([sys.executable, "-c", code], timeout=60).returncode == 0
 
 
 def on_a_stage(asset):
