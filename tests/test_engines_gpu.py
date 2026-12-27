@@ -477,8 +477,11 @@ def test_newton_reads_the_armature_of_every_schema(engine, tmp_path, authored, a
     assert not engine.load().added_armature  # its drive moves more inertia than its damping over a step
 
 
-def small_jaw(path, armature=None):
-    """usd_assets.reach_arm with the servo of an SO-101 on a forearm as light as its jaw, 1.4e-5 kg m2."""
+def small_jaw(path, armature=None, servo=(18.6, 2.1, 3.35), max_speed=10.0):
+    """usd_assets.reach_arm with a forearm as light as the jaw of an SO-101, 1.4e-5 kg m2, on its servo.
+
+    servo: the stiffness (N m/rad), the damping (N m s/rad) and the force limit (N m) of the elbow's drive.
+    max_speed: the elbow's speed limit (rad/s), or None."""
     import usd_assets
     from pxr import Gf, Sdf, Usd, UsdPhysics
 
@@ -491,10 +494,13 @@ def small_jaw(path, armature=None):
     mass.GetDiagonalInertiaAttr().Set(Gf.Vec3f(9e-6, 9e-6, 9e-6))
     elbow = stage.GetPrimAtPath("/reach_arm/elbow")
     drive = UsdPhysics.DriveAPI(elbow, "angular")
-    drive.GetStiffnessAttr().Set(math.radians(18.6))
-    drive.GetDampingAttr().Set(math.radians(2.1))
-    drive.GetMaxForceAttr().Set(3.35)
-    elbow.CreateAttribute("physxJoint:maxJointVelocity", Sdf.ValueTypeNames.Float).Set(math.degrees(10.0))
+    stiffness, damping, force = servo
+    drive.GetStiffnessAttr().Set(math.radians(stiffness))
+    drive.GetDampingAttr().Set(math.radians(damping))
+    drive.GetMaxForceAttr().Set(force)
+    if max_speed is not None:
+        speed = elbow.CreateAttribute("physxJoint:maxJointVelocity", Sdf.ValueTypeNames.Float)
+        speed.Set(math.degrees(max_speed))
     if armature is not None:
         elbow.CreateAttribute("physxJoint:armature", Sdf.ValueTypeNames.Float).Set(armature)
     stage.Save()
@@ -522,6 +528,28 @@ def test_newton_keeps_a_light_joint_steady_at_its_drives_force_limit(engine, tmp
     assert min(speeds) > -0.01 and max(speeds) < 3.5  # one way, at stiffness x 20 deg / damping = 3.1 rad/s at most
     state = engine.settle({"elbow": math.radians(20), "shoulder": 0.0, "pan": 0.0}, 1.5)
     assert math.degrees(state.positions["elbow"]) == pytest.approx(20, abs=0.1)
+    assert math.degrees(state.positions["shoulder"]) == pytest.approx(0, abs=0.1)
+
+
+@pytest.mark.parametrize(
+    ("max_speed", "inertia"),
+    [
+        (None, 10.0 * 0.0005 / 1.0),  # one step at the force limit changes the speed by SPEED_JUMP
+        (2.61, 10.0 * (5730.0 / 143240.0) / 2.61),  # the drive stops it from the speed limit within kd / kp
+    ],
+)
+def test_newton_adds_no_more_inertia_than_the_drive_can_stop(engine, tmp_path, max_speed, inertia):
+    """A drive with much damping for its force, as on the wrist of Fanuc's CRX-10iA/L. Damping x step is 2.9 kg m2.
+    With all of it as inertia, the drive swung the elbow past its target, and after TRACK's time it was still 37 deg
+    off, or 15 deg with the speed limit."""
+    if engine.name != "newton":
+        pytest.skip("PhysX solves the drive with its limit")
+    asset = small_jaw(tmp_path / "arm.usda", servo=(143240.0, 5730.0, 10.0), max_speed=max_speed)
+    engine.open(asset, floor=None)
+    assert engine.load().added_armature["elbow"] == pytest.approx(inertia, rel=0.03)
+    seconds = 1.5 + (math.radians(50) / max_speed if max_speed else 0.0)  # as TRACK gives it
+    state = engine.settle({"elbow": math.radians(50), "shoulder": 0.0, "pan": 0.0}, seconds)
+    assert math.degrees(state.positions["elbow"]) == pytest.approx(50, abs=0.1)
     assert math.degrees(state.positions["shoulder"]) == pytest.approx(0, abs=0.1)
 
 

@@ -1,6 +1,8 @@
 # proofmass-check specification
 
-Version 0.23 (draft). Version 0.23 changes how the PhysX engine holds a base: the base is now really fixed when
+Version 0.24 (draft). Version 0.24 changes the Newton engine: the inertia it adds to a light joint is never more
+than the joint's drive can stop, so the joint no longer swings past its target (section 5).
+Version 0.23 changes how the PhysX engine holds a base: the base is now really fixed when
 the articulation's root is a body (section 5). It matters for soft drives on a light base. A file that fixes such a
 base itself gets a note (section 3).
 Version 0.22 changes the Newton engine: it reads the armature of a joint in every schema,
@@ -732,12 +734,22 @@ What a reader of Newton's results must know:
     times the step is larger than the inertia the joint moves, one step takes the joint far past the
     speed the drive wants, and the drive turns against it. The joint then jumps between its speed limits
     at every step, and TRACK fails. The jaw of an SO-101 did, at 2.1 N m s/rad on 1.4e-5 kg m², where a
-    motion computed with a step of 1e-6 s is smooth. So the engine adds the inertia that is missing,
-    damping times the step less the joint's own, as armature, and a note gives it. Before MuJoCo 4, the
-    implicit damping acted as that much more inertia. It changes no place where a joint comes to rest,
-    but a drive that is weak for its damping gets there later, and can go past its target on the way.
+    motion computed with a step of 1e-6 s is smooth. So the engine adds inertia as armature, and a note
+    gives it. It brings the inertia that the joint moves up to damping times the step, but not above the most
+    that the drive can stop. That is the inertia that the drive, at its force limit, stops from the joint's speed
+    limit within the drive's own time constant, damping divided by stiffness, or within `STOP_STEPS` (10) steps
+    when those take longer. For a joint with no speed limit, and for one whose value would be smaller, it is the
+    inertia that one step at the force limit brings to `SPEED_JUMP`, 1 rad/s (1 m/s along a prismatic joint).
+    The inertia changes no place where a joint comes to rest.
+    A joint that gets less than damping times the step can still shake: its drive's force changes direction from
+    step to step while the joint moves, and also at rest when something else shakes it, such as another joint that
+    pushes against its limit. So in a replay, do not read the force of a joint that the note names as the
+    force of the real drive.
     With Newton 1.9 and without this inertia (spec 0.21 and older), Fanuc CRX-10iA/L failed TRACK on J6
-    by 7.0 deg, and Franka Panda on joint 5 by 2.3 deg.
+    by 7.0 deg, and Franka Panda on joint 5 by 2.3 deg. Versions 0.22 and 0.23 gave the joint damping times
+    the step in every case. A drive with much damping for its force could not stop that much inertia in time: the
+    joint swung past its target, and TRACK read it before it came back. A CRX-10iA/L with no speed
+    limits failed on J4, J5 and J6 so, by up to 41 deg.
   - A stiff drive sent past a limit can push its joint several degrees past it, so LIMIT fails.
 
   This is why Newton's step is 0.0005 s. At 0.002 s (spec 0.7 and older), Newton alone failed

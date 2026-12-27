@@ -8,6 +8,17 @@ and the spec version.
 
 ## [Unreleased]
 
+The checks follow docs/spec.md, version 0.24. In Newton, a FAIL of TRACK from 0.22.0 can turn into a PASS when the
+run has the note on added inertia, so run such an asset again. Results of PhysX do not change.
+
+### Fixed
+
+- Newton: a light joint whose drive has much damping for its force limit no longer swings past its target, which
+  failed TRACK in 0.22.0, such as on J4 to J6 of a Fanuc CRX-10iA/L with no speed limits. The inertia that 0.22.0 adds
+  to keep such a joint steady was more than the drive could stop in time. The engine now adds no more than the drive
+  can stop. A joint that gets less than in 0.22.0 can shake while it moves, or when another joint shakes it, so its
+  drive's force in a replay can change direction from step to step, as before 0.22.0.
+
 ## [0.22.0] - 2026-12-27
 
 The checks follow docs/spec.md, version 0.23. Three changes can turn a FAIL of HOLD or TRACK into a PASS, so run
