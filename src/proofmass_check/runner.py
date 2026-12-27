@@ -136,6 +136,14 @@ def _notes(plan: Plan, asset: Asset, results: dict[str, CheckResult], settings: 
     notes = list(plan.notes) + sag_notes(plan.driven, [results["HOLD"], results["TRACK"]])
     notes += force_limit_notes(asset, plan.driven, results["TORQUE"])
     notes += [f"settings differ from the spec: {change}" for change in settings.changes()]
+    if outcome.added_armature:
+        units = {j.name: "kg m2" if j.revolute else "kg" for j in asset.joints}
+        rows = ", ".join(f"{name} {value:.2g} {units[name]}" for name, value in outcome.added_armature.items())
+        notes.append(
+            f"the {engine} engine added inertia to light joints, whose drives would jump at their force limits: "
+            f"{rows}. It changes no place where a joint comes to rest. Give the maker's rotor inertia as the joint's "
+            "armature, and the engine adds less or none (docs/spec.md, section 5)"
+        )
     if outcome.not_addressable:
         names = ", ".join(outcome.not_addressable)
         notes.append(

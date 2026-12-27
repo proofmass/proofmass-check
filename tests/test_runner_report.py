@@ -238,3 +238,13 @@ def test_a_loose_body_is_a_note_in_the_results(tmp_path):
     jsonschema.validate(data, SCHEMA)
     assert run.passed
     assert any(n.startswith("no enabled joint holds door (door_joint is disabled)") for n in data["notes"])
+
+
+def test_a_run_notes_the_inertia_that_the_engine_added(arm):
+    class Adds(IdealEngine):
+        def load(self):
+            return dataclasses.replace(super().load(), added_armature={"arm_joint": 0.00104})
+
+    notes = [n for n in run_checks(Adds(), arm, Settings()).notes if "added inertia" in n]
+    assert len(notes) == 1 and "arm_joint 0.001 kg m2." in notes[0]
+    assert not [n for n in run_checks(IdealEngine(), arm, Settings()).notes if "added inertia" in n]
