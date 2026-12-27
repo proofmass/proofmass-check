@@ -8,12 +8,16 @@ and the spec version.
 
 ## [Unreleased]
 
-The checks follow docs/spec.md, version 0.22. HOLD and TRACK can now pass an asset with soft drives that failed
+The checks follow docs/spec.md, version 0.23. HOLD and TRACK can now pass an asset with soft drives that failed
 them. In Newton, a verdict can also change for an asset that gives its joints an armature, or that has a drive
-with much damping on a light joint.
+with much damping on a light joint. In PhysX, one can change for an arm with soft drives and a light base that is not
+fixed to the world.
 
 ### Added
 
+- A note on an asset that is fixed to the world but has `PhysicsArticulationRootAPI` on a body, as an SO-101 in USD
+  has. PhysX solves its base as a free one, so a soft drive can stop away from its target, and HOLD and TRACK can
+  fail in PhysX alone. The note says where the API belongs.
 - GUI: the Lab, a page that explains the physics values of an asset and their units. The first five entries are
   Radian, Torque, Inertia, Stiffness and Damping. Each says what the unit means, gives an example to work out by
   hand, the attribute in the USD file, what goes wrong and which checks read it, beside a drawing with sliders. A
@@ -37,6 +41,9 @@ with much damping on a light joint.
 - Newton: a drive on a light joint no longer jumps between its speed limits when it reaches its force limit, which
   failed TRACK, such as on J6 of Fanuc's CRX-10iA/L and joint 5 of Franka Panda. MuJoCo 4, in Newton 1.9, no longer
   damps such a drive implicitly. The engine adds the inertia that is missing, and a note gives it for each joint.
+- PhysX: the base that the checks hold is now really fixed when the articulation's root is a body. Before, PhysX
+  solved it as a free base with a separate constraint. On a light base, a drive with little stiffness for its damping
+  could then stop more than 1 deg from its target. On a heavy base, as LeKiwi's, nothing changes that a check sees.
 - GUI: the test of a Python in the settings fails when its engine is not installed there. Before, a Python with
   proofmass-check alone passed it, and the first run failed.
 

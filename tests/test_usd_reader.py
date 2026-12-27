@@ -437,6 +437,21 @@ def test_d6_joint_axes(tmp_path):
     assert asset.joint("handle_temp_joint").physx_static_friction_effort == 0.0
 
 
+def test_the_body_that_is_the_root_of_the_articulation(soft_arm, arm, prop):
+    assert soft_arm.articulation_roots == ("/soft_arm/base",) and soft_arm.root_on_body == "/soft_arm/base"
+    assert arm.articulation_roots == ("/unit_arm",) and arm.root_on_body is None
+    assert prop.articulation_roots == () and prop.root_on_body is None and not prop.articulated
+
+
+def test_the_only_root_counts_on_another_body_too(soft_arm):
+    """The fixed joint then holds a link of an articulation that starts elsewhere: PhysX's base is free too."""
+    on_the_link = dataclasses.replace(soft_arm, articulation_roots=("/soft_arm/upper",))
+    assert on_the_link.root_body == "/soft_arm/base" and on_the_link.root_on_body == "/soft_arm/upper"
+    # of two articulations, only the one of the root body is known to be the arm's
+    two = dataclasses.replace(soft_arm, articulation_roots=("/soft_arm/upper", "/soft_arm/turret"))
+    assert two.root_on_body is None
+
+
 def test_a_d6_joint_to_the_world_with_every_axis_free_is_left_out(loose_arm, tmp_path):
     """Isaac Sim's articulation root (Franka Panda): PhysX keeps the base in place with it, Newton does not build it.
     With one axis limited, it is read as a joint."""

@@ -1,6 +1,9 @@
 # proofmass-check specification
 
-Version 0.22 (draft). Version 0.22 changes the Newton engine: it reads the armature of a joint in every schema,
+Version 0.23 (draft). Version 0.23 changes how the PhysX engine holds a base: the base is now really fixed when
+the articulation's root is a body (section 5). It matters for soft drives on a light base. A file that fixes such a
+base itself gets a note (section 3).
+Version 0.22 changes the Newton engine: it reads the armature of a joint in every schema,
 and it adds inertia to a light joint whose drive would jump at its force limit (section 5).
 Version 0.21 lets a soft drive sag in HOLD and TRACK: a joint passes at its
 target, or where the spring of its drive balances gravity (section 4.1). No PASS becomes a FAIL.
@@ -277,6 +280,14 @@ not a wheeled robot is held: every check runs with its root body fixed where the
 scene fixes an arm, and with no floor (section 1). The checks then test its drives, not how it
 stands. A note says so. Isaac Sim's Franka Panda is such an asset once its root joint is left out
 (section 2): held, it gives in PhysX the same results as with that joint.
+
+**An articulation root on a fixed base.** `PhysicsArticulationRootAPI` on a body means a free base, and that is
+right for a mobile robot. An arm can have it there and still have a fixed joint that holds the same base to the
+world, as an SO-101 in USD that we tested has. PhysX then solves a free base and holds it with a separate
+constraint, and a drive with little stiffness for its damping stops away from its target (section 5). The checks do
+not change the file, so such an asset can fail HOLD and TRACK in PhysX alone. It gets a note, in every engine, that
+names the body and the joint. To correct the file, put the API, with its `PhysxArticulationAPI`, on the fixed joint
+or on a prim above the bodies. It is a note, not a check: with stiff drives or a heavy base the error is small.
 
 **The root body** is the body a fixed joint holds to the world. Else it is the one body, of those
 joined to another, that no joint carries (a joint carries its body1). A file can write its joints the
@@ -629,6 +640,20 @@ PhysX's own cylinder, as Isaac Sim does by default. With each cylinder made a co
 (`/physics/collisionApproximateCylinders`), the error changed but stayed: on a floor of friction
 0.05, TurtleBot3 turned 57.5 deg while its wheels slipped, not 39.5 deg, and Create 3 1.5 deg, not
 8.3 deg.
+
+**The base that the checks hold is the root of the articulation.** The engine holds a base (section 3) with a fixed
+joint. When the file has `PhysicsArticulationRootAPI` on a body, as a mobile robot must, the engine moves it to that
+joint on its own stage, with the settings of `PhysxArticulationAPI`, so that PhysX solves a fixed base. Before version
+0.23, the API stayed on the body. PhysX then solved a free base and, once in each iteration, first the joint that held
+it and then the drives from the base outwards. What a later drive changes, an earlier constraint does not see again in
+that iteration, so each drive missed a torque in proportion to its damping and to the step over the number of
+iterations, and against its stiffness that is an angle. An SO-101 with the drives of the real servo (18.6 N m/rad and
+2.1 N m s/rad), whose file has this fault itself, stopped its pan 0.81 deg from its target with no load on it, and its
+shoulder 3.05 deg from it in HOLD, where its spring gives 1.7 deg. A calculation of this order gives all 18 errors
+of its HOLD and TRACK within 0.004 deg. For a base that is really fixed, it gives 0.00 deg for the pan and 1.89 deg for
+the shoulder: what is left comes from the drives alone, and it is in proportion to the step over the number of
+iterations. A heavy base hides the fault: on LeKiwi, the same calculation gives at most 0.01 deg between the two ways
+to hold the base, also with the drives of the real servo.
 
 | Engine | Status | Physics step | Not run yet |
 |---|---|---|---|

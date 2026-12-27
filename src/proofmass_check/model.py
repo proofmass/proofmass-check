@@ -285,7 +285,7 @@ class Asset:
     bodies: Mapping[str, Body]  # by path, in file order
     joints: tuple[Joint, ...]
     sites: tuple[GripperSite, ...] = ()
-    articulated: bool = False  # some prim has PhysicsArticulationRootAPI
+    articulation_roots: tuple[str, ...] = ()  # the prims with PhysicsArticulationRootAPI
     wheeled: WheeledBase | None = None  # from SimReady_Metadata.mobile; None for a robot without wheels
     free_roots: tuple[str, ...] = ()  # D6 joints to the world with every axis free, left out: the base is held
     links: tuple[Link, ...] = ()  # every joint prim but free_roots, disabled ones too: what holds each body
@@ -305,6 +305,19 @@ class Asset:
         """
         joints = tuple(replace(j, drive=j.mjc_drive) if j.drive is None and j.mjc_drive else j for j in self.joints)
         return replace(self, joints=joints)
+
+    @property
+    def articulated(self) -> bool:
+        return bool(self.articulation_roots)
+
+    @property
+    def root_on_body(self) -> str | None:
+        """The body that is itself the root of the articulation that has the root body. PhysX then takes the base as
+        a free one, also when a fixed joint holds it. None when the root is a joint or a prim above the bodies."""
+        if self.root_body in self.articulation_roots:
+            return self.root_body
+        only = self.articulation_roots[0] if len(self.articulation_roots) == 1 else None
+        return only if only in self.bodies else None
 
     @property
     def world_fixed(self) -> tuple[str, ...]:

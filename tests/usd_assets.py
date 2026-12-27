@@ -192,6 +192,42 @@ def loose_arm(path: Path) -> Path:
     return path
 
 
+def soft_arm(path: Path, fixed: bool = False) -> Path:
+    """A small arm on soft servos whose light base is itself the root of the articulation, as in LeKiwi and SO-101.
+
+    base: 0.15 kg. turret: 0.1 kg, on a pan about Z, 0.03 m in front of the base's centre. upper: 0.5 kg, on a shoulder
+    about Y, its centre 0.1 m out along X. Both hinges turn +-90 deg, on drives of 20 N m/rad and 2 N m s/rad.
+    The pan carries no load, so its drive reaches every target. The shoulder carries g x 0.5 x 0.1 = 0.49 N m at rest,
+    so its spring sags by 1.4 deg.
+    PhysX's settings for the articulation, 16 position iterations and 1 velocity iteration, are on the base too.
+    fixed: a fixed joint of the file holds the base to the world, as in SO-101.
+    """
+    stage = new_stage(path, "soft_arm")
+    base = body(stage, "/soft_arm/base", (0, 0, 0), 0.15, com=(0, 0, 0.03), inertia=(1.3e-4, 1.3e-4, 1.3e-4))
+    box_collider(stage, "/soft_arm/base/collider", (0, 0, 0.025), (0.03, 0.03, 0.025))
+    UsdPhysics.ArticulationRootAPI.Apply(base)
+    base.AddAppliedSchema("PhysxArticulationAPI")
+    for name, count in (("solverPositionIterationCount", 16), ("solverVelocityIterationCount", 1)):
+        base.CreateAttribute(f"physxArticulation:{name}", Sdf.ValueTypeNames.Int).Set(count)
+    if fixed:
+        fix_to_world(stage, "/soft_arm/root_joint", "/soft_arm/base")
+    body(stage, "/soft_arm/turret", (0.03, 0, 0.06), 0.1, com=(0, 0, 0.02), inertia=(5e-5, 5e-5, 5e-5))
+    box_collider(stage, "/soft_arm/turret/collider", (0, 0, 0.015), (0.02, 0.02, 0.01))
+    body(stage, "/soft_arm/upper", (0.03, 0, 0.1), 0.5, com=(0.1, 0, 0), inertia=(4e-5, 3.5e-4, 3.5e-4))
+    box_collider(stage, "/soft_arm/upper/collider", (0.1, 0, 0), (0.05, 0.01, 0.01))
+    for name, parent, child, at, axis in (
+        ("pan", "base", "turret", (0.03, 0, 0.06), "Z"),
+        ("shoulder", "turret", "upper", (0, 0, 0.04), "Y"),
+    ):
+        hinge = joint(
+            stage, UsdPhysics.RevoluteJoint, f"/soft_arm/{name}", f"/soft_arm/{parent}", f"/soft_arm/{child}", at, axis,
+            -90.0, 90.0,
+        )  # fmt: skip
+        drive(hinge, "angular", math.radians(20.0), math.radians(2.0), 5.0)  # USD's drives are per degree
+    stage.Save()
+    return path
+
+
 def actuator(stage, path, target, gain, bias, force=None, bias_type="affine") -> Usd.Prim:
     """An MjcActuator on a joint: force = gain x control + bias[0] + bias[1] x position + bias[2] x speed."""
     prim = stage.DefinePrim(path, "MjcActuator")
