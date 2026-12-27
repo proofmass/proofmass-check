@@ -650,10 +650,10 @@ that iteration, so each drive missed a torque in proportion to its damping and t
 iterations, and against its stiffness that is an angle. An SO-101 with the drives of the real servo (18.6 N m/rad and
 2.1 N m s/rad), whose file has this fault itself, stopped its pan 0.81 deg from its target with no load on it, and its
 shoulder 3.05 deg from it in HOLD, where its spring gives 1.7 deg. A calculation of this order gives all 18 errors
-of its HOLD and TRACK within 0.004 deg. For a base that is really fixed, it gives 0.00 deg for the pan and 1.89 deg for
-the shoulder: what is left comes from the drives alone, and it is in proportion to the step over the number of
-iterations. A heavy base hides the fault: on LeKiwi, the same calculation gives at most 0.01 deg between the two ways
-to hold the base, also with the drives of the real servo.
+of its HOLD and TRACK within 0.004 deg. With the API moved to its fixed joint, the pan stops 0.000 deg from its target
+and the shoulder 1.891 deg, as the calculation gives, and the SO-101 passes both. What is left comes from the drives
+alone, and it is in proportion to the step over the number of iterations. A heavy base hides the fault: LeKiwi's elbow
+stood at 0.243 deg before version 0.23, and stands at 0.242 deg now.
 
 | Engine | Status | Physics step | Not run yet |
 |---|---|---|---|

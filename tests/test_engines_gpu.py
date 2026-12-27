@@ -159,7 +159,7 @@ def test_an_arm_on_a_free_root_joint_is_held(engine, loose_arm):
 
 def test_a_soft_arm_whose_base_is_the_articulation_root_is_held(engine, soft_arm):
     """Spec 0.23: the joint that holds the base is the root of the articulation. In PhysX, a fixed joint beside a root
-    on the base let the pan stop 1.13 deg from its target, by calculation, though it carries no load."""
+    on the base let the pan stop 1.13 deg from its target, though it carries no load."""
     results = verdicts(engine, soft_arm)
     for check_id in ("LOAD", "HOLD", "TRACK"):
         expect(results, check_id)
