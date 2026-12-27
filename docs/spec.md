@@ -1,6 +1,8 @@
 # proofmass-check specification
 
-Version 0.24 (draft). Version 0.24 changes the Newton engine: the inertia it adds to a light joint is never more
+Version 0.25 (draft). Version 0.25 gives joints that have the same name in the file names of their own
+(section 2). Before, one such joint hid the others, and a drive that did not hold its arm could pass.
+Version 0.24 changes the Newton engine: the inertia it adds to a light joint is never more
 than the joint's drive can stop, so the joint no longer swings past its target (section 5).
 Version 0.23 changes how the PhysX engine holds a base: the base is now really fixed when
 the articulation's root is a body (section 5). It matters for soft drives on a light base. A file that fixes such a
@@ -148,6 +150,12 @@ The reader never repairs the asset. It reads the USD as an engine would:
   mesh that has larger holes, or with no collider, has no volume. Only the note on masses of one
   density reads it (section 3).
 - A joint that targets a prim inside a body means that body.
+- Joints in different places of the file can have the same name, as in a robot with two arms that
+  references one arm file twice. Each such joint gets as many of the prims above it in its name as it
+  takes to tell them all apart, for example `left/joint1` and `right/joint1`. The results, the notes and the
+  replay use these names, and the engines find such a joint by its path. A name that one joint has stays as
+  it is. `SimReady_Metadata.mobile` must use these names too: with a wheel or a steering joint under a name
+  that several joints have, the file is refused.
 - A disabled joint (`physics:jointEnabled` = false) is left out, as the engines leave it out, so LOAD
   does not count it. The reader still keeps which bodies it would connect, for the note on loose
   bodies (section 3).

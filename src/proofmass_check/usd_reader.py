@@ -14,15 +14,18 @@ The reader must work on packages from any maker. So:
 - A generic (D6) joint becomes one Joint per free axis, as in PhysX. One to the world with every axis
   free (Isaac Sim's articulation root) is left out, and its path kept in Asset.free_roots: the checks
   hold the base instead, as PhysX does with it.
+- Joints with the same name get names of their own, such as left/joint1 and right/joint1.
 - A disabled joint gives no Joint. Asset.links keeps it, with every other joint prim, for the note on loose bodies.
 - The drive an MjcActuator gives a joint is kept apart from its PhysicsDriveAPI: only Newton reads it.
 
 Import this module only after the engine has started. In Isaac Sim, pxr cannot be imported before.
 """
 
+import itertools
 import math
+from collections import defaultdict
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -124,15 +127,19 @@ def read_asset(file: str | Path, variants: Mapping[str, str] | None = None) -> A
                 side0, side1 = _sides(prim, stage, cache, bodies)
                 enabled = UsdPhysics.Joint(prim).GetJointEnabledAttr().Get() is not False
                 links.append(Link(prim.GetName(), side0.body, side1.body, enabled))
+    joints = _own_names(joints)
+    wheeled = _read_wheeled(stage.GetRootLayer())
+    if wheeled:
+        _one_joint_each([*wheeled.wheels, *wheeled.steering], joints)
     return Asset(
         file=str(file),
         name=default_prim.GetName(),
         variants=variants,
         bodies=bodies,
-        joints=tuple(joints),
+        joints=joints,
         sites=tuple(_read_site(prim, cache) for prim in prims if _has_value(prim, usd_names.GRIPPER_MAX_OPENING)),
         articulation_roots=tuple(str(p.GetPath()) for p in prims if p.HasAPI(UsdPhysics.ArticulationRootAPI)),
-        wheeled=_read_wheeled(stage.GetRootLayer()),
+        wheeled=wheeled,
         free_roots=tuple(free_roots),
         links=tuple(links),
     )
@@ -618,6 +625,54 @@ def _read_joint(prim: Usd.Prim, stage: Usd.Stage, cache: UsdGeom.XformCache, bod
     return [_dof_joint(prim, dof, frame, common, actuator if len(dofs) == 1 else None) for dof in dofs]
 
 
+def _own_names(joints: list[Joint]) -> tuple[Joint, ...]:
+    """The joints, each with a name that no other one has, and each mimic with its leader's.
+
+    Prims in different places can have the same name: a robot with two arms that references one arm file twice has two
+    joints joint1. Everything after the reader finds a joint by its name, so one would hide the other. Such joints
+    get as many of the prims above them in their names as it takes to tell them apart: left/joint1, right/joint1.
+    """
+    same = defaultdict(list)
+    for joint in joints:
+        same[joint.name].append(joint)
+    taken = set(same)  # a D6 axis can have any name, also one with a slash
+    named: dict[Joint, str] = {}
+    for own, group in same.items():
+        if len(group) == 1:
+            named[group[0]] = own
+            continue
+        above = []
+        for joint in group:
+            *parents, last = joint.prim.strip("/").split("/")
+            above.append(parents if own.split(":")[0] == last else [*parents, last])  # a D6 axis named by itself
+        for depth in range(1, max(1, *map(len, above)) + 1):
+            names = ["/".join([*prims[-depth:], own]) for prims in above]
+            if len(set(names)) == len(names) and not taken.intersection(names):
+                break
+        else:  # two axes of one D6 joint with one name: a number tells them apart
+            for i, name in enumerate(names):
+                names[i] = next(n for n in (f"{name}#{k}" for k in itertools.count(1)) if n not in taken)
+                taken.add(names[i])
+        taken.update(names)
+        named.update(zip(group, names, strict=True))
+    leaders = {j.prim: named[j] for j in joints if j.name == j.prim.rsplit("/", 1)[-1]}
+    return tuple(
+        replace(
+            j, name=named[j], repeated=j.name if len(same[j.name]) > 1 else "", mimic=_led_by(j.mimic, leaders, taken)
+        )
+        for j in joints
+    )
+
+
+def _led_by(mimic: Mimic | None, leaders: Mapping[str, str], taken: set[str]) -> Mimic | None:
+    """The mimic with its leader's name, for one with its leader's path. A leader that is no Joint, such as a disabled
+    joint or a D6 joint with several axes, keeps the name of its prim, or its path when a Joint has that name."""
+    if mimic is None:
+        return None
+    last = mimic.leader.rsplit("/", 1)[-1]
+    return replace(mimic, leader=leaders.get(mimic.leader) or (mimic.leader if last in taken else last))
+
+
 def _holds_nothing(prim: Usd.Prim, stage: Usd.Stage, cache: UsdGeom.XformCache, bodies) -> bool:
     """A D6 joint between a body and the world with all six axes free, no limit and no drive.
 
@@ -756,14 +811,15 @@ def _dof_joint(prim: Usd.Prim, dof: _Dof, frame: _Side, common: dict, actuator: 
 
 
 def _mimic(prim: Usd.Prim) -> Mimic | None:
-    """The joint this one follows, from whichever engine's schema the selected variant has."""
+    """The joint this one follows, by its path, from whichever engine's schema the selected variant has. _own_names
+    then gives the leader its name."""
     for target, coef, enabled in (
         (usd_names.MJC_MIMIC_TARGET, usd_names.MJC_MIMIC_COEF, None),
         (usd_names.NEWTON_MIMIC_JOINT, usd_names.NEWTON_MIMIC_COEF, usd_names.NEWTON_MIMIC_ENABLED),
     ):
         rel = prim.GetRelationship(target)
         if rel and rel.GetTargets() and not (enabled and _value(prim, enabled) is False):
-            return Mimic(leader=rel.GetTargets()[0].name, ratio=float(_value(prim, coef, 1.0)))
+            return Mimic(leader=str(rel.GetTargets()[0]), ratio=float(_value(prim, coef, 1.0)))
     for prop in prim.GetProperties():
         name = prop.GetName()
         if not (name.startswith(usd_names.PHYSX_MIMIC_PREFIX) and name.endswith(usd_names.PHYSX_MIMIC_REFERENCE)):
@@ -772,7 +828,7 @@ def _mimic(prim: Usd.Prim) -> Mimic | None:
         if targets:
             gearing = prim.GetAttribute(name.replace(usd_names.PHYSX_MIMIC_REFERENCE, usd_names.PHYSX_MIMIC_GEARING))
             value = gearing.Get() if gearing and gearing.Get() is not None else 1.0
-            return Mimic(leader=targets[0].name, ratio=-float(value))  # PhysX: follower + gearing x leader = 0
+            return Mimic(leader=str(targets[0]), ratio=-float(value))  # PhysX: follower + gearing x leader = 0
     return None
 
 
@@ -855,6 +911,17 @@ def _read_wheeled(layer) -> WheeledBase | None:
         )
     except (KeyError, TypeError, ValueError) as e:
         raise AssetError(f"SimReady_Metadata.mobile is not complete: {e!r}") from e
+
+
+def _one_joint_each(described: Iterable[Wheel | SteeringJoint], joints: Iterable[Joint]) -> None:
+    """AssetError when the description names a joint by a name that several joints have in the file."""
+    for part in described:
+        meant = [j.name for j in joints if j.repeated == part.name]
+        if meant:
+            raise AssetError(
+                f"SimReady_Metadata.mobile describes {part.name}, and {len(meant)} joints have that name. Name the "
+                f"one it means: {', '.join(meant)} (docs/spec.md, section 2)"
+            )
 
 
 def _acceleration(wheel: str, value) -> float:

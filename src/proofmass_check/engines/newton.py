@@ -188,7 +188,7 @@ class NewtonEngine:
         for joint in self.asset.joints:
             if not joint.moves or joint.name in sim.q_at:
                 continue
-            (not_addressable if joint.d6 in sim.q_at else missing).append(joint.name)
+            (not_addressable if joint.d6 and joint.prim in sim.built else missing).append(joint.name)
         masses, coms = sim.model.body_mass.numpy(), sim.model.body_com.numpy()
         built = {path: i for path, i in sim.bodies.items() if path in self.asset.bodies}
         return LoadOutcome(
@@ -225,9 +225,8 @@ class NewtonEngine:
         sim.run(seconds)
         sim.end()
         q = sim.s0.joint_q.numpy()
-        names = list(sim.q_at)
         return JointState(
-            positions={n: float(q[sim.q_at[n]]) for n in names},
+            positions={name: float(q[i]) for name, i in sim.q_at.items()},
             finite=bool(np.all(np.isfinite(q))),
             max_speed=float(np.max(np.abs(sim.s0.joint_qd.numpy()), initial=0.0)),
         )
@@ -342,13 +341,20 @@ class _Sim:
         self.control = model.control()
         self.target0 = model.joint_target_q.numpy().copy()
         self.speed0 = model.joint_target_qd.numpy().copy()
-        names = [label.rsplit("/", 1)[-1] for label in model.joint_label]
-        self.q_at = _first_index(names, model.joint_q_start.numpy().tolist(), model.joint_coord_count)
-        self.qd_at = _first_index(names, model.joint_qd_start.numpy().tolist(), model.joint_dof_count)
+        # Newton labels a joint with the path of its prim, and a free joint of its own with a name such as joint_1.
+        labels, q_start = list(model.joint_label), model.joint_q_start.numpy().tolist()
+        q_at = _first_index(labels, q_start, model.joint_coord_count)
+        qd_at = _first_index(labels, model.joint_qd_start.numpy().tolist(), model.joint_dof_count)
+        self.built = frozenset(q_at)
+        # By the asset's joint names. Not an axis of a D6 joint that has several: Newton does not address it.
+        whole = {j.prim: j.name for j in asset.joints if (j.repeated or j.name) == j.prim.rsplit("/", 1)[-1]}
+        self.q_at = {name: q_at[path] for path, name in whole.items() if path in q_at}
+        self.qd_at = {name: qd_at[path] for path, name in whole.items() if path in qd_at}
         self.speed_limit = _speed_limits(asset, self.qd_at, model.joint_dof_count)
         self.added_armature = self._steady_light_drives(asset)
         free = int(newton.JointType.FREE)
-        self.free = [n for n, t in zip(names, model.joint_type.numpy().tolist(), strict=True) if t == free]
+        # Where the coordinates of each free joint start in joint_q
+        self.free = [i for i, t in zip(q_start, model.joint_type.numpy().tolist(), strict=False) if t == free]
         self.bodies = dict(info["path_body_map"])  # USD path: body index
         self._recorded = [self.bodies.get(path) for path in asset.bodies]  # None: a body Newton did not build
         # None: a joint Newton did not build, or an axis of a D6 joint, which it does not address
@@ -453,8 +459,8 @@ class _Sim:
         self.overflow.zero_()
         if lift:
             q = self.s0.joint_q.numpy()
-            for name in self.free:
-                q[self.q_at[name] + 2] += lift  # a free joint's coordinates start with x, y, z
+            for i in self.free:
+                q[i + 2] += lift  # a free joint's coordinates start with x, y, z
             self.s0.joint_q.assign(q)
             newton.eval_fk(self.model, self.s0.joint_q, self.s0.joint_qd, self.s0)
         self.control.joint_f.zero_()
@@ -677,14 +683,14 @@ def _authored(prim: Usd.Prim, name: str) -> bool:
     return bool(attribute) and attribute.HasAuthoredValue()
 
 
-def _first_index(names, starts, total) -> dict[str, int]:
+def _first_index(labels, starts, total) -> dict[str, int]:
     """Each joint's first index in a joint array of total entries (joint_q or joint_qd).
 
     A fixed joint has no entry: its start is the next joint's start, or total for the last joint.
-    Such joints are left out, so that no one reads another joint's value under their name.
+    Such joints are left out, so that no one reads another joint's value under their label.
     """
-    ends = [*starts[1:], total][: len(names)]  # starts can hold one entry more than there are joints
-    return {name: start for name, start, end in zip(names, starts, ends, strict=False) if end > start}
+    ends = [*starts[1:], total][: len(labels)]  # starts can hold one entry more than there are joints
+    return {label: start for label, start, end in zip(labels, starts, ends, strict=False) if end > start}
 
 
 def _add_box(builder, box) -> int:

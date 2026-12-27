@@ -8,11 +8,26 @@ and the spec version.
 
 ## [Unreleased]
 
-The checks follow docs/spec.md, version 0.24. In Newton, a FAIL of TRACK from 0.22.0 can turn into a PASS when the
-run has the note on added inertia, so run such an asset again. Results of PhysX do not change.
+The checks follow docs/spec.md, version 0.25. Run an asset again in two cases. When two of its joints have the same
+name, a PASS from an older version can be false, in both engines. In Newton, when the run has the note on added
+inertia, a FAIL of TRACK from 0.22.0 can turn into a PASS.
+
+### Changed
+
+- Joints that have the same name in the file get names of their own in the results, the notes, the replay and the GUI,
+  such as `left/joint1` and `right/joint1` in a robot that references one arm file twice (docs/spec.md, section 2).
+  In `SimReady_Metadata.mobile`, a wheel or a steering joint under a name that several joints have is an error, which
+  says the names to choose from.
 
 ### Fixed
 
+- A false PASS: when several joints had the same name, the checks tested one of them and gave its result for all. An
+  arm that fell could pass HOLD, TRACK and TORQUE beside one that held. The checks now test each joint.
+- A fixed joint with the same name as the one that holds the asset to the world could make the wrong body the root of
+  the asset.
+- A mimic joint could follow another joint with the name of its leader.
+- Newton: DROP stopped with an `IndexError`, or could lift the wrong part, on an asset with a joint named `joint_1` or
+  similar. Newton gives such names to the joints that it adds for free bodies.
 - Newton: a light joint whose drive has much damping for its force limit no longer swings past its target, which
   failed TRACK in 0.22.0, such as on J4 to J6 of a Fanuc CRX-10iA/L with no speed limits. The inertia that 0.22.0 adds
   to keep such a joint steady was more than the drive could stop in time. The engine now adds no more than the drive
