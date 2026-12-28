@@ -633,6 +633,14 @@ A floor or a physics scene beside the default prim, as Isaac Sim's Jetbot, Jacka
 Leatherback have, is not part of the asset: the engine adds its own floor (section 1) and uses
 `GRAVITY`.
 
+The PhysX engine reads back what PhysX ran. After each operation (a drop, a move, a push, a grip, a drive), it
+compares the number of physics steps and the time they covered, as PhysX reports each step, and the gravity of the
+running simulation, with what the check asked for. The time may differ by 0.1 %, and the gravity by 0.001 m/s² on
+each axis. On any other difference the run stops with an error and gives no verdict, because its numbers would be
+about another motion. Isaac Sim can put its own settings back without a word: in NVIDIA's joint tests of release
+2026.10.0, PhysX ran 60 steps a second, not the 240 that the tests asked for
+([NVIDIA/simready-foundation#58](https://github.com/NVIDIA/simready-foundation/issues/58)).
+
 PhysX's floor is one plane, with a physics material of its own: friction `MIN_FRICTION`, static and
 dynamic, with the combine mode "max" (section 1), and restitution 0. Isaac Sim 6.1's ground plane puts a second collider, a triangle mesh, at the same
 place, and on the mesh PhysX gives a cylinder collider (`UsdGeom.Cylinder`, as the wheels of

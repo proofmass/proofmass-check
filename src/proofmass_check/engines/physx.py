@@ -24,6 +24,7 @@ from proofmass_check.engines.base import (
     BaseTrace,
     DropOutcome,
     EngineBuildError,
+    EngineMismatchError,
     GripOutcome,
     GripSetup,
     JointState,
@@ -36,6 +37,7 @@ from proofmass_check.engines.base import (
 )
 from proofmass_check.engines.capabilities import CAPABILITIES, supported
 from proofmass_check.engines.pin import pin_base
+from proofmass_check.engines.readback import StepClock, differences
 from proofmass_check.geometry import quat_to_matrix
 from proofmass_check.model import Asset, Joint
 from proofmass_check.replay import Recorder
@@ -289,6 +291,7 @@ class _Scene:
     box when box is given, and a scenario's gravity and friction when world is given."""
 
     def __init__(self, asset: Asset, floor: float | None, step: float, box=None, hold: bool = False, world=None):
+        import omni.physics.core
         from isaacsim.core.api import World
         from isaacsim.core.prims import RigidPrim, SingleArticulation, SingleRigidPrim
         from isaacsim.core.utils.stage import add_reference_to_stage, create_new_stage, get_current_stage
@@ -298,9 +301,14 @@ class _Scene:
         self.recorder: Recorder | None = None  # PhysxEngine.scene() sets it
         self._every = replay.every(step)
         self._steps = self._recorded_at = 0
+        self.gravity = world.gravity if world is not None else (0.0, 0.0, -GRAVITY)
         World.clear_instance()
         create_new_stage()
         self.world = World(stage_units_in_meters=1.0, physics_dt=step, rendering_dt=step)
+        self.clock = StepClock()  # PhysX calls it after each step, for as long as the subscription lives
+        self._subscription = omni.physics.core.get_physics_simulation_interface().subscribe_physics_on_step_events(
+            pre_step=False, order=0, on_update=self.clock
+        )
         if floor is not None and not hold:  # a held base has no floor under it (docs/spec.md, section 1)
             _add_floor(floor)
         prim = add_reference_to_stage(asset.file, ROOT)
@@ -398,6 +406,7 @@ class _Scene:
     def begin(self) -> None:
         """An operation starts, after its reset: the first frame of its clip."""
         self._steps = 0
+        self.clock.clear()  # a reset takes a step of its own
         self._record()
 
     def advance(self) -> None:
@@ -408,9 +417,30 @@ class _Scene:
             self._record()
 
     def end(self) -> None:
-        """An operation ends: its last frame, unless the last step gave it."""
+        """An operation ends: its last frame, unless the last step gave it. PhysX must have run it as asked."""
         if self._recorded_at != self._steps:
             self._record()
+        self._read_back()
+
+    def _read_back(self) -> None:
+        """Stop the run when PhysX took other steps than this operation asked for, or has another gravity."""
+        read = self.world.physics_sim_view.get_gravity()
+        gravity = None if read is None else [float(read[i]) for i in range(3)]
+        found = differences(self.clock, self._steps, self.step, gravity, self.gravity)
+        if found:
+            own = self._own_physics_scenes()
+            cause = (
+                f". The asset has a physics scene of its own ({', '.join(own)}), which can be the cause" if own else ""
+            )
+            raise EngineMismatchError(f"PhysX did not run what the checks asked for: {'; '.join(found)}{cause}")
+
+    def _own_physics_scenes(self) -> list[str]:
+        """The physics scenes inside the asset, by their paths in the file."""
+        from isaacsim.core.utils.stage import get_current_stage
+        from pxr import Usd, UsdPhysics
+
+        prims = Usd.PrimRange(get_current_stage().GetPrimAtPath(ROOT))
+        return [f"/{self.asset.name}{str(p.GetPath())[len(ROOT) :]}" for p in prims if p.IsA(UsdPhysics.Scene)]
 
     def _record(self) -> None:
         if self.recorder is None:

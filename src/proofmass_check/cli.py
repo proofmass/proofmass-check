@@ -324,7 +324,8 @@ def _run_in(engine, file: Path, args, settings: Settings, out: Path, events) -> 
         asset = usd_reader.read_asset(file, variants)
         recorder = replay.Recorder.for_asset(asset) if args.replay else None
         run = runner.run_checks(engine, asset, settings, events, recorder, args.scenarios)
-    except (usd_reader.AssetError, engines.EngineBuildError) as e:  # about the asset: its message, no traceback
+    except (usd_reader.AssetError, engines.EngineBuildError, engines.EngineMismatchError) as e:
+        # The message says it all: no traceback.
         print(f"proofmass-check: {e}", file=sys.stderr)
         return _stopped(file, args.engine, str(e), out, events, started, recorder)
     except Exception:  # noqa: BLE001  the user needs results.json with the error, whatever it is

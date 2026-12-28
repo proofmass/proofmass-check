@@ -34,6 +34,13 @@ class EngineBuildError(RuntimeError):
     """
 
 
+class EngineMismatchError(RuntimeError):
+    """The engine ran another simulation than the checks asked for, so its numbers say nothing about the asset.
+
+    The run stops with that message as its error, without a traceback. A scenario does not catch it.
+    """
+
+
 @dataclass(frozen=True)
 class LoadOutcome:
     """How the engine built the asset.
