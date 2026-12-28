@@ -93,6 +93,22 @@ def prop_in_a_world(path: Path) -> Path:
     return path
 
 
+def prop_with_a_scene(path: Path, gravity: float, owner: bool = False) -> Path:
+    """The prop, with a physics scene of its own inside the default prim: `gravity` in m/s2, and 30 steps a second.
+    owner: the body and its collider name that scene as theirs."""
+    stage = Usd.Stage.Open(str(prop(path)))
+    scene = UsdPhysics.Scene.Define(stage, stage.GetDefaultPrim().GetPath().AppendChild("physicsScene"))
+    scene.CreateGravityDirectionAttr(Gf.Vec3f(0, 0, -1))
+    scene.CreateGravityMagnitudeAttr(gravity)
+    scene.GetPrim().CreateAttribute("physxScene:timeStepsPerSecond", Sdf.ValueTypeNames.UInt).Set(30)
+    for prim in stage.Traverse() if owner else ():
+        for api in (UsdPhysics.RigidBodyAPI, UsdPhysics.CollisionAPI):
+            if prim.HasAPI(api):
+                api(prim).CreateSimulationOwnerRel().SetTargets([scene.GetPath()])
+    stage.Save()
+    return path
+
+
 def mesh_disc(path: Path, sides: int = 100) -> Path:
     """A 1 kg disc, 0.1 m in radius and 0.04 m thick, lying flat on z = 0. Its collider is a mesh of 2 x `sides`
     points on its rim, with physics:approximation convexHull: each point is a vertex of the hull, 200 by default, as

@@ -9,9 +9,17 @@ for other Python environments: run it in the one that has Isaac Sim, or in the o
 import importlib
 import sys
 
-from proofmass_check.engines.base import Engine, EngineBuildError
+from proofmass_check.engines.base import Engine, EngineBuildError, EngineMismatchError
 
-__all__ = ["ENGINES", "PACKAGES", "Engine", "EngineBuildError", "EngineUnavailableError", "create"]
+__all__ = [
+    "ENGINES",
+    "PACKAGES",
+    "Engine",
+    "EngineBuildError",
+    "EngineMismatchError",
+    "EngineUnavailableError",
+    "create",
+]
 
 ENGINES = {
     "physx": ("proofmass_check.engines.physx", "Isaac Sim 6.1 (see NVIDIA's guide to installing Isaac Sim with pip)"),

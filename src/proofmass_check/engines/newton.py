@@ -308,9 +308,8 @@ class _Sim:
         newton.solvers.SolverMuJoCo.register_custom_attributes(builder)  # so the importer reads the mjc: data
         # A collider with no physics material gets PhysX's default friction, not Newton's 1.0 (docs/spec.md, section 1).
         builder.default_shape_cfg.mu = DEFAULT_FRICTION
-        # Only the default prim, as the reader and PhysX load it. Isaac Sim's Jetbot has its own floor and physics
-        # scene (gravity 10 m/s2) beside its default prim. A scene there is not read either, so the builder keeps
-        # its own gravity, 9.81 m/s2 along -Z.
+        # Only the default prim, as the reader and PhysX load it: Isaac Sim's Jetbot has its own floor and physics
+        # scene beside its default prim.
         import_options = {"root_path": str(stage.GetDefaultPrim().GetPath())}
         # A held base: the importer fixes the root to the world where the file puts it.
         if hold_base:
@@ -324,6 +323,7 @@ class _Sim:
             if not str(e).startswith("USD stage has composition errors"):
                 raise
             raise EngineBuildError(f"Newton cannot load this asset: {' '.join(str(e).split())}") from e
+        builder.gravity = (0.0, 0.0, -GRAVITY)  # the importer takes the gravity of a physics scene in the asset
         if floor is not None and not hold_base:  # a held base has no floor under it (docs/spec.md, section 1)
             # MuJoCo gives a contact the larger friction of its two shapes: with MIN_FRICTION, the floor's contacts
             # get the friction of the asset's collider, as in PhysX.

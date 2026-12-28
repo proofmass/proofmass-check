@@ -12,7 +12,7 @@ from fake_engine import IdealEngine
 
 from proofmass_check import report, rules
 from proofmass_check.checks import CheckResult
-from proofmass_check.engines.base import EngineBuildError
+from proofmass_check.engines.base import EngineBuildError, EngineMismatchError
 from proofmass_check.runner import run_checks
 from proofmass_check.scenarios import CASES, gravity, run_scenarios, slope
 
@@ -150,6 +150,20 @@ def test_the_code_of_a_slope_that_does_not_apply(rover):
     (result,) = run_scenarios(engine, rover, passed, 0.0)
     assert result.verdict == "N/A" and result.na_reason == "engine"
     assert result.detail == "the fake engine cannot run this scenario: the slope's world"
+
+
+def test_a_slope_that_the_engine_did_not_run_as_asked_stops_the_run(rover):
+    """It is no N/A: the other results of that engine may be wrong too."""
+
+    class OtherWorld(IdealEngine):
+        def drive(self, *args, **kwargs):
+            raise EngineMismatchError("another gravity")
+
+    passed = {"STAND": CheckResult("STAND", "PASS", ""), "DRIVE": CheckResult("DRIVE", "PASS", "")}
+    engine = OtherWorld()
+    engine.open(rover, 0.0)
+    with pytest.raises(EngineMismatchError, match="another gravity"):
+        run_scenarios(engine, rover, passed, 0.0)
 
 
 def test_an_omni_robot_climbs_with_drives_command(omni):

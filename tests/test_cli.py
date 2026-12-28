@@ -51,12 +51,20 @@ def test_a_bad_variant_writes_results_with_the_error(tmp_path, capsys, monkeypat
     assert data["passed"] is False and "no variant 'PhysX=On'" in data["error"]
 
 
-def test_an_asset_the_engine_cannot_build_stops_with_the_engines_message(tmp_path, capsys, monkeypatch):
-    why = "Newton's MuJoCo solver cannot build this asset: SolverMuJoCo cannot convert bodies outside articulations"
-
+@pytest.mark.parametrize(
+    ("error", "why"),
+    [
+        (
+            engines.EngineBuildError,
+            "Newton's MuJoCo solver cannot build this asset: SolverMuJoCo cannot convert bodies outside articulations",
+        ),
+        (engines.EngineMismatchError, "PhysX did not run what the checks asked for: it gives no gravity"),
+    ],
+)
+def test_an_engine_that_cannot_run_the_asset_stops_with_its_message(tmp_path, capsys, monkeypatch, error, why):
     class CannotBuild(IdealEngine):
         def open(self, asset, floor, hold_base=False):
-            raise engines.EngineBuildError(why)
+            raise error(why)
 
     monkeypatch.setattr(engines, "create", lambda name: CannotBuild())
     asset = usd_assets.prop(tmp_path / "prop.usda")

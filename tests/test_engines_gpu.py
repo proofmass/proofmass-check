@@ -90,6 +90,53 @@ def test_the_physx_floor_is_one_plane_with_the_floor_material(engine, prop):
     assert PhysxSchema.PhysxMaterialAPI(material.GetPrim()).GetFrictionCombineModeAttr().Get() == "max"
 
 
+def test_physx_reports_the_steps_and_the_gravity_that_the_checks_asked_for(engine, prop):
+    if engine.name != "physx":
+        pytest.skip("the read-back of the PhysX engine")
+    engine.open(prop, floor=0.0)
+    engine.drop(0.1, 0.5)
+    scene = engine.scene(held=False)
+    assert [steps for steps, _ in scene.clock.scenes.values()] == [120]
+    assert [seconds for _, seconds in scene.clock.scenes.values()] == pytest.approx([0.5], rel=1e-4)
+    assert [scene.world.physics_sim_view.get_gravity()[i] for i in range(3)] == pytest.approx([0, 0, -9.81], abs=1e-4)
+
+
+@pytest.mark.parametrize("fault", ["step", "gravity"])
+def test_physx_with_other_settings_than_asked_stops_the_run(engine, prop, fault):
+    """Isaac Sim can put its own settings back and say nothing, as in NVIDIA's joint tests
+    (NVIDIA/simready-foundation#58): 60 steps a second, not the 240 that the test asked for."""
+    if engine.name != "physx":
+        pytest.skip("the read-back of the PhysX engine")
+    from proofmass_check.engines import EngineMismatchError
+
+    engine.open(prop, floor=0.0)
+    context = engine.scene(held=False).world.get_physics_context()
+    if fault == "step":
+        context.set_physics_dt(1 / 60)
+    else:
+        context.set_gravity(-1.62)
+    why = r"120 steps for 2 s in all, not 120 steps for 0\.5 s" if fault == "step" else r"gravity is \(0, 0, -1\.62\)"
+    with pytest.raises(EngineMismatchError, match=why):
+        engine.drop(0.1, 0.5)
+
+
+@pytest.mark.parametrize(("gravity", "owner"), [(9.81, False), (1.62, False), (1.62, True)])
+def test_a_physics_scene_inside_the_asset_does_not_change_the_fall(engine, tmp_path, gravity, owner):
+    """The engine runs its own step and gravity. With the asset's scene left on, PhysX gave two step events for each
+    step, so the read-back stopped every run, and a box that named the scene as its owner fell 0.021 m, not 0.113 m."""
+    import usd_assets
+
+    from proofmass_check.usd_reader import read_asset
+
+    asset = read_asset(usd_assets.prop_with_a_scene(tmp_path / "prop.usda", gravity, owner))
+    engine.open(asset, floor=0.0)
+    seconds = 0.15
+    poses = engine.drop(0.2, seconds).poses
+    (path,) = asset.bodies
+    fell = asset.bodies[path].pose[2, 3] + 0.2 - poses[path][1][2]
+    assert fell == pytest.approx(0.5 * 9.81 * seconds**2, rel=0.05)
+
+
 def test_newton_gives_a_collider_with_no_material_physx_default_friction(engine, tmp_path):
     """MuJoCo gives a contact the larger friction of its two shapes, and Newton gives a shape with no material 1.0.
     The engine gives such a shape DEFAULT_FRICTION, PhysX's default, and the floor MIN_FRICTION: a contact then gets
