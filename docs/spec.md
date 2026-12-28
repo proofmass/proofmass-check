@@ -631,7 +631,8 @@ note: a PASS does not cover it, and a report must say so next to the verdict, no
 Every engine loads only the file's default prim and the prims below it, as the reader reads them.
 A floor or a physics scene beside the default prim, as Isaac Sim's Jetbot, Jackal, Create 3 and
 Leatherback have, is not part of the asset: the engine adds its own floor (section 1) and uses
-`GRAVITY`.
+`GRAVITY`. With a physics scene inside the default prim, Newton gets `GRAVITY` too, after its import. In PhysX, the
+read-back below stops a run that has another gravity.
 
 The PhysX engine reads back what PhysX ran. After each operation (a drop, a move, a push, a grip, a drive), it
 compares the number of physics steps and the time they covered, as PhysX reports each step, and the gravity of the
