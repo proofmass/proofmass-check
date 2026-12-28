@@ -898,20 +898,26 @@ the inspector (section 4.1). `player.js` reads the file and plays it; `viewer3d.
 ### 6.12 Lab (built)
 
 What the physics values of an asset mean, in one place, for a person who is new to them: why a stiffness
-is in N m/rad, and what 100 of them do to an arm. The first five entries are Radian, Torque, Inertia,
-Stiffness and Damping, in that order, because each one uses the ones before it.
+is in N m/rad, and what 100 of them do to an arm. The entries are Radian, Mass and density, Torque, Centre of
+mass, Inertia, Stiffness, Damping, Speed limit, Friction, and From a servo to a drive, in that order, because
+each one uses the ones before it. The last one goes from the data sheet of a real servo to the numbers of a
+drive, and says how to measure the stiffness, which the data sheet does not give.
 
-- **An entry:** what the unit says, an example to work out by hand, the attribute in the USD file and its
-  unit there, what goes wrong, and which checks read the value.
-- **A drawing** beside the text, with sliders. It calculates a textbook case in the page: one arm, one load,
-  no friction. It is not an engine, it reads no asset, and it decides nothing about one.
-- **"?" in the inspector:** beside the limits, the drive (k and d), the gravity load and the inertia in the
-  tables, and beside the attributes of a prim that have an entry. The tooltip gives the short answer. A click
-  opens the entry in a new tab, because the inspector would read the asset again on the way back.
+- **An entry** starts with a picture from daily life, such as a door with a spring, and no unit. Then it gives
+  what the unit says, an example to work out by hand, the attribute in the USD file and its unit there, what goes
+  wrong, and which checks read the value.
+- **A drawing** beside the text, with sliders. It calculates a textbook case in the page, such as one arm with
+  one load. It is not an engine, it reads no asset, and it decides nothing about one.
+- **Words** (`#/lab/words`): the names that have no number, in one or two sentences each, such as collider,
+  articulation or servo. Only names that the GUI or the results use are there, and the parts of a real robot that
+  they stand for. A word links to the entry that says more. `#/lab/words/collider` marks one word.
+- **"?" in the inspector:** beside the headings of the tables that have an entry or a word, and beside the
+  attributes of a prim that have an entry. The tooltip gives the short answer. A click opens the entry in a new
+  tab, because the inspector would read the asset again on the way back.
 - **Numbers of the spec:** an entry that quotes one takes it from `LAB_RULES` in `lab.js`, and a test compares
   those with `rules.py`.
 - **A new entry** goes into `LAB` in `lab.js`, after the entries that it uses, and its attributes into
-  `labOfAttribute()`.
+  `labOfAttribute()`. A name without a unit goes into `LAB_WORDS`.
 - **What stays out:** results of assets, and the values of a maker's product. An example here is one that a
   reader can check with a calculator.
 
