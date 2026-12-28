@@ -8,6 +8,8 @@ and the spec version.
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-28
+
 The checks follow docs/spec.md, version 0.25. Run an asset again in two cases. When two of its joints have the same
 name, a PASS from an older version in Newton can be false, and in PhysX LOAD failed. In Newton, when the run has the
 note on added inertia, a FAIL of TRACK from 0.22.0 can turn into a PASS.
@@ -1224,7 +1226,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/proofmass/proofmass-check/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/proofmass/proofmass-check/compare/v0.21.1...v0.22.0
 [0.21.1]: https://github.com/proofmass/proofmass-check/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/proofmass/proofmass-check/compare/v0.20.0...v0.21.0
