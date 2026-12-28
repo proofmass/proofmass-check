@@ -11,8 +11,8 @@ and the spec version.
 ## [0.23.0] - 2026-12-28
 
 The checks follow docs/spec.md, version 0.25. Run an asset again in two cases. When two of its joints have the same
-name, a PASS from an older version can be false, in both engines. In Newton, when the run has the note on added
-inertia, a FAIL of TRACK from 0.22.0 can turn into a PASS.
+name, a PASS from an older version in Newton can be false, and in PhysX LOAD failed. In Newton, when the run has the
+note on added inertia, a FAIL of TRACK from 0.22.0 can turn into a PASS.
 
 ### Changed
 
@@ -25,6 +25,8 @@ inertia, a FAIL of TRACK from 0.22.0 can turn into a PASS.
 
 - A false PASS: when several joints had the same name, the checks tested one of them and gave its result for all. An
   arm that fell could pass HOLD, TRACK and TORQUE beside one that held. The checks now test each joint.
+- PhysX: LOAD failed when several joints had the same name, with `joint1_0` as a joint that is not in the USD. Isaac
+  Sim gives the second `joint1` that name. The checks now find each joint by its path.
 - A fixed joint with the same name as the one that holds the asset to the world could make the wrong body the root of
   the asset.
 - A mimic joint could follow another joint with the name of its leader.
@@ -35,6 +37,10 @@ inertia, a FAIL of TRACK from 0.22.0 can turn into a PASS.
   to keep such a joint steady was more than the drive could stop in time. The engine now adds no more than the drive
   can stop. A joint that gets less than in 0.22.0 can shake while it moves, or when another joint shakes it, so its
   drive's force in a replay can change direction from step to step, as before 0.22.0.
+- PhysX: a run no longer breaks when a file of Isaac Sim's extensions changes on disk. Isaac Sim then loaded the
+  extension again in the middle of a check, and in Isaac Sim 6.3 the run stopped with an error or a crash.
+- PhysX: after a crash, Isaac Sim no longer sends NVIDIA a dump of the process's memory, which can hold parts of the
+  asset. Isaac Sim does so by default, and proofmass-check now starts it without its crash reporter.
 
 ## [0.22.0] - 2026-12-27
 

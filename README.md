@@ -66,6 +66,9 @@ Python installations.
 **NVIDIA license.** Isaac Sim asks you to accept the NVIDIA Omniverse License Agreement the first
 time it starts. proofmass-check never accepts it for you.
 
+**Crash reports.** By default, Isaac Sim sends NVIDIA a dump of the process's memory after a crash, and that can
+hold parts of your asset. proofmass-check starts Isaac Sim without its crash reporter, so it sends none.
+
 ## Install
 
 Install it in the Python environment of your engine: Isaac Sim's Python for `physx`, or the Python
