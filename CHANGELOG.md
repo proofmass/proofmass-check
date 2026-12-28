@@ -20,8 +20,8 @@ into a PASS, and with an axis that slides into a FAIL.
 
 - PhysX: LOAD failed for a D6 joint whose axes have no names from Isaac Sim's MJCF importer, with `joint1:0` as a joint
   that is not in the USD. Isaac Sim numbers such axes. The checks now find each axis that turns, and test it.
-- PhysX: HOLD or PASSIVE stopped with a `ValueError` on an asset with a joint outside its articulation, such as one that
-  closes a loop. No check tests such a joint now, and a note says so.
+- PhysX: HOLD or PASSIVE stopped with a `ValueError` when a joint outside the articulation, such as one that closes a
+  loop, has a drive or limits. No check tests such a joint now, and a note says so.
 
 ## [0.23.0] - 2026-12-28
 
