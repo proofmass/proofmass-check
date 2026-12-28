@@ -35,6 +35,10 @@ note on added inertia, a FAIL of TRACK from 0.22.0 can turn into a PASS.
   to keep such a joint steady was more than the drive could stop in time. The engine now adds no more than the drive
   can stop. A joint that gets less than in 0.22.0 can shake while it moves, or when another joint shakes it, so its
   drive's force in a replay can change direction from step to step, as before 0.22.0.
+- PhysX: a run no longer breaks when a file of Isaac Sim's extensions changes on disk. Isaac Sim then loaded the
+  extension again in the middle of a check, and in Isaac Sim 6.3 the run stopped with an error or a crash.
+- PhysX: after a crash, Isaac Sim no longer sends NVIDIA a dump of the process's memory, which can hold parts of the
+  asset. Isaac Sim does so by default, and proofmass-check now starts it without its crash reporter.
 
 ## [0.22.0] - 2026-12-27
 

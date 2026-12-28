@@ -52,6 +52,8 @@ FLOOR_RESTITUTION = 0.0
 
 # A small Kit app: USD, PhysX, Isaac Sim's core API and robot schema, no renderer. It starts in
 # about 7 s instead of 20 s or more for the full app.
+# Kit watches the files of its extensions and loads an extension again when one changes, also in the middle of a
+# check. That broke runs in Isaac Sim 6.3, some with an access violation, so the watcher is off.
 EXPERIENCE = """[package]
 title = "proofmass-check"
 description = "Isaac Sim without rendering: USD, PhysX, the core API and Isaac Sim's robot schema"
@@ -68,9 +70,16 @@ version = "6.1.0"
 settings.persistent = false
 enableDeveloperWarnings = false
 
+[settings.app.extensions]
+fsWatcherEnabled = false
+
 [settings.app.exts.folders]
 '++' = ["{apps}", "{apps}/../exts", "{apps}/../extscache", "{apps}/../extsUser", "{apps}/../extsDeprecated"]
 """
+
+# How SimulationApp starts. After a crash, Kit's crash reporter sends NVIDIA a dump of the process's memory, which
+# can hold parts of the asset. So Isaac Sim starts without it, and a crash leaves only the exit status.
+LAUNCH = {"headless": True, "multi_gpu": False, "enable_crashreporter": False}
 
 
 def create() -> "PhysxEngine":
@@ -92,7 +101,7 @@ class PhysxEngine:
         stdout, argv = sys.stdout, sys.argv
         sys.argv = argv[:1]
         try:
-            self.app = isaacsim.SimulationApp({"headless": True, "multi_gpu": False}, experience=str(kit_file))
+            self.app = isaacsim.SimulationApp(LAUNCH, experience=str(kit_file))
         finally:
             sys.argv = argv
         # Kit sends print() to its log. Give the terminal back to the command's own output.
