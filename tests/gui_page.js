@@ -415,12 +415,16 @@ const SCENARIOS = {
     await page.settle();
     assert.equal(page.title(), 'Lab');
     const links = () => page.main.all().filter(e => e.tag === 'a').map(e => [e.attrs.href, e.textContent]);
-    const entries = links();
-    assert.deepEqual(entries.map(([, title]) => title), ['Radian', 'Torque', 'Inertia', 'Stiffness', 'Damping']);
+    const [words, ...entries] = links();
+    assert.deepEqual(words, ['#/lab/words', 'Words']);
+    assert.deepEqual(entries.map(([, title]) => title), ['Radian', 'Mass and density', 'Torque', 'Centre of mass', 'Inertia', 'Stiffness',
+      'Damping', 'Speed limit', 'Friction', 'From a servo to a drive']);
     for (const [i, [href, title]] of entries.entries()) {
       await page.go(href);
       assert.ok(page.title().startsWith(title));
       assert.doesNotMatch(page.main.textContent, /undefined|NaN|\[object/, title);
+      // The entry starts with its picture from daily life, not with the unit.
+      assert.ok(page.main.all().find(e => e.className === 'lab-plain').textContent.length > 100, title);
       assert.equal(links().some(([to, text]) => text.startsWith('Next: ') && to === entries[i + 1]?.[0]), i + 1 < entries.length);
       for (const link of links().map(([to]) => to)) assert.ok(entries.some(([to]) => to === link), `${title}: no entry ${link}`);
     }
@@ -428,6 +432,26 @@ const SCENARIOS = {
     assert.match(page.main.textContent, /HOLDholds the rest pose/);
     await page.go('#/lab/no-such-entry');
     assert.equal(page.title(), 'Lab');
+  },
+
+  async the_words_of_the_lab_open_the_one_asked_for() {
+    const page = open('#/lab/words/collider', {'/api/state': () => state()});
+    await page.settle();
+    assert.equal(page.title(), 'Words');
+    const picked = () => page.main.all().filter(e => e.className === 'picked').map(e => e.children[0].textContent);
+    assert.deepEqual(picked(), ['Collider']);
+    assert.doesNotMatch(page.main.textContent, /undefined|\[object/);
+    const words = JSON.parse(page.run('JSON.stringify(LAB_WORDS.flatMap(([, words]) => words))'));
+    assert.equal(new Set(words.map(w => w.id)).size, words.length);
+    const links = page.main.all().filter(e => e.tag === 'a').map(e => e.attrs.href);
+    assert.deepEqual(links, words.filter(w => w.entry).map(w => `#/lab/${w.entry}`));
+    for (const link of new Set(links)) {
+      await page.go(link);
+      assert.notEqual(page.title(), 'Lab', link);  // an entry that is not there gives the list
+    }
+    await page.go('#/lab/words');
+    assert.equal(page.title(), 'Words');
+    assert.deepEqual(picked(), []);
   },
 
   async a_drawing_of_the_lab_follows_its_sliders() {
@@ -444,7 +468,7 @@ const SCENARIOS = {
     assert.match(page.main.textContent, /HOLD✓ within 0\.5 deg/);
     assert.equal(page.labelled('Stiffness').attrs['aria-valuetext'], '2,000 N m/rad');
     assert.equal(page.main.all().find(e => e.tag === 'svg').attrs['aria-label'], said());
-    for (const entry of ['radian', 'torque', 'inertia', 'stiffness', 'damping']) {  // no slider breaks a drawing at its ends
+    for (const entry of JSON.parse(page.run('JSON.stringify(LAB.map(e => e.id))'))) {  // no slider breaks a drawing at its ends
       await page.go(`#/lab/${entry}`);
       for (const input of page.main.all().filter(e => e.tag === 'input')) {
         for (const end of [input.attrs.min, input.attrs.max]) {
@@ -473,6 +497,30 @@ const SCENARIOS = {
       assert.equal(compute('stiffness', {stiffness, mass: 2, length: 0.5}).holds, holds);
     }
 
+    near(compute('mass', {side: 10, density: 7850}).mass, 7.85);
+    // The cart tips over when its centre of mass is above the lower wheel: 0.2 m to the side at any height.
+    const {height, tips} = compute('centre-of-mass', {mass: 2, height: 0.5, tilt: 0});
+    near(height, (4 * 0.1 + 2 * 0.5) / 6);
+    near(0.2 * Math.cos(tips * Math.PI / 180), height * Math.sin(tips * Math.PI / 180));
+    for (const [tilt, stands] of [[tips - 0.01, true], [tips + 0.01, false]]) {
+      assert.equal(compute('centre-of-mass', {mass: 2, height: 0.5, tilt}).stands, stands);
+    }
+    near(compute('speed', {limit: 300, move: 60}).time, 0.2);
+    near(compute('speed', {limit: 300, move: 60}).rpm, 50);
+    near(compute('speed', {limit: 180, move: 60}).rad, Math.PI);
+    // The angle where a block starts to slide does not depend on its mass.
+    near(compute('friction', {friction: 0.5, slope: 20, mass: 2}).slides, 26.565, 1e-3);
+    for (const mass of [0.1, 5]) {
+      assert.ok(compute('friction', {friction: 0.5, slope: 26.5, mass}).stays);
+      assert.ok(!compute('friction', {friction: 0.5, slope: 26.6, mass}).stays);
+    }
+    // The servo: the numbers that the entry works out by hand, and a load that is more than its torque.
+    const servo = compute('servo', {stall: 30, sixty: 0.2, load: 1, sag: 3});
+    near(servo.force, 2.943);
+    near(servo.limit, 300);
+    near(servo.stiffness, 18.7, 0.05);
+    assert.ok(servo.holds && !compute('servo', {stall: 9, sixty: 0.2, load: 1, sag: 3}).holds);
+
     // The formula of the drive's answer, against small steps of torque = stiffness x error - damping x speed:
     // too little damping, just enough, and too much.
     near(compute('damping', {damping: 3, stiffness: 100, inertia: 0.25}).least, 10);
@@ -492,14 +540,18 @@ const SCENARIOS = {
 
   async the_inspector_links_its_values_to_the_lab() {
     const attributes = {'physics:lowerLimit': '-57', 'drive:angular:physics:stiffness': '1.75', 'physics:axis': 'Z'};
-    const prims = ARM.prims.map(p => (p.path === '/arm/elbow' ? {...p, type: 'PhysicsRevoluteJoint', attributes} : p));
+    const material = {path: '/arm/rubber', static_friction: 0.9, dynamic_friction: 0.8, restitution: 0};
+    const prims = [...ARM.prims.map(p => (p.path === '/arm/elbow' ? {...p, type: 'PhysicsRevoluteJoint', attributes} : p)),
+      {...ARM.prims[0], path: '/arm/base/pad', type: 'Cube', collider: {body: '/arm/base', approximation: null, material}}];
     const page = open(inspecting, {...inspected(), '/api/inspect': () => ({...ARM, prims})});
     await page.settle();
     const marks = () => page.main.all().filter(e => e.className === 'why');
-    const table = [['radian', '?'], ['stiffness', 'k?'], ['damping', 'd?'], ['torque', '?'], ['inertia', '?']];
+    const table = [['words/joint', '?'], ['radian', '?'], ['stiffness', 'k?'], ['damping', 'd?'], ['speed', '?'], ['torque', '?'],
+      ['words/mimic', '?'], ['mass', '?'], ['centre-of-mass', '?'], ['inertia', '?'], ['words/collider', '?'], ['friction', '?']];
     assert.deepEqual(marks().map(e => [e.attrs.href.replace('#/lab/', ''), e.textContent]), table);
     assert.ok(marks().every(e => e.attrs.target === '_blank'));  // the inspector keeps its place
-    assert.match(marks()[1].attrs.title, /^Stiffness, N m\/rad\. How much torque/);
+    assert.match(marks()[2].attrs.title, /^Stiffness, N m\/rad\. How much torque/);
+    assert.match(marks()[0].attrs.title, /^Joint\. It connects two bodies/);
     page.row('elbow').click();  // its prim's attributes: the limit and the stiffness have an entry, the axis has none
     assert.deepEqual(marks().slice(table.length).map(e => e.attrs.href), ['#/lab/radian', '#/lab/stiffness']);
     const of = (name, type) => page.run(`labOfAttribute('${name}', '${type}')`);
@@ -508,6 +560,13 @@ const SCENARIOS = {
     assert.equal(of('drive:linear:physics:damping', 'PhysicsPrismaticJoint'), 'damping');
     assert.equal(of('drive:rotX:physics:maxForce', 'PhysicsJoint'), 'torque');
     assert.equal(of('physics:diagonalInertia', 'Xform'), 'inertia');
+    assert.equal(of('physics:mass', 'Xform'), 'mass');
+    assert.equal(of('physics:centerOfMass', 'Xform'), 'centre-of-mass');
+    for (const name of ['physxJoint:maxJointVelocity', 'physxJointAxis:angular:maxJointVelocity', 'newton:velocityLimit']) {
+      assert.equal(of(name, 'PhysicsRevoluteJoint'), 'speed');
+    }
+    assert.equal(of('physics:dynamicFriction', 'Material'), 'friction');
+    assert.equal(of('physxJoint:jointFriction', 'PhysicsRevoluteJoint'), null);  // the friction of a joint is another value
   },
 
   async cylinders_are_drawn_when_the_hulls_are_too_many() {
