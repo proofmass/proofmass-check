@@ -149,15 +149,20 @@ class PhysxEngine:
 
         A USD joint that is not in the articulation (a loop-closing joint, for example) goes to
         not_compared: PhysX keeps such joints outside the articulation on purpose, and gives no list of
-        them. Without an articulation, every joint does.
+        them. Without an articulation, every joint does. In an articulation, only its own degrees of freedom can be
+        driven and measured, so such a joint goes to not_addressable too.
         """
         scene = self.scene()
         masses = np.asarray(scene.bodies.get_masses()).reshape(-1)
         coms = np.asarray(scene.bodies.get_coms()[0]).reshape(-1, 3)
         known = [j.name for j in self.asset.joints if j.moves]
+        locked = scene.locked_slides()
+        outside = tuple(n for n in known if n not in scene.names and n not in locked)
         return LoadOutcome(
+            missing=locked,
             unknown=tuple(n for n in scene.names if n not in known),
-            not_compared=tuple(n for n in known if n not in scene.names),
+            not_compared=outside,
+            not_addressable=outside if scene.art is not None else (),
             masses={path: float(m) for path, m in zip(scene.body_paths, masses, strict=True)},
             coms={path: c for path, c in zip(scene.body_paths, coms, strict=True)},
         )
@@ -333,7 +338,7 @@ class _Scene:
     def _joint_names(self) -> list[str]:
         """The asset's name of each degree of freedom of the articulation, in Isaac Sim's order."""
         names = list(self.art.dof_names)
-        if not any(j.repeated for j in self.asset.joints):
+        if not any(j.repeated or j.d6 for j in self.asset.joints):
             return names
         # SingleArticulation gives the names only. The view under it also has the path of each joint.
         paths = self.art._articulation_view._physics_view.dof_paths[0]
@@ -341,6 +346,18 @@ class _Scene:
         return names_in_asset(
             self.asset, [(file + path[len(ROOT) :], own) for path, own in zip(paths, names, strict=True)]
         )
+
+    def locked_slides(self) -> tuple[str, ...]:
+        """The axes along which a D6 joint of the articulation slides in the file. PhysX locks them all, and only
+        warns: "the resulting joint in articulation will have all translation DOF locked"."""
+        slides = [j for j in self.asset.joints if j.d6 and not j.revolute]
+        if self.art is None or not slides:
+            return ()
+        view = self.art._articulation_view._physics_view
+        paths = dict(zip(view.shared_metatype.link_names, view.link_paths[0], strict=True))
+        parents = zip(paths.values(), view.shared_metatype.link_parents, strict=True)
+        joined = {frozenset((path, paths[parent])) for path, parent in parents if parent}  # the root has no parent
+        return tuple(j.name for j in slides if frozenset(self.stage_path(b) for b in (j.body0, j.body1) if b) in joined)
 
     def _reset_to_file_pose(self) -> None:
         """Make every reset put each joint at its rest position, as the file has it.

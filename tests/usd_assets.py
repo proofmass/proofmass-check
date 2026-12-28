@@ -209,6 +209,48 @@ def two_arms(path: Path, weak: str | None = None, instances: bool = False) -> Pa
     return path
 
 
+def wrist(path: Path, *free: str, weak: str | None = None, named: bool = False) -> Path:
+    """A base fixed to the world and a hand on a D6 joint, wrist, that is free along or about these axes.
+
+    base: 8 kg, a 0.2 m box, 0.5 m up. hand: 1.44 kg, its centre of mass 0.1 m out along X from the joint. Each axis
+    has limits of its own, and a drive of 100 N m/deg and 2 N m s/deg, or 1e5 N/m and 2e3 N s/m, at most 50 N m or
+    500 N. Holding the hand takes 9.81 x 1.44 x 0.1 = 1.41 N m about Y.
+    weak: the axis whose drive gives at most 0.1 N m. named: each axis has a name, as Isaac Sim's MJCF importer writes
+    it: hand_rotX and so on.
+    """
+    limits = {"transX": 0.1, "transY": 0.11, "transZ": 0.12, "rotX": 20.0, "rotY": 30.0, "rotZ": 40.0}
+    stage = new_stage(path, "wrist_arm")
+    UsdPhysics.ArticulationRootAPI.Apply(stage.GetDefaultPrim())
+    base = body(stage, "/wrist_arm/base", (0, 0, 0.5), 8.0)
+    box_collider(stage, "/wrist_arm/base/collider", (0, 0, 0), (0.1, 0.1, 0.1))
+    fixed = UsdPhysics.FixedJoint.Define(stage, "/wrist_arm/root_joint")
+    fixed.CreateBody1Rel().SetTargets([base.GetPath()])
+    fixed.CreateLocalPos0Attr(Gf.Vec3f(0, 0, 0.5))
+    hand = body(stage, "/wrist_arm/hand", (0.15, 0, 0.5), 1.44, com=(0.1, 0, 0))
+    box_collider(stage, "/wrist_arm/hand/collider", (0.1, 0, 0), (0.05, 0.03, 0.03))
+    d6 = d6_joint(stage, "/wrist_arm/wrist", base.GetPath(), hand.GetPath(), (0.15, 0, 0), {a: limits[a] for a in free})
+    for axis in free:
+        drive(d6, axis, *((100.0, 2.0, 0.1 if axis == weak else 50.0) if "rot" in axis else (1e5, 2e3, 500.0)))
+        if named:
+            d6.CreateAttribute(f"mjcf:{axis}:name", Sdf.ValueTypeNames.Token).Set(f"hand_{axis}")
+    stage.Save()
+    return path
+
+
+def d6_joint(stage, path, body0, body1, pos0, free) -> Usd.Prim:
+    """A D6 joint whose frame sits at body1's origin, free up to these limits to both sides and locked elsewhere."""
+    j = UsdPhysics.Joint.Define(stage, path)
+    j.CreateBody0Rel().SetTargets([body0])
+    j.CreateBody1Rel().SetTargets([body1])
+    j.CreateLocalPos0Attr(Gf.Vec3f(*pos0))
+    j.CreateLocalPos1Attr(Gf.Vec3f(0, 0, 0))
+    for axis in ("transX", "transY", "transZ", "rotX", "rotY", "rotZ"):
+        limit = UsdPhysics.LimitAPI.Apply(j.GetPrim(), axis)
+        limit.CreateLowAttr(-free.get(axis, -1.0))  # a locked axis: low above high
+        limit.CreateHighAttr(free.get(axis, -1.0))
+    return j.GetPrim()
+
+
 def lidded_box(path: Path, hinge: str) -> Path:
     """A free box with a lid on a hinge about Y with this name, without a drive: 2 kg and 0.5 kg, on z = 0."""
     stage = new_stage(path, "lidded")

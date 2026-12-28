@@ -158,16 +158,18 @@ def names_in_asset(asset: Asset, listed: Iterable[tuple[str, str]]) -> list[str]
     engine gives it.
 
     The path says which joint it is, and the name does not: Isaac Sim calls the second joint1 of a file joint1_0,
-    which another joint of the file can have as its name. The name only tells the axes of one D6 joint apart. An
-    engine can add to the path of a joint with several axes the number of the axis. A joint that this does not find
-    keeps its path, or an axis its own name: LOAD then fails, as the asset has no joint of that name.
+    which another joint of the file can have as its name. The name only tells the axes of one D6 joint apart: Isaac
+    Sim uses the name that its MJCF importer gives an axis, else joint1:0, joint1:1 and joint1:2 for rotX, rotY and
+    rotZ. An engine can add to the path of a joint with several axes the number of the axis. A joint that this does
+    not find keeps its path, or an axis its own name: LOAD then fails, as the asset has no joint of that name.
     """
     names = []
     for path, own in listed:
         here = [j for j in asset.joints if j.prim == path]
         axes = here or [j for j in asset.joints if re.fullmatch(re.escape(j.prim) + r"\d+", path)]
         named = [j for j in axes if re.fullmatch(re.escape(j.repeated or j.name) + r"(_\d+)?", own)]
-        found = here if len(here) == 1 else named
+        numbered = [j for j in here if j.revolute and own.endswith(f":{'XYZ'.index(j.axis)}")]
+        found = here if len(here) == 1 else named or numbered
         names.append(found[0].name if len(found) == 1 else own if here or not path else path)
     return names
 
