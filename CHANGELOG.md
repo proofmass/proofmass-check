@@ -8,6 +8,11 @@ and the spec version.
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-28
+
+The checks follow docs/spec.md, version 0.26, as in 0.24.0: no rule and no number changes. Run an asset again only when
+it has a physics scene inside its default prim.
+
 ### Added
 
 - PhysX: after each operation, the engine reads back the steps PhysX took, the time they covered and its gravity. When
@@ -1267,7 +1272,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.25.0...HEAD
+[0.25.0]: https://github.com/proofmass/proofmass-check/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/proofmass/proofmass-check/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/proofmass/proofmass-check/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/proofmass/proofmass-check/compare/v0.21.1...v0.22.0
