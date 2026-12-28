@@ -23,6 +23,8 @@ def test_a_joint_the_path_does_not_find_is_not_taken_for_another(tmp_path):
     """LOAD then fails with an engine joint that is not in the USD."""
     asset = read_asset(usd_assets.two_arms(tmp_path / "two.usda"))
     assert names_in_asset(asset, [("/two_arms/third/joint1", "joint1")]) == ["/two_arms/third/joint1"]
+    # Nor is a joint10 the joint1 of the same arm
+    assert names_in_asset(asset, [("/two_arms/left/joint10", "joint10")]) == ["/two_arms/left/joint10"]
 
 
 def test_a_name_that_one_joint_has_stays(arm):
