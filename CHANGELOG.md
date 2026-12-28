@@ -15,6 +15,9 @@ and the spec version.
 
 ### Fixed
 
+- PhysX: a physics scene inside the asset's default prim is switched off, and its bodies go to the checks' scene. Before,
+  a body that named such a scene as its simulation owner moved with that scene's gravity: with 1.62 m/s², a box fell
+  0.021 m in 0.15 s, not 0.113 m. Run such an asset again: its verdicts can change.
 - Newton: a physics scene inside the asset's default prim gave the checks its own gravity. The checks now run with
   9.81 m/s², as the specification says. Run such an asset again: its verdicts can change.
 

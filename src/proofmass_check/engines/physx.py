@@ -38,6 +38,7 @@ from proofmass_check.engines.base import (
 from proofmass_check.engines.capabilities import CAPABILITIES, supported
 from proofmass_check.engines.pin import pin_base
 from proofmass_check.engines.readback import StepClock, differences
+from proofmass_check.engines.scenes import leave_out_scenes, physics_scenes
 from proofmass_check.geometry import quat_to_matrix
 from proofmass_check.model import Asset, Joint
 from proofmass_check.replay import Recorder
@@ -316,6 +317,7 @@ class _Scene:
             prim.GetVariantSets().GetVariantSet(name).SetVariantSelection(value)
         for path in asset.free_roots:  # left out by the reader: the checks hold the base instead
             UsdPhysics.Joint(get_current_stage().GetPrimAtPath(self.stage_path(path))).CreateJointEnabledAttr(False)
+        leave_out_scenes(get_current_stage(), ROOT)  # after the variants: one of them can bring a scene
         if world is not None:
             _set_gravity(self.world, world.gravity)
             _bind_robot_friction(world.friction)
@@ -423,7 +425,11 @@ class _Scene:
         self._read_back()
 
     def _read_back(self) -> None:
-        """Stop the run when PhysX took other steps than this operation asked for, or has another gravity."""
+        """Stop the run when PhysX took other steps than this operation asked for, or has another gravity.
+
+        With two scenes on the stage, PhysX gives the gravity of the checks' own, also when the asset's body is in the
+        other one. The steps show it then: PhysX reports each step once for each scene.
+        """
         read = self.world.physics_sim_view.get_gravity()
         gravity = None if read is None else [float(read[i]) for i in range(3)]
         found = differences(self.clock, self._steps, self.step, gravity, self.gravity)
@@ -435,12 +441,10 @@ class _Scene:
             raise EngineMismatchError(f"PhysX did not run what the checks asked for: {'; '.join(found)}{cause}")
 
     def _own_physics_scenes(self) -> list[str]:
-        """The physics scenes inside the asset, by their paths in the file."""
+        """The asset's physics scenes that the engine could not leave out, by their paths in the file."""
         from isaacsim.core.utils.stage import get_current_stage
-        from pxr import Usd, UsdPhysics
 
-        prims = Usd.PrimRange(get_current_stage().GetPrimAtPath(ROOT))
-        return [f"/{self.asset.name}{str(p.GetPath())[len(ROOT) :]}" for p in prims if p.IsA(UsdPhysics.Scene)]
+        return [f"/{self.asset.name}{str(p.GetPath())[len(ROOT) :]}" for p in physics_scenes(get_current_stage(), ROOT)]
 
     def _record(self) -> None:
         if self.recorder is None:

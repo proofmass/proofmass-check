@@ -93,13 +93,18 @@ def prop_in_a_world(path: Path) -> Path:
     return path
 
 
-def prop_with_a_scene(path: Path, gravity: float) -> Path:
-    """The prop, with a physics scene of its own inside the default prim: `gravity` in m/s2, and 30 steps a second."""
+def prop_with_a_scene(path: Path, gravity: float, owner: bool = False) -> Path:
+    """The prop, with a physics scene of its own inside the default prim: `gravity` in m/s2, and 30 steps a second.
+    owner: the body and its collider name that scene as theirs."""
     stage = Usd.Stage.Open(str(prop(path)))
     scene = UsdPhysics.Scene.Define(stage, stage.GetDefaultPrim().GetPath().AppendChild("physicsScene"))
     scene.CreateGravityDirectionAttr(Gf.Vec3f(0, 0, -1))
     scene.CreateGravityMagnitudeAttr(gravity)
     scene.GetPrim().CreateAttribute("physxScene:timeStepsPerSecond", Sdf.ValueTypeNames.UInt).Set(30)
+    for prim in stage.Traverse() if owner else ():
+        for api in (UsdPhysics.RigidBodyAPI, UsdPhysics.CollisionAPI):
+            if prim.HasAPI(api):
+                api(prim).CreateSimulationOwnerRel().SetTargets([scene.GetPath()])
     stage.Save()
     return path
 

@@ -120,23 +120,18 @@ def test_physx_with_other_settings_than_asked_stops_the_run(engine, prop, fault)
         engine.drop(0.1, 0.5)
 
 
-@pytest.mark.parametrize("gravity", [9.81, 1.62])
-def test_a_physics_scene_inside_the_asset_does_not_change_the_fall(engine, tmp_path, gravity):
-    """In PhysX the asset's scene is on the stage beside the checks' own. With another gravity in it, the asset falls
-    as on Earth all the same, or the run stops and names that scene."""
+@pytest.mark.parametrize(("gravity", "owner"), [(9.81, False), (1.62, False), (1.62, True)])
+def test_a_physics_scene_inside_the_asset_does_not_change_the_fall(engine, tmp_path, gravity, owner):
+    """The engine runs its own step and gravity. With the asset's scene left on, PhysX gave two step events for each
+    step, so the read-back stopped every run, and a box that named the scene as its owner fell 0.021 m, not 0.113 m."""
     import usd_assets
 
-    from proofmass_check.engines import EngineMismatchError
     from proofmass_check.usd_reader import read_asset
 
-    asset = read_asset(usd_assets.prop_with_a_scene(tmp_path / "prop.usda", gravity))
+    asset = read_asset(usd_assets.prop_with_a_scene(tmp_path / "prop.usda", gravity, owner))
     engine.open(asset, floor=0.0)
     seconds = 0.15
-    try:
-        poses = engine.drop(0.2, seconds).poses
-    except EngineMismatchError as e:
-        assert gravity != 9.81 and "/unit_box/physicsScene" in str(e), str(e)
-        return
+    poses = engine.drop(0.2, seconds).poses
     (path,) = asset.bodies
     fell = asset.bodies[path].pose[2, 3] + 0.2 - poses[path][1][2]
     assert fell == pytest.approx(0.5 * 9.81 * seconds**2, rel=0.05)
