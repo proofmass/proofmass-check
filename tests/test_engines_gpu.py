@@ -587,6 +587,83 @@ def test_each_of_two_joints_with_one_name_is_tested(engine, tmp_path, weak):
         assert results[check].verdict == ("FAIL" if weak else "PASS")
 
 
+def needs_physx(engine):
+    if engine.name != "physx":
+        pytest.skip("Newton does not address the axes of a D6 joint")
+
+
+@pytest.mark.parametrize("named", [False, True])
+@pytest.mark.parametrize("weak", [None, "rotY"])
+def test_physx_tests_each_axis_of_a_d6_joint(engine, tmp_path, weak, named):
+    """Isaac Sim numbers the axes that have no name of their own, and LOAD failed."""
+    needs_physx(engine)
+    import usd_assets
+
+    from proofmass_check.rules import Settings
+    from proofmass_check.runner import run_checks
+    from proofmass_check.usd_reader import read_asset
+
+    asset = read_asset(usd_assets.wrist(tmp_path / "wrist.usda", "rotX", "rotY", "rotZ", weak=weak, named=named))
+    own = "hand_" if named else "wrist:"
+    results = {r.id: r for r in run_checks(engine, asset, Settings()).results}
+    assert results["LOAD"].verdict == "PASS", results["LOAD"].detail
+    for check in ("HOLD", "TRACK", "LIMIT"):
+        rows = results[check].measurements
+        assert {m.subject for m in rows} == {f"{own}{axis}" for axis in ("rotX", "rotY", "rotZ")}
+        assert results[check].verdict == ("FAIL" if weak and check != "LIMIT" else "PASS"), results[check].detail
+    assert {m.subject for m in results["HOLD"].measurements if not m.ok} == ({f"{own}rotY"} if weak else set())
+
+
+@pytest.mark.parametrize("free", [("transX",), ("transX", "transY", "rotZ")])
+def test_physx_load_names_the_slides_of_a_d6_joint(engine, tmp_path, free):
+    """PhysX locks them in an articulation. The hand does not slide as the file says, so no other check runs."""
+    needs_physx(engine)
+    import usd_assets
+
+    from proofmass_check.rules import Settings
+    from proofmass_check.runner import run_checks
+    from proofmass_check.usd_reader import read_asset
+
+    asset = read_asset(usd_assets.wrist(tmp_path / "wrist.usda", *free))
+    slides = tuple(j.name for j in asset.joints if j.kind == "prismatic")
+    engine.open(asset, floor=None)
+    outcome = engine.load()
+    assert (outcome.missing, outcome.unknown, outcome.not_compared) == (slides, (), ())
+    results = {r.id: r for r in run_checks(engine, asset, Settings()).results}
+    assert results["LOAD"].verdict == "FAIL" and results["HOLD"].na_reason == "not_built"
+
+
+@pytest.mark.parametrize("d6", [False, True])
+def test_physx_leaves_out_a_joint_outside_the_articulation(engine, tmp_path, d6):
+    """HOLD and PASSIVE stopped with a ValueError on a joint that LOAD does not compare."""
+    needs_physx(engine)
+    import usd_assets
+    from pxr import Usd, UsdPhysics
+
+    from proofmass_check.rules import Settings
+    from proofmass_check.runner import run_checks
+    from proofmass_check.usd_reader import read_asset
+
+    path = usd_assets.two_arms(tmp_path / "two.usda")
+    stage = Usd.Stage.Open(str(path))
+    ends = ("/two_arms/left/link1", "/two_arms/right/link1")
+    if d6:
+        joint = usd_assets.d6_joint(stage, "/two_arms/link", *ends, (0, -0.6, 0), {"transX": 0.1, "rotY": 90.0})
+        names = ("link:transX", "link:rotY")
+    else:
+        kind = UsdPhysics.RevoluteJoint
+        joint = usd_assets.joint(stage, kind, "/two_arms/link", *ends, (0, -0.6, 0), "Y", -90.0, 90.0)
+        names = ("link",)
+    UsdPhysics.Joint(joint).CreateExcludeFromArticulationAttr(True)
+    stage.Save()
+    run = run_checks(engine, read_asset(path), Settings())
+    results = {r.id: r for r in run.results}
+    assert [results[c].verdict for c in ("LOAD", "HOLD")] == ["PASS", "PASS"], results["LOAD"].detail
+    assert all(name in results["LOAD"].detail for name in names)
+    assert results["PASSIVE"].verdict == "N/A"
+    assert any("so no check tests them: " + ", ".join(names) in note for note in run.notes)
+
+
 def test_newton_finds_joints_with_one_name_in_instances(engine, tmp_path):
     """PhysX does not build rigid bodies in instances."""
     if engine.name != "newton":

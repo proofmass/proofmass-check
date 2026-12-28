@@ -8,6 +8,9 @@ and the spec version.
 
 ## [Unreleased]
 
+The checks follow docs/spec.md, version 0.26. Run an asset with a D6 joint in PhysX again: LOAD can turn from a FAIL
+into a PASS, and with an axis that slides into a FAIL.
+
 ### Added
 
 - GUI: five more entries in the Lab: Mass and density, Centre of mass, Speed limit, Friction, and From a servo to a
@@ -19,8 +22,17 @@ and the spec version.
 
 ### Changed
 
+- PhysX: LOAD fails for a D6 joint of the articulation with an axis that slides, and names the axis. PhysX locks such an
+  axis and ignores its drive, with only a warning in its log, so the asset cannot move as its file says.
 - GUI: each entry of the Lab now starts with an example from daily life, such as a door with a spring for the
   stiffness, and comes to the units after that.
+
+### Fixed
+
+- PhysX: LOAD failed for a D6 joint whose axes have no names from Isaac Sim's MJCF importer, with `joint1:0` as a joint
+  that is not in the USD. Isaac Sim numbers such axes. The checks now find each axis that turns, and test it.
+- PhysX: HOLD or PASSIVE stopped with a `ValueError` when a joint outside the articulation, such as one that closes a
+  loop, has a drive or limits. No check tests such a joint now, and a note says so.
 
 ## [0.23.0] - 2026-12-28
 

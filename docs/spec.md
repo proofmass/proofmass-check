@@ -1,6 +1,8 @@
 # proofmass-check specification
 
-Version 0.25 (draft). Version 0.25 gives joints that have the same name in the file names of their own
+Version 0.26 (draft). Version 0.26 changes what LOAD finds in PhysX for a D6 joint: it now finds each
+axis that turns, and it fails an axis that slides, because PhysX locks it (section 4.1).
+Version 0.25 gives joints that have the same name in the file names of their own
 (section 2). Before, one such joint hid the others, and a drive that did not hold its arm could pass.
 Version 0.24 changes the Newton engine: the inertia it adds to a light joint is never more
 than the joint's drive can stop, so the joint no longer swings past its target (section 5).
@@ -327,7 +329,12 @@ and PASSIVE failed.
 - **What can be compared:** Newton lists every joint it builds. PhysX lists only the joints of the
   articulation. So in PhysX a moving joint outside it is not compared: a joint that closes a loop, and
   every joint of an asset without PhysicsArticulationRootAPI. LOAD names these joints, and they do not
-  fail it.
+  fail it. When the asset has an articulation, PhysX drives and measures only the joints in it, so no check
+  tests the others, and the run's notes list them.
+- **D6 joints in PhysX:** in an articulation, PhysX locks every axis along which a D6 joint slides and
+  ignores its drive, with only a warning in its log. The asset then cannot move as its file says, so
+  LOAD counts such an axis as a joint that PhysX did not build. An axis that turns is a joint of the
+  articulation like any other. A D6 joint outside the articulation keeps all its axes, and is not compared.
 - **Report:** joint count by drive kind, both masses, the joints that do not match, and the joints that
   are not compared.
 
@@ -667,7 +674,7 @@ stood at 0.243 deg before version 0.23, and stands at 0.242 deg now.
 
 | Engine | Status | Physics step | Not run yet |
 |---|---|---|---|
-| PhysX (Isaac Sim 6.1) | reference | 1/240 s; SPEED uses its own step | HOLD, TRACK, LIMIT, STABLE, SPEED, GRIP and SHAKE on an asset without PhysicsArticulationRootAPI |
+| PhysX (Isaac Sim 6.1) | reference | 1/240 s; SPEED uses its own step | HOLD, TRACK, LIMIT, STABLE, SPEED, GRIP and SHAKE on an asset without PhysicsArticulationRootAPI; a joint outside the articulation of an asset that has one, which the run's notes list |
 | Newton | experimental | 0.0005 s, MuJoCo Warp solver | SPEED; the axes of a D6 joint, which the run's notes list |
 
 Newton also has `SolverSteel`, since version 1.8. The engine does not use it. On LeKiwi, with

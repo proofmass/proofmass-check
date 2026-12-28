@@ -47,12 +47,26 @@ def test_a_joint_with_the_name_isaac_sim_gives_another_one(tmp_path):
 def test_the_name_tells_the_axes_of_one_joint_apart(tmp_path):
     asset = read_asset(usd_assets.two_arms(tmp_path / "two.usda"))
     base, left, right = asset.joints
-    axes = [replace(left, name=f"left/joint1:{axis}", repeated=f"joint1:{axis}") for axis in ("rotY", "rotZ")]
+    axes = [
+        replace(left, name=f"left/joint1:rot{axis}", repeated=f"joint1:rot{axis}", axis=axis, d6="joint1")
+        for axis in ("Y", "Z")
+    ]
     asset = replace(asset, joints=(base, *axes, right))
     path = "/two_arms/left/joint1"
     assert names_in_asset(asset, [(path, "joint1:rotZ"), (path, "joint1:rotY")]) == [
         "left/joint1:rotZ",
         "left/joint1:rotY",
     ]
-    # Isaac Sim numbers the axes. Which number is which axis is not known here, so LOAD fails.
-    assert names_in_asset(asset, [(path, "joint1:1")]) == ["joint1:1"]
+    # Isaac Sim 6.1 and 6.3 number the axes: 0 to 2 for rotX to rotZ. An axis that the file locks makes LOAD fail.
+    listed = [(path, "joint1:1"), (path, "joint1:2"), (path, "joint1:0")]
+    assert names_in_asset(asset, listed) == ["left/joint1:rotY", "left/joint1:rotZ", "joint1:0"]
+
+
+def test_the_name_of_an_axis_comes_before_its_number(tmp_path):
+    """Isaac Sim uses the names that its MJCF importer gives the axes. One can look like a number."""
+    asset = read_asset(usd_assets.wrist(tmp_path / "wrist.usda", "transX", "rotX", "rotY", named=True))
+    path = "/wrist_arm/wrist"
+    assert names_in_asset(asset, [(path, "hand_rotY"), (path, "hand_rotX")]) == ["hand_rotY", "hand_rotX"]
+    x, y = asset.joint("hand_rotX"), asset.joint("hand_rotY")
+    asset = replace(asset, joints=(replace(x, name="wrist:1"), replace(y, name="wrist:0")))
+    assert names_in_asset(asset, [(path, "wrist:1"), (path, "wrist:0")]) == ["wrist:1", "wrist:0"]
