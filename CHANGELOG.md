@@ -9,8 +9,8 @@ and the spec version.
 ## [Unreleased]
 
 The checks follow docs/spec.md, version 0.25. Run an asset again in two cases. When two of its joints have the same
-name, a PASS from an older version can be false, in both engines. In Newton, when the run has the note on added
-inertia, a FAIL of TRACK from 0.22.0 can turn into a PASS.
+name, a PASS from an older version in Newton can be false, and in PhysX LOAD failed. In Newton, when the run has the
+note on added inertia, a FAIL of TRACK from 0.22.0 can turn into a PASS.
 
 ### Changed
 
@@ -23,6 +23,8 @@ inertia, a FAIL of TRACK from 0.22.0 can turn into a PASS.
 
 - A false PASS: when several joints had the same name, the checks tested one of them and gave its result for all. An
   arm that fell could pass HOLD, TRACK and TORQUE beside one that held. The checks now test each joint.
+- PhysX: LOAD failed when several joints had the same name, with `joint1_0` as a joint that is not in the USD. Isaac
+  Sim gives the second `joint1` that name. The checks now find each joint by its path.
 - A fixed joint with the same name as the one that holds the asset to the world could make the wrong body the root of
   the asset.
 - A mimic joint could follow another joint with the name of its leader.

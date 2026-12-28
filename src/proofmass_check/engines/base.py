@@ -15,6 +15,7 @@ at its end. Each frame after the first also has the force at each joint of the r
 last step. Recording only reads the state, so it changes no result.
 """
 
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -154,17 +155,20 @@ def ramp_seconds(wheels: Mapping[str, float], ramp: Mapping[str, float]) -> floa
 
 def names_in_asset(asset: Asset, listed: Iterable[tuple[str, str]]) -> list[str]:
     """The asset's names of the joints that an engine lists, each as the path of its prim in the file and the name the
-    engine gives it, which is the file's.
+    engine gives it.
 
-    A name that several joints have in the file does not say which one it is, so the path does. An engine can add to
-    the path of a joint with several axes the number of the axis. A joint that the path does not find either gets its
-    path as its name: LOAD then fails, as the asset has no joint of that name.
+    The path says which joint it is, and the name does not: Isaac Sim calls the second joint1 of a file joint1_0,
+    which another joint of the file can have as its name. The name only tells the axes of one D6 joint apart. An
+    engine can add to the path of a joint with several axes the number of the axis. A joint that this does not find
+    keeps its path, or an axis its own name: LOAD then fails, as the asset has no joint of that name.
     """
     names = []
     for path, own in listed:
-        same = [j for j in asset.joints if j.repeated == own]
-        found = max((j for j in same if path.startswith(j.prim)), key=lambda j: len(j.prim), default=None)
-        names.append(own if not same else path if found is None else found.name)
+        here = [j for j in asset.joints if j.prim == path]
+        axes = here or [j for j in asset.joints if re.fullmatch(re.escape(j.prim) + r"\d+", path)]
+        named = [j for j in axes if re.fullmatch(re.escape(j.repeated or j.name) + r"(_\d+)?", own)]
+        found = here if len(here) == 1 else named
+        names.append(found[0].name if len(found) == 1 else own if here or not path else path)
     return names
 
 
