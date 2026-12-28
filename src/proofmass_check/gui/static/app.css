@@ -178,7 +178,9 @@ a.play:hover{border-color:var(--fg);color:var(--accent)}
 .lab-unit{white-space:nowrap}
 h1 > .lab-unit{font:500 16px/1.4 var(--mono)}
 .lab-entry{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr;gap:16px 40px}
-.lab-brief{font-size:18px;line-height:1.4}
+.lab-plain{font-size:18px;line-height:1.4}
+.lab-words td:first-child{width:180px;font-weight:600}
+.lab-words .lab-more{width:200px}
 .lab-text{display:flex;flex-direction:column;gap:10px;max-width:70ch}
 .lab-text code{overflow-wrap:anywhere}
 .lab-figure{grid-column:2;grid-row:1/span 2;align-self:start;position:sticky;top:76px;display:flex;flex-direction:column;gap:12px;
@@ -207,4 +209,8 @@ h1 > .lab-unit{font:500 16px/1.4 var(--mono)}
   .links{gap:18px}
   main{padding:20px 16px 56px}
   .lab-where{display:none}
+  .lab-words td:first-child{width:90px}
+  .lab-words .lab-more{width:90px}
+  .lab-sliders{grid-template-columns:minmax(0,1fr) max-content;grid-auto-flow:dense}  /* the slider below its name and value */
+  .lab-sliders input{grid-column:1/-1}
 }

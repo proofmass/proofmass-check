@@ -42,7 +42,7 @@ def test_the_lab_quotes_the_numbers_of_the_rules():
     """The Lab's entries explain the rules, so a number that changes in rules.py changes there too."""
     found = re.search(r"^const LAB_RULES = \{([^}]*)\};", (STATIC / "lab.js").read_text(encoding="utf-8"), re.M)
     quoted = {name: float(value) for name, value in re.findall(r"(\w+): ([\d.]+)", found.group(1))}
-    assert quoted == {name: getattr(rules, name) for name in quoted} and len(quoted) == 7
+    assert quoted == {name: getattr(rules, name) for name in quoted} and len(quoted) == 15
 
 
 def test_the_lab_names_checks_that_exist():
