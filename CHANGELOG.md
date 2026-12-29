@@ -8,6 +8,26 @@ and the spec version.
 
 ## [Unreleased]
 
+### Added
+
+- GUI: the Lab explains three more values: the armature of a joint, the colliders of a body, and the physics step. The
+  inspector links to them.
+
+### Changed
+
+- GUI: the inspector is one window and no longer a long page. The names of the joints, bodies, USD prims and replay
+  clips are on the left, the 3D view is in the middle, and on the right is what is known of the part you pick: what the
+  run measured on it, its values, and what the USD file writes for it. The tables of all joints and bodies are one
+  switch away.
+- GUI: a clip of the whole asset no longer changes the joint you picked.
+
+### Fixed
+
+- GUI: the inspector gave the stiffness and the damping of a drive of type acceleration in N m/rad and N m s/rad. They
+  are in 1/s² and 1/s. No check was wrong.
+- GUI: in the 3D view, the two limits of a joint that turns almost all the way round no longer cover each other, and the
+  texts stay legible over a body of any colour.
+
 ## [0.25.0] - 2026-12-28
 
 The checks follow docs/spec.md, version 0.26, as in 0.24.0: no rule and no number changes. Run an asset again only when

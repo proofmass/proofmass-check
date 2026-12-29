@@ -164,16 +164,16 @@ failed ones first.
 The page also runs checks. In its settings, give the Python of each engine once (or set
 `PROOFMASS_ISAAC_PYTHON` and `PROOFMASS_NEWTON_PYTHON`). A new batch then
 runs the assets you tick in the engines you choose, one run at a time, and shows each check as it
-runs. Its inspector shows an asset before a run: the plan, the joints and drives, the bodies and
-their physics materials, a 3D view of the colliders with the joints that failed marked, and a tree
-of the USD prims with the schemas, attributes and relationships of each. For a run with
-`--replay` (or Replay ticked in a new batch), ▶ in a row of the measurements plays that check in
+runs. Its inspector works before a run too, in one window: the joints, the bodies and the USD prims by
+name, a 3D view of the colliders with the joints that failed marked, and beside it what the run
+measured on the part you pick, its drive and its load, and what the USD file writes for it. For a run
+with `--replay` (or Replay ticked in a new batch), ▶ beside a measurement plays that check in
 the same 3D view, as the engine moved the bodies, with the force at each joint against its drive's
 max force. The Lab explains the physics values and their units, such as a stiffness in N m/rad, with
 drawings to try, and the words, such as collider or servo. The page itself runs in any Python that has
 proofmass-check, without an engine. [docs/gui.md](docs/gui.md) describes it.
 
-![The inspector: the checks a run failed, a 3D view of the arm's colliders, and the range of the joint that failed](https://raw.githubusercontent.com/proofmass/proofmass-check/main/docs/images/gui-inspect.png)
+![The inspector: the joints of an arm by name, a 3D view with the range of the joint that failed, and what the run measured on it](https://raw.githubusercontent.com/proofmass/proofmass-check/main/docs/images/gui-inspect.png)
 
 The screenshots show demo assets. Their results come from a test engine that runs no physics.
 

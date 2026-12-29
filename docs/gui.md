@@ -78,7 +78,8 @@ browser --HTTP, 127.0.0.1--> proofmass-check gui            any Python 3.11+ wit
 - The front end is static HTML, CSS and JavaScript in `src/proofmass_check/gui/static/`, with no
   build step and no library of others. The 3D view (`viewer3d.js`) draws the colliders' triangles
   from far to near on a 2D canvas, which is enough for convex hulls of a few dozen faces.
-  `prims.js` draws the tree of the USD prims (section 6.5), and `lab.js` holds the Lab (section 6.12).
+  `inspector.js` is the inspector's page, `prims.js` its tree of the USD prims (section 6.5), `player.js` its replay
+  (section 6.11), and `lab.js` holds the Lab (section 6.12).
 - Engines run only in workers. The server never imports pxr, isaacsim or newton, because each
   engine needs its own Python (README, "Engines"), and in Isaac Sim pxr exists only after Isaac
   Sim has started.
@@ -661,9 +662,25 @@ From `inspect`, so it works before a run and without an engine. It opens from th
 ("Inspect the asset", with the run's engine, variants and floor) and from each file of a new batch.
 A switch shows the plan for PhysX or for Newton.
 
-- **A run's marks:** opened from a run, the page names the checks that failed, and marks the joints by
-  their measurements. A check can fail on the whole asset, as DRIVE does, and then no joint has its
-  mark. For a run of an engine other than PhysX and Newton, the page says whose plan it shows.
+- **One window:** the page is a workspace that fills the window, and only its parts scroll. On the left are the names:
+  the asset, and below it one of four lists, its joints, its bodies, its USD prims, or the clips of the replay. In the
+  middle is the 3D view (section 6.6), with the replay's controls below it. On the right is all that is known of the part
+  picked. A pick on the left, in the view or in a table is the same pick everywhere. A window narrower than 900 px, or
+  lower than 520 px, gets one column, with the view first.
+- **The part picked:** for a joint or a body, first what the run measured on it, the failed ones first, each with a play
+  button when the replay has its clips; then its values; then, folded, what the USD file writes for its prim. With
+  nothing picked, the panel shows the asset: its file, what the run measured on all of it, its wheels, its plan and its
+  notes.
+- **Joints, on the left:** the ones with a drive, or that the run measured. The others are folded below them, "3 joints
+  without a drive" or "12 fixed joints", unless the asset has only such ones. ↑ and ↓ go along the names, and Enter picks.
+- **Tables:** a switch puts the tables of all joints, bodies, physics materials and gripper sites in the place of the
+  view, to compare one value over many joints. The first column stays in sight when a table scrolls sideways.
+- **The address** keeps the part picked, the list on the left, the search, the clip and the switches, without a new step
+  in the history. So back, forward and a reload show the page as the user left it.
+- **A run's marks:** opened from a run, the page names the checks that failed. Each name on the left has a sign from its
+  measurements, and the highest margin of them (section 7); the asset's has the sign of the run. A check can fail on the
+  whole asset, as DRIVE does, and then no joint has its mark. For a run of an engine other than PhysX and Newton, the
+  page says whose plan it shows.
 - **The file of a run:** `results.json` names the USD file as the run's command gave it, so a
   relative path counts from the folder where the GUI started. When there is no such file, the page
   asks for it, with Browse…. It takes only the run's own asset: the SHA-256 of the root file and of
@@ -673,12 +690,12 @@ A switch shows the plan for PhysX or for Newton.
   before, also when it changed after the run, and the replay then says so.
 - **Joints:** name, type, bodies, limits (deg or mm), rest position, drive (stiffness, damping, max
   force) and where it comes from (PhysicsDriveAPI or MjcActuator), speed limit, mimic leader and
-  ratio, the D6 joint it came from. Filters show the joints the drive checks move, the ones PASSIVE
+  ratio, the D6 joint it came from. The table's filters show the joints the drive checks move, the ones PASSIVE
   pushes, the ones with no limits, the ones that follow another joint, and the ones a run marked.
   inspect gives each joint's role from the same sets as the plan (`driven`, `pushed`, `limited`).
 - **Load on a joint:** the mass it carries (the bodies `Asset.carried` gives) and the distance of
   that mass's centre from the joint axis, and the largest gravity load, next to the drive's max
-  force. The gravity load is the term PASSIVE starts its push from. With these, a user can see a
+  force, with a bar. The gravity load is the term PASSIVE starts its push from. With these, a user can see a
   fault like the G2's waist: 50 N m drives under 57 kg. The GUI shows the numbers and gives no
   verdict on them.
 - **Bodies (the links):** mass as given, or "the engine computes it"; density; centre of mass in
@@ -691,20 +708,17 @@ A switch shows the plan for PhysX or for Newton.
   `DEFAULT_FRICTION`, PhysX's default, where Newton's own is 1.0. Before spec 0.14, the two engines
   gave such a collider different friction (docs/spec.md, section 5).
 - **Drives:** also what the checks make of a drive (stiffness: a position drive; damping only: a
-  velocity drive), its type (force or acceleration) and its target, which no check reads.
-- **USD prims:** a tree of every prim of the stage, as usdview shows it, beside the picked prim's
+  velocity drive), its type (force or acceleration) and its target, which no check reads. The spring and the damper of
+  a drive of type acceleration give an acceleration and not a force, so their units are 1/s² and 1/s.
+- **USD prims:** a tree of every prim of the stage, as usdview shows it. The panel on the right gives the picked prim's
   type, applied schemas, authored attributes and relationships, and what the checks read of it:
   the body, the joint, or the collider and its physics material. "Physics prims" shows only the
   prims with a Physics, PhysX, MuJoCo or Newton type, schema or attribute, and the prims above
   them; "All prims" shows the rest too, such as render meshes and their looks. A prim that is not a
   physics prim and has children, and one with more than 20 children and no body or joint among
   them (the hulls of a convex decomposition), start folded. A search finds a prim by name or type. A pick in the tree marks
-  its joint, or tints the body it is in, in the 3D view, and a joint picked in the view or the
-  joints table picks its prim; a target of a relationship picks that prim. The view then docks on
-  the left, so that it does not hide the prim's attributes. The tree replaces the list of the joint
-  prims' attributes of 0.3.0 to 0.15.0. The picked prim, the search and the switch go into the
-  page's address (`prim`, `find`, `all`), without a new step in the history, so back, forward and a
-  reload show the tree as the user left it.
+  its joint, or tints the body it is in, in the 3D view, and a joint picked elsewhere picks its prim; a target of a
+  relationship picks that prim. The tree replaces the list of the joint prims' attributes of 0.3.0 to 0.15.0.
 - **Plan:** each check runs, or is `N/A` with its reason, marked "expected".
 
 ### 6.6 3D view (phase 3, built)
@@ -727,7 +741,7 @@ A switch shows the plan for PhysX or for Newton.
   million, which WebGL draws in a few milliseconds.
 - **Joints:** pivot and axis. The selected joint shows its range where the body it moves goes:
   an arc about its axis through the centre of what it carries (revolute), or a segment along its
-  axis (prismatic), with both limits written and a tick at the file pose.
+  axis (prismatic), with both limits written and a tick at the file pose. A text that would cover another one goes below it.
 - **Gripper site:** the closing axis through the grasp centre, and the box GRIP closes on, dashed.
   inspect gives the box from `grip_box()` in checks/grip.py, so it is the check's own box.
 - **Scene:** the floor as a grid at the run's floor height, and the world axes in a corner. A
@@ -735,13 +749,8 @@ A switch shows the plan for PhysX or for Newton.
   In a replay, a clip without a floor has no grid, and the arrow is at the robot's middle height
   (section 6.11).
 - **Colours:** opened from a run, a joint with a failed measurement in red, a close one in amber,
-  and the body it moves tinted the same. A click on a joint selects its row in the joints table,
-  and a click on a row selects the joint.
+  and the body it moves tinted the same. A click on a joint picks it (section 6.5).
 - **Moving the view:** drag to turn, Shift+drag to move, the wheel to zoom, double-click to reset.
-- **Docked:** when the page scrolls past the view, a smaller view stays in the bottom right corner,
-  with the selected joint's name, so a joint picked in a table below shows at once. "Full view"
-  scrolls back up; "×" closes it until the next pick. The view keeps its place on the page, so the
-  page does not jump.
 - The view shows the file pose. When a run has a replay, the same view also plays the motion of
   each check (section 6.11).
 
@@ -833,7 +842,7 @@ the inspector (section 4.1). `player.js` reads the file and plays it; `viewer3d.
   are the clips of the measurement's check with its subject and case. When there are none, they
   are the clips of its check with an empty subject: the one clip of HOLD or DROP, or the 50 of
   STABLE.
-- **The clips:** a list below the view, grouped by check, in the order they ran. Each clip shows
+- **The clips:** a list on the left side, in the place of the joints, grouped by check, in the order they ran. Each clip shows
   its subject, case, attempt, length and `ok` as a sign. A filter shows only the clips that are
   not ok, such as the unstable poses of STABLE or the load at which the grip slipped, and another
   the clips of the measurement it opened with. "Replay the checks" on the run's page starts at the
@@ -864,32 +873,30 @@ the inspector (section 4.1). `player.js` reads the file and plays it; `viewer3d.
   force from `inspect`. The mark is amber from the close level (0.8 of the max force, as a margin
   is close, section 7), and red at the max force: the drive gives all it can. Without a max force,
   a quarter ring or a short arrow gives only the direction. A force under 1 % of the max force is
-  not drawn, except at the selected joint. The text in the view gives the force at the selected
-  joint and its share of the max force.
+  not drawn, except at the selected joint.
 - **Force chart:** below the controls, the force at the selected joint over the clip, with the
   drive's max force as dashed lines once the force comes within half of it; further, the title
   gives it. The line has a gap where the engine gave no force. Hover gives the value at a time, and
-  a click sets the time. A clip of the whole asset keeps the joint selected before; when none is,
-  the player selects the joint that comes nearest its max force in the clip. A note says what the
+  a click sets the time. A clip of the whole asset changes no pick; when no joint is picked, the chart shows
+  the one that comes nearest its max force in the clip. A note says what the
   engine's force is: the drive's in Newton, the force along the axis in PhysX. A replay of format
   1 has no forces, and the player says so.
-- **Text in the view:** the check, subject, case and attempt, the time, and at the last frame the
-  measurement's value and limit with its sign.
+- **Beside the controls:** the clip's sign, check, subject, case and attempt, and the time. At the last frame, the view
+  gives the measurement's value and limit with its sign.
 - **Values that are not finite:** the view stops at the last finite pose, and says from which
   time the engine gave values that are not finite. A force can be NaN by itself (section 5.5):
   the view then draws no mark for it.
 - **Camera:** a clip starts with a view that holds all its frames, so a robot that drives 2 m
   stays in the view. The camera keeps its direction. The user moves the view as before, while the
   clip plays.
-- **Docked:** the docked view (section 6.6) keeps playing.
 - **Which run:** the GUI plays a replay only when its id is the one in `results.json` (section
   5.5). The inspector reads the asset as it is now, and `inspect` gives the SHA-256 of its root
   file and of its layers. When the one of the layers, or of the root file for a replay of
   proofmass-check 0.12.0 and older, is not the run's, the view says that the colliders can differ
   from those of the run. A body of the replay that the asset no longer has is not drawn, and the
   view says so.
-- **Newton:** a replay is one run of Newton, and another run can differ (spec.md section 5). The
-  Newton note stays above the view.
+- **Newton:** a replay is one run of Newton, and another run can differ (spec.md section 5). The mark
+  "experimental" stays above the view, and the asset's panel says why.
 - **Server:** `GET /api/replay?folder=…&run=…` sends the replay of a run, and the page reads it
   whole. It takes the name from `replay.file` in `results.json`. The name must be a file name
   only, without a folder or "..", and the file must be in the folder of the results file. The
@@ -899,9 +906,9 @@ the inspector (section 4.1). `player.js` reads the file and plays it; `viewer3d.
 
 What the physics values of an asset mean, in one place, for a person who is new to them: why a stiffness
 is in N m/rad, and what 100 of them do to an arm. The entries are Radian, Mass and density, Torque, Centre of
-mass, Inertia, Stiffness, Damping, Speed limit, Friction, and From a servo to a drive, in that order, because
-each one uses the ones before it. The last one goes from the data sheet of a real servo to the numbers of a
-drive, and says how to measure the stiffness, which the data sheet does not give.
+mass, Inertia, Stiffness, Damping, Speed limit, Armature, Friction, Colliders, From a servo to a drive, and Physics
+step, in that order, because each one uses the ones before it. The entry on the servo goes from the data sheet of a
+real one to the numbers of a drive, and says how to measure the stiffness, which the data sheet does not give.
 
 - **An entry** starts with a picture from daily life, such as a door with a spring, and no unit. Then it gives
   what the unit says, an example to work out by hand, the attribute in the USD file and its unit there, what goes
@@ -911,11 +918,11 @@ drive, and says how to measure the stiffness, which the data sheet does not give
 - **Words** (`#/lab/words`): the names that have no number, in one or two sentences each, such as collider,
   articulation or servo. Only names that the GUI or the results use are there, and the parts of a real robot that
   they stand for. A word links to the entry that says more. `#/lab/words/collider` marks one word.
-- **"?" in the inspector:** beside the headings of the tables that have an entry or a word, and beside the
-  attributes of a prim that have an entry. The tooltip gives the short answer. A click opens the entry in a new
+- **"?" in the inspector:** beside the values on the right and the headings of the tables that have an entry or a word,
+  and beside the attributes of a prim that have an entry. The tooltip gives the short answer. A click opens the entry in a new
   tab, because the inspector would read the asset again on the way back.
 - **Numbers of the spec:** an entry that quotes one takes it from `LAB_RULES` in `lab.js`, and a test compares
-  those with `rules.py`.
+  those with `rules.py`. The physics steps of the engines are in `LAB_STEPS`, and a test compares them with the engines.
 - **A new entry** goes into `LAB` in `lab.js`, after the entries that it uses, and its attributes into
   `labOfAttribute()`. A name without a unit goes into `LAB_WORDS`.
 - **What stays out:** results of assets, and the values of a maker's product. An example here is one that a
@@ -987,8 +994,11 @@ when" still needs a run of the G2 and the cost of recording there, and in PhysX.
   Windows 11.
 - **Front end:** `tests/gui_page.js` runs the page's scripts in Node, on a small stand-in for the DOM
   and the server, without a browser or a package. Each scenario is a pytest test: a slow server, two
-  clicks, the banners, the keyboard, the order of a replay's clips. It has no layout, so how the page
-  looks is checked by hand in a browser.
+  clicks, the banners, the keyboard, the order of a replay's clips. It has no layout.
+- **In a browser:** `tests/test_gui_browser.py` opens every page in the Chrome or the Edge of the computer, with
+  Playwright, a package for development only. It downloads no browser: without one, the tests are skipped, but in CI they
+  must run. They see what the stand-in cannot: an error in the console, a page wider than its window, parts of the
+  inspector that cover each other, an empty 3D view. Whether a page looks good is still checked by hand.
 
 ## 10. Not in this design
 

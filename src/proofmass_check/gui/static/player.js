@@ -66,11 +66,15 @@ function poseAt(row, at) {
 
 const seconds2 = t => `${t.toFixed(2)} s`;
 
-/* The player: controls and the list of clips, in a section for the inspector page.
-   options: replay (parseReplay's), viewer (makeViewer's), inspect (the inspector's data), run (the
-   run's details from /api/run), select(name) to mark a joint without scrolling, follow(f) to have
-   f(name) called with each joint the inspector marks, play ({check, subject, case} of a
-   measurement, or {}), alive() false once the page shows another view. */
+/* The player of a replay, for the inspector. options: replay (parseReplay's), viewer (makeViewer's), inspect (the
+   inspector's data), run (the run's details from /api/run), select(name) to pick the joint of a clip, play ({check,
+   subject, case} of a measurement, or {}), alive() false once the page shows another view. It gives:
+     element       the title of the clip, the controls and the force chart, to go under the 3D view
+     clips         the list of the clips
+     start()       shows the first clip: once the page holds both parts
+     follow(name)  the joint that the page picked, whose force the chart shows. null keeps the chart as it is
+     pause()       stops the clip where it is
+     plays(m), open(m)  whether the replay has a clip of a measurement, and plays its clips */
 function makePlayer(options) {
   const {replay, viewer, inspect, run} = options;
   const {header, clips} = replay;
@@ -79,8 +83,8 @@ function makePlayer(options) {
   const root = bodies.indexOf(inspect.root_body);
   const known = new Set(inspect.bodies.map(b => b.path));
   const missing = bodies.filter(p => !known.has(p));
-  const wanted = options.play && options.play.check ? options.play : null;
-  const ofMeasurement = wanted ? clipsOf(wanted) : [];
+  let wanted = options.play && options.play.check ? options.play : null;
+  let ofMeasurement = wanted ? clipsOf(wanted) : [];
   let clip = null, t = 0, playing = false, last = null, raf = null, speed = 1, loop = false;
   let filter = ofMeasurement.length ? 'measurement' : 'all';
 
@@ -163,7 +167,7 @@ function makePlayer(options) {
   // What the clip adds to the view at frame k: the forces, the target, the push, the grip box and its pull, the path.
   function marksAt(c, k, time) {
     const a = c.arguments || {};
-    const found = {lines: [title(c), `${seconds2(time)} of ${seconds2(c.times[c.frames - 1] || 0)}`], floor: floorOf(c)};
+    const found = {lines: [], floor: floorOf(c)};
     found.forces = header.joints.map(name => [name, forceOf(c, k, name)])
       .filter(([, value]) => Number.isFinite(value)).map(([name, value]) => forceMark(name, value));
     if ((c.operation === 'settle' || c.operation === 'move') && a.targets && c.subject in a.targets) {
@@ -197,7 +201,7 @@ function makePlayer(options) {
   function render() {
     if (!clip) return;
     if (clip.finite < 0) {
-      viewer.show(null, {lines: [title(clip)], floor: floorOf(clip),
+      viewer.show(null, {floor: floorOf(clip),
         warn: 'The engine gave values that are not finite from the first frame: there is nothing to show.'});
     } else {
       const k = frameAt(clip, t);
@@ -245,7 +249,7 @@ function makePlayer(options) {
     const name = chartJoint;
     if (!clip || !name) {
       chartTitle.textContent = 'Force at a joint';
-      return say('Pick a joint in the view or in the table to see the force at it.');
+      return say('Pick a joint to see the force at it.');
     }
     const unit = unitOf(name), limit = limitOf(name);
     const values = Array.from({length: Math.max(clip.finite + 1, 0)}, (_, k) => forceOf(clip, k, name));
@@ -273,7 +277,7 @@ function makePlayer(options) {
     chartTitle.textContent = `Force at ${name}, ${unit}`
       + (Number.isFinite(now) ? ` · ${number(now)} at ${seconds2(t)}` : '')
       + (limit === null ? ' · no max force'
-        : ` · max ${number(limit)}${inScale ? ', dashed' : `, off the scale: the force stays under ${Math.ceil((peak / limit) * 100)} % of it`}`);
+        : ` · max ${number(limit)}${inScale ? ', dashed' : `, off the scale: the force stays under ${Math.ceil((peak / limit) * 100) || 1} % of it`}`);
 
     const x = time => chartLeft + (time / (end(clip) || 1)) * (width - chartLeft - chartRight);
     const y = v => chartTop + ((high - v) / (high - low)) * (height - chartTop - chartBottom);
@@ -358,8 +362,6 @@ function makePlayer(options) {
     render();
   });
   new ResizeObserver(() => drawChart()).observe(chartCanvas);
-  // The inspector tells the player which joint it marks, as a click in the view or the table picks it.
-  if (options.follow) options.follow(name => { chartJoint = name; drawChart(); });
 
   function load(index, start) {
     clip = clips[index];
@@ -374,12 +376,10 @@ function makePlayer(options) {
     const joint = jointNames.has(clip.subject) ? clip.subject
       : clip.operation === 'push' && clip.arguments ? clip.arguments.joint
         : wanted && jointNames.has(wanted.subject) ? wanted.subject : null;
-    // A clip of the whole asset keeps the joint chosen before; the first one shows the joint nearest its max force.
-    const shown = joint || chartJoint || mostLoaded(clip);
-    if (shown) {
-      chartJoint = shown;
-      options.select(shown);
-    }
+    // A clip of a joint picks that joint. A clip of the whole asset leaves the user's pick, and the chart keeps its
+    // joint: at first the one that comes nearest its max force.
+    if (joint) options.select(joint);
+    chartJoint = joint || chartJoint || mostLoaded(clip);
     clipTitle.textContent = title(clip);
     clipTitle.prepend(sign(clip.ok === null ? null : clip.ok ? 'PASS' : 'FAIL'), ' ');
     drawList();
@@ -437,7 +437,7 @@ function makePlayer(options) {
   // Space plays and pauses, the arrows step one frame, unless a control has the focus.
   function onKey(e) {
     if (!options.alive()) return stop();
-    if (e.altKey || e.ctrlKey || e.metaKey || ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'A'].includes(e.target.tagName)) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'A', 'SUMMARY'].includes(e.target.tagName)) return;
     if (e.key === ' ') { e.preventDefault(); toggle(); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
@@ -448,11 +448,11 @@ function makePlayer(options) {
   const bar = h('input', {type: 'range', min: 0, max: 1, step: 'any', value: 0, 'aria-label': 'Time in the clip',
     oninput: e => { pause(); t = Number(e.target.value); render(); }});
   const timeText = h('span', {class: 'time mono'});
-  const speedBox = h('select', {'aria-label': 'Speed', onchange: e => { speed = Number(e.target.value); }},
+  const speedBox = h('select', {'aria-label': 'Speed', title: 'Speed, of the simulated time', onchange: e => { speed = Number(e.target.value); }},
     SPEEDS.map(s => h('option', {value: s, selected: s === 1}, `${s}×`)));
   const loopBox = h('input', {type: 'checkbox', onchange: e => { loop = e.target.checked; }});
   const clipTitle = h('p', {class: 'clip-title'});
-  const list = h('div', {class: 'scroll clips'});
+  const list = h('div', {class: 'clips'});
   const filters = h('span', {class: 'seg', role: 'group', 'aria-label': 'Show the clips'});
 
   // The clips of each filter.
@@ -464,7 +464,7 @@ function makePlayer(options) {
     fill(filters, [
       ['all', `All (${clips.length})`],
       ['failed', `Not ok (${shown.failed.length})`],
-      ...(wanted ? [['measurement', `This measurement (${ofMeasurement.length})`]] : []),
+      ...(wanted ? [['measurement', `Of ${wanted.check} (${ofMeasurement.length})`]] : []),
     ].map(([name, label]) => h('a', {href: '#', class: name === filter ? 'on' : null,
       onclick: e => { e.preventDefault(); filter = name; drawList(); }}, label)));
     const rows = [];
@@ -472,13 +472,13 @@ function makePlayer(options) {
     for (const c of shown[filter]) {
       if (c.check !== group) {
         group = c.check;
-        rows.push(h('tr', {class: 'group'}, h('td', {colspan: 5, class: 'mono'}, group)));
+        rows.push(h('tr', {class: 'group'}, h('td', {colspan: 3, class: 'mono'}, group)));
       }
       const row = h('tr', {class: c === clip ? 'picked' : null, ...pickable(() => load(c.index, true)),
         title: `${c.operation}: play this clip`},
         h('td', {class: 'c'}, sign(c.ok === null ? null : c.ok ? 'PASS' : 'FAIL')),
-        h('td', {class: 'mono'}, c.subject || h('span', {class: 'muted'}, 'the asset')),
-        h('td', {}, c.case), h('td', {}, c.attempt),
+        h('td', {}, h('span', {class: 'mono'}, c.subject || 'the asset'),
+          c.case || c.attempt ? h('div', {class: 'muted'}, [c.case, c.attempt].filter(Boolean).join(' · ')) : null),
         h('td', {class: 'num'}, seconds2(c.times[c.frames - 1] || 0)));
       rows.push(row);
     }
@@ -489,7 +489,6 @@ function makePlayer(options) {
   }
 
   const notes = [];
-  if (header.engine === 'newton') notes.push(banner(NEWTON_NOTE, true));
   // The SHA-256 of the layers when both have it: a replay of proofmass-check 0.12.0 and older has only the file's.
   const byLayers = Boolean(header.layers_sha256 && inspect.layers_sha256);
   const [ofRun, ofAsset] = byLayers ? [header.layers_sha256, inspect.layers_sha256] : [header.sha256, inspect.sha256];
@@ -505,38 +504,45 @@ function makePlayer(options) {
     notes.push(banner(`The replay has no clip of ${[wanted.check, wanted.subject, wanted.case].filter(Boolean).join(' · ')}.`, true));
   }
 
-  const section = h('section', {class: 'player', 'aria-label': 'Replay of the checks'},
-    h('h2', {}, 'Replay', h('span', {class: 'muted'},
-      `${clips.length} clip${clips.length === 1 ? '' : 's'} of the run, as the engine moved the bodies`)),
+  const small = (text, label, does) => h('button', {type: 'button', title: label, 'aria-label': label, onclick: does}, text);
+  const element = h('section', {class: 'player', 'aria-label': 'Replay of the checks'},
     notes,
-    clipTitle,
-    h('div', {class: 'toolbar player-bar'},
-      h('button', {type: 'button', title: 'The previous clip', 'aria-label': 'Previous clip', onclick: () => shift(-1)}, '⏮'),
-      h('button', {type: 'button', title: 'One frame back (←)', 'aria-label': 'One frame back', onclick: () => step(-1)}, '◂'),
-      playButton,
-      h('button', {type: 'button', title: 'One frame forward (→)', 'aria-label': 'One frame forward', onclick: () => step(1)}, '▸'),
-      h('button', {type: 'button', title: 'The next clip', 'aria-label': 'Next clip', onclick: () => shift(1)}, '⏭'),
-      bar, timeText,
-      h('label', {}, 'Speed', speedBox),
-      h('label', {}, loopBox, 'Loop')),
-    h('p', {class: 'sub'}, 'Space plays and pauses, ← and → step one frame. 1× is the speed of the simulation. '
-      + 'Green: the target of a drive. Amber: a push or a pull. The text in the view gives the measurement at the last frame.'),
-    header.joints.length ? [
-      h('p', {class: 'sub'}, 'At each joint, a ring or an arrow shows the force at the joint, in the direction it turns or moves it. '
-        + `A full ring is the drive's max force. Amber from ${Math.round(CLOSE * 100)} % of it, red at it. `
-        + 'The text in the view gives the force at the chosen joint, and the chart below gives it over the clip.'),
-      h('div', {class: 'force'}, chartTitle, chartCanvas),
-      FORCE_NOTES[header.engine] ? h('p', {class: 'sub'}, FORCE_NOTES[header.engine]) : null,
-    ] : h('p', {class: 'sub'}, 'This replay has no forces at the joints: an older version of proofmass-check recorded it. '
-      + 'Run the checks again with --replay to record them.'),
-    h('div', {class: 'toolbar'}, filters),
-    list);
+    h('div', {class: 'player-bar'}, playButton,
+      h('span', {class: 'steps'}, small('⏮', 'Previous clip', () => shift(-1)), small('◂', 'One frame back (←)', () => step(-1)),
+        small('▸', 'One frame forward (→)', () => step(1)), small('⏭', 'Next clip', () => shift(1))),
+      clipTitle, timeText, speedBox, h('label', {}, loopBox, 'Loop')),
+    bar,
+    header.joints.length ? h('div', {class: 'force'}, chartTitle, chartCanvas) : null,
+    h('details', {}, h('summary', {}, 'How to read the replay'),
+      h('p', {class: 'sub'}, 'Space plays and pauses, ← and → step one frame. 1× is the speed of the simulation. '
+        + 'Green: the target of a drive. Amber: a push or a pull. At the last frame, the text in the view gives the measurement.'),
+      header.joints.length ? [
+        h('p', {class: 'sub'}, 'At each joint, a ring or an arrow shows the force at the joint, in the direction it turns or moves it. '
+          + `A full ring is the drive's max force. Amber from ${Math.round(CLOSE * 100)} % of it, red at it. `
+          + 'The text in the view gives the force at the picked joint, and the chart gives it over the clip.'),
+        FORCE_NOTES[header.engine] ? h('p', {class: 'sub'}, FORCE_NOTES[header.engine]) : null,
+      ] : h('p', {class: 'sub'}, 'This replay has no forces at the joints: an older version of proofmass-check recorded it. '
+        + 'Run the checks again with --replay to record them.')));
 
-  if (clips.length) {
-    const first = ofMeasurement[0] || clips.find(c => c.ok === false) || clips[0];
-    load(first.index, Boolean(ofMeasurement.length));
-  } else {
-    fill(list, h('p', {class: 'empty'}, 'The replay has no clips: the run stopped before its first engine operation.'));
-  }
-  return section;
+  return {
+    element,
+    clips: [filters, list],
+    start() {
+      if (!clips.length) {
+        fill(list, h('p', {class: 'empty'}, 'The replay has no clips: the run stopped before its first engine operation.'));
+        return;
+      }
+      const first = ofMeasurement[0] || clips.find(c => c.ok === false) || clips[0];
+      load(first.index, Boolean(ofMeasurement.length));
+    },
+    follow(name) { chartJoint = name || chartJoint; drawChart(); },
+    pause,
+    plays: m => clipsOf(m).length > 0,
+    open(m) {
+      wanted = m;
+      ofMeasurement = clipsOf(m);
+      filter = 'measurement';
+      load(ofMeasurement[0].index, true);
+    },
+  };
 }
