@@ -24,6 +24,8 @@ and the spec version.
 
 ### Fixed
 
+- GUI: on Windows, a page could come without a style or a script while the computer was busy, because the server refused
+  the connection.
 - GUI: the inspector gave the stiffness and the damping of a drive of type acceleration in N m/rad and N m s/rad. They
   are in 1/s² and 1/s. No check was wrong.
 - GUI: in the 3D view, the two limits of a joint that turns almost all the way round no longer cover each other, and the
