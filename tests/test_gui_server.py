@@ -3,6 +3,7 @@
 import http.client
 import json
 import os
+import socket
 import sys
 import threading
 import time
@@ -311,6 +312,20 @@ def test_a_server_on_another_address_still_answers_only_its_own_host(tmp_path, h
             assert request(port, "GET", "/api/state", headers={"Host": host})[0] == 403, host
     finally:
         httpd.shutdown()
+        httpd.server_close()
+
+
+def test_a_busy_server_lets_the_files_of_a_page_wait(tmp_path):
+    """No thread answers here, as when the computer is busy. With the 5 of Python, Windows refused the others."""
+    app = server.App(TOKEN, settings_path=tmp_path / "gui.json", workspace=tmp_path / "ws")
+    httpd = server.make_server(app)
+    waiting = []
+    try:
+        for _ in range(40):
+            waiting.append(socket.create_connection(httpd.server_address, timeout=5))
+    finally:
+        for connection in waiting:
+            connection.close()
         httpd.server_close()
 
 

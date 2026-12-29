@@ -496,6 +496,13 @@ def is_loopback(host: str) -> bool:
         return False
 
 
+class PageServer(ThreadingHTTPServer):
+    """A browser asks for all the files of a page at once. Python lets only 5 connections wait, and Windows refuses the
+    next one, so on a busy computer the page could come without a style or a script."""
+
+    request_queue_size = 128
+
+
 def make_server(app: App, port: int = 0, host: str = LOOPBACK) -> ThreadingHTTPServer:
     """A server on host (127.0.0.1 unless a container needs another address). Port 0 takes a free port.
 
@@ -503,7 +510,7 @@ def make_server(app: App, port: int = 0, host: str = LOOPBACK) -> ThreadingHTTPS
     own port: a container must publish the same port it listens on.
     """
     handler = type("AppHandler", (Handler,), {"app": app})
-    server = ThreadingHTTPServer((host, port), handler)
+    server = PageServer((host, port), handler)
     server.daemon_threads = True
     return server
 
