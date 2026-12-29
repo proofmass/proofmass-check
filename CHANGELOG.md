@@ -15,6 +15,7 @@ and the spec version.
 
 ### Changed
 
+- The documentation and the message for a missing engine name Isaac Sim 6.3 beside 6.1. The PhysX tests pass on both.
 - GUI: the inspector is one window and no longer a long page. The names of the joints, bodies, USD prims and replay
   clips are on the left, the 3D view is in the middle, and on the right is what is known of the part you pick: what the
   run measured on it, its values, and what the USD file writes for it. The tables of all joints and bodies are one

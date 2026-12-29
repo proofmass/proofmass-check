@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Paweł Kikta
 # SPDX-License-Identifier: Apache-2.0
-"""The PhysX engine: Isaac Sim 6.1, headless and without a renderer.
+"""The PhysX engine: Isaac Sim 6.1 or 6.3, headless and without a renderer.
 
 Run proofmass-check in Isaac Sim's own Python environment. Isaac Sim asks you to accept the NVIDIA
 Omniverse License Agreement the first time it starts. This module never accepts it for you.

@@ -22,7 +22,7 @@ __all__ = [
 ]
 
 ENGINES = {
-    "physx": ("proofmass_check.engines.physx", "Isaac Sim 6.1 (see NVIDIA's guide to installing Isaac Sim with pip)"),
+    "physx": ("proofmass_check.engines.physx", "Isaac Sim 6.3 or 6.1 (see NVIDIA's guide to installing it with pip)"),
     "newton": ("proofmass_check.engines.newton", 'Newton (pip install "newton[sim,importers]")'),
 }
 
