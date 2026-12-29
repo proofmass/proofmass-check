@@ -683,7 +683,7 @@ stood at 0.243 deg before version 0.23, and stands at 0.242 deg now.
 
 | Engine | Status | Physics step | Not run yet |
 |---|---|---|---|
-| PhysX (Isaac Sim 6.1) | reference | 1/240 s; SPEED uses its own step | HOLD, TRACK, LIMIT, STABLE, SPEED, GRIP and SHAKE on an asset without PhysicsArticulationRootAPI; a joint outside the articulation of an asset that has one, which the run's notes list |
+| PhysX (Isaac Sim 6.1 or 6.3) | reference | 1/240 s; SPEED uses its own step | HOLD, TRACK, LIMIT, STABLE, SPEED, GRIP and SHAKE on an asset without PhysicsArticulationRootAPI; a joint outside the articulation of an asset that has one, which the run's notes list |
 | Newton | experimental | 0.0005 s, MuJoCo Warp solver | SPEED; the axes of a D6 joint, which the run's notes list |
 
 Newton also has `SolverSteel`, since version 1.8. The engine does not use it. On LeKiwi, with

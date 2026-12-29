@@ -15,7 +15,7 @@ holds its rated payload. Each check has one pass rule and fixed numbers, written
 A metadata validator tells you that an asset follows the rules. proofmass-check tells you what the
 asset does when physics runs.
 
-> **Status: alpha, in development.** The checks run in PhysX (Isaac Sim 6.1) and, as an
+> **Status: alpha, in development.** The checks run in PhysX (Isaac Sim 6.1 or 6.3) and, as an
 > experiment, in Newton. The rules and numbers may still change before version 1.0; each change
 > raises the spec version.
 
@@ -57,7 +57,7 @@ robot through the floor) fails it either way. See [docs/spec.md, section 7](docs
 
 | Engine | Status | Runs in | Not yet |
 |---|---|---|---|
-| `physx` | reference engine | Isaac Sim 6.1's Python | joints between free rigid bodies get LOAD, INERTIA, DROP, TORQUE and PASSIVE only; no check tests a joint outside the asset's articulation, which a note names |
+| `physx` | reference engine | the Python of Isaac Sim 6.1 or 6.3 | joints between free rigid bodies get LOAD, INERTIA, DROP, TORQUE and PASSIVE only; no check tests a joint outside the asset's articulation, which a note names |
 | `newton` | experimental, needs an NVIDIA GPU; results can differ from run to run ([spec, section 5](docs/spec.md#5-engines)) | a Python with `newton[sim,importers]` | SPEED; the single axes of a D6 joint; PhysX joint friction (`physxJoint:jointFriction`, and the friction efforts `physxJointAxis:<axis>:staticFrictionEffort` and `dynamicFrictionEffort`), which a note names |
 
 proofmass-check runs in the Python environment that has the engine. It does not look for other
