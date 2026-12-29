@@ -8,8 +8,14 @@ and the spec version.
 
 ## [Unreleased]
 
+The checks follow docs/spec.md, version 0.27. INERTIA can turn from a PASS or an N/A into a FAIL. Of 114 USD files
+that we read with both versions, only the drone below changed.
+
 ### Added
 
+- INERTIA fails an inertia that no real body can have: one principal moment larger than the two others together, or a
+  moment of 0 or less. Before, it passed when its size fitted the colliders, as for the Firefly drone of the RotorS
+  simulator. MuJoCo refuses such a body, and Newton changes its inertia with a warning.
 - GUI: the Lab explains three more values: the armature of a joint, the colliders of a body, and the physics step. The
   inspector links to them.
 

@@ -1,6 +1,8 @@
 # proofmass-check specification
 
-Version 0.26 (draft). Version 0.26 changes what LOAD finds in PhysX for a D6 joint: it now finds each
+Version 0.27 (draft). Version 0.27 fails an inertia that no real body can have in INERTIA
+(section 4.1).
+Version 0.26 changes what LOAD finds in PhysX for a D6 joint: it now finds each
 axis that turns, and it fails an axis that slides, because PhysX locks it (section 4.1).
 Version 0.25 gives joints that have the same name in the file names of their own
 (section 2). Before, one such joint hid the others, and a drive that did not hold its arm could pass.
@@ -191,7 +193,7 @@ Missing data is not a failure of a check. A check that needs it reports `N/A`.
 | Check | Runs when | Else `N/A`, because |
 |---|---|---|
 | LOAD | always | |
-| INERTIA | a body has its mass, its inertia (`diagonalInertia`, not 0) and colliders in the USD | no such body |
+| INERTIA | a body has its mass, its inertia (`diagonalInertia`, not 0) and colliders in the USD, or an inertia that no real body can have | no such body |
 | DROP | the run has a floor, the asset is not fixed to the world, is not a wheeled robot, and has no position drives | the asset is held, STAND drops it, or its joints are checked instead |
 | HOLD | a joint has a position drive (stiffness > 0) | no joint has a position drive |
 | TRACK, LIMIT, STABLE | a joint with a position drive has both limits | no driven joint has limits |
@@ -338,7 +340,7 @@ and PASSIVE failed.
 - **Report:** joint count by drive kind, both masses, the joints that do not match, and the joints that
   are not compared.
 
-### INERTIA: each body's inertia fits its mass and the size of its colliders
+### INERTIA: each body's inertia is possible, and fits its mass and the size of its colliders
 
 - **Why:** an inertia far too small or too large is a wrong number, as when a unit is wrong, and
   the engines do not refuse it. Isaac Sim's Franka Panda gives each link about 1e-6 kg m² for
@@ -350,17 +352,28 @@ and PASSIVE failed.
   stops at its limit.
   Isaac Sim's TurtleBot3 gives its 5 g caster 0.001 kg m², a placeholder of a URDF, 870 times
   the reference; fixed to the base, it adds about half to the robot's inertia about Z.
+  An inertia can also have the right size and still be impossible. Whatever its shape, no body is
+  harder to turn about one axis than about the two others together. The Firefly drone of the RotorS
+  simulator gives 0.0348, 0.0459 and 0.0977 kg m², and models copied from it give the same. MuJoCo
+  4.1 refuses such a body. Newton 1.9 makes the moments larger, here by 17 to 49 %, with a warning,
+  so what it simulates is not what the file says.
 - **Setup:** none: INERTIA reads the file, and gives the same result in every engine. It runs
   even when LOAD fails.
 - **Reference:** the body's mass spread equally over its collider points (hull points, cylinder
   rims, sphere points), the trace of its inertia about their centroid. The points are on the
   colliders' surface, so this is up to about three times the inertia of the solid colliders.
-- **Rule:** for each such body, the trace of its principal moments over the reference is at least
-  `INERTIA_MIN_RATIO` = 0.01 and at most `INERTIA_MAX_RATIO` = 100.0. A body's mass can sit near
-  its middle or near its rim, so the range is wide. In 66 bodies of 13 assets that come with Isaac
-  Sim and of ProofmassEngine, the ratio is 0.28 to 1.32; in Franka Panda's 11 bodies, 7e-5 to
-  1.3e-4.
-- **Report:** the ratio of each body.
+- **Rule 1, possible:** the two smaller principal moments of each body, added up, are at least
+  `INERTIA_SUM_MIN` = 0.99 of the largest one, and each moment is more than 0. When the smallest is
+  not, the report gives that one over the largest. A real body is at 1 or above, and a flat plate is
+  at 1. The 1 % is for a file that rounds its moments to three digits. This rule needs no mass and no
+  colliders.
+- **Rule 2, size:** for each body with a mass and colliders, the trace of its principal moments over
+  the reference is at least `INERTIA_MIN_RATIO` = 0.01 and at most `INERTIA_MAX_RATIO` = 100.0. A
+  body's mass can sit near its middle or near its rim, so the range is wide. In 66 bodies of 13
+  assets that come with Isaac Sim and of ProofmassEngine, the ratio is 0.28 to 1.32; in Franka
+  Panda's 11 bodies, 7e-5 to 1.3e-4.
+- **Report:** the ratio of each body, and the moments of a body that breaks rule 1. A body that keeps
+  rule 1 gets no number for it: a flat plate would look close to the limit, and nothing is wrong with it.
 
 ### DROP: dropped, it comes to rest on the floor
 
@@ -835,7 +848,7 @@ site, or empty for the whole asset), a case, a quantity, a value and a limit in 
 | Check | Subject and case | Quantity: limit |
 |---|---|---|
 | LOAD | asset | joints the engine did not build: 0; engine joints not in the USD: 0; joints not compared: none, only when there are some; mass difference (a fraction of the USD mass): `MASS_TOL`, only when the USD gives every mass |
-| INERTIA | body | inertia over its colliders' inertia: at least `INERTIA_MIN_RATIO`, at most `INERTIA_MAX_RATIO` |
+| INERTIA | body | the two smaller moments over the largest: at least `INERTIA_SUM_MIN`, only for a body below it; inertia over its colliders' inertia: at least `INERTIA_MIN_RATIO`, at most `INERTIA_MAX_RATIO`, only for a body with a mass and colliders |
 | DROP | asset | final speed: `REST_SPEED`; lowest collider from the floor (signed): `FLOOR_TOL`; tilt: none |
 | HOLD | joint | error, from the rest position or, for a joint that sags, from the place where its drive balances gravity: one tolerance; sag at the place where the drive balances gravity: `SAG_MAX` tolerances, only for a joint that sags |
 | TRACK | joint, `25%` and `75%` | as HOLD, from the target in place of the rest position |

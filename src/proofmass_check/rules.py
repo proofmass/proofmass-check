@@ -11,7 +11,7 @@ Values are in SI units (m, kg, s, N) unless the name says otherwise.
 import math
 from dataclasses import dataclass
 
-SPEC_VERSION = "0.26"
+SPEC_VERSION = "0.27"
 SEED = 0  # every random choice uses numpy.random.default_rng(SEED)
 GRAVITY = 9.81  # m/s2, along -Z
 
@@ -30,6 +30,9 @@ MASS_TOL = 0.01  # the engine's total mass may differ from the USD's by this fra
 # INERTIA: a body's inertia, over that of its mass spread on its collider points (traces), is within these
 INERTIA_MIN_RATIO = 0.01
 INERTIA_MAX_RATIO = 100.0
+# The two smaller moments of a real body add up to at least the largest one: this fraction leaves room for a file
+# that rounds them to three digits
+INERTIA_SUM_MIN = 0.99
 
 # Masses of one density (a note, not a check): at least this many parts whose densities differ by at most this
 # fraction, holding at least this fraction of the mass that the USD gives. Copies of a part count once.
