@@ -12,7 +12,7 @@
 
 // The numbers of docs/spec.md that the entries quote. tests/test_gui_static.py compares them with rules.py.
 const LAB_RULES = {GRAVITY: 9.81, SETTLE_S: 1.5, ANGULAR_TOL_DEG: 0.5, LINEAR_TOL: 0.002, SAG_MAX: 20, INERTIA_MIN_RATIO: 0.01,
-  INERTIA_MAX_RATIO: 100, MASS_TOL: 0.01, ONE_DENSITY_SHARE: 0.8, ONE_DENSITY_MIN_PARTS: 3, STAND_TILT_DEG: 2, SPEED_TOL: 0.05,
+  INERTIA_MAX_RATIO: 100, INERTIA_SUM_MIN: 0.99, MASS_TOL: 0.01, ONE_DENSITY_SHARE: 0.8, ONE_DENSITY_MIN_PARTS: 3, STAND_TILT_DEG: 2, SPEED_TOL: 0.05,
   DEFAULT_FRICTION: 0.5, SLOPE_FRICTION: 0.5, GRIP_FRICTION: 2};
 // How often each engine calculates the world in one second. The same test compares them with the engines' own steps.
 const LAB_STEPS = {physx: 240, newton: 2000, isaacsim: 60};
@@ -277,10 +277,15 @@ const LAB = [
       ['What goes wrong', [
         'A CAD tool that gives kg mm² or g cm². 1 kg m² is 1,000,000 kg mm², or 10,000,000 g cm².',
         'A placeholder. 0.001 kg m² fits a part of 1 kg whose mass sits about 3 cm from its centre. On a caster of 5 g it is as if '
-          + 'the mass sat 45 cm away.']],
+          + 'the mass sat 45 cm away.',
+        'Three numbers that no body can have. Whatever its shape, a body is never harder to turn about one axis than about the '
+          + 'two others together: 0.03, 0.05 and 0.10 kg m² are impossible, because 0.03 + 0.05 is only 0.08. A flat plate is '
+          + 'right at that limit.']],
       ['In proofmass-check', [
         'INERTIA compares the inertia of each body with that of its mass spread over the surface of its colliders. It fails below '
           + `${LAB_RULES.INERTIA_MIN_RATIO} times and above ${LAB_RULES.INERTIA_MAX_RATIO} times that value.`,
+        'It also fails when the two smaller moments add up to less than '
+          + `${LAB_RULES.INERTIA_SUM_MIN} of the largest one, or when a moment is 0 or less. The 1 % is for rounded numbers.`,
         'TORQUE reports how fast each drive can speed up its joint at full force. Compare that with the data of the maker.']],
     ],
     figure: {

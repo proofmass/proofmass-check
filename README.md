@@ -24,7 +24,7 @@ asset does when physics runs.
 | ID | What it checks | Runs on |
 |---|---|---|
 | `LOAD` | The engine builds the joints and the total mass of the USD, and names the joints it cannot compare | every asset |
-| `INERTIA` | Each body's inertia fits its mass and the size of its colliders; it reads the file and runs nothing | bodies whose USD gives their mass and inertia |
+| `INERTIA` | Each body's inertia is one that a real body can have, and fits its mass and the size of its colliders; it reads the file and runs nothing | bodies whose USD gives their mass and inertia |
 | `DROP` | Dropped from 10 cm, it comes to rest on the floor | assets that are not fixed to the world and have no position drives |
 | `HOLD` | Drives hold the rest pose under gravity | joints with a position drive |
 | `TRACK` | Drives reach 25 % and 75 % of their range | driven joints with limits |
