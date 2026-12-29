@@ -109,67 +109,133 @@ table.batch th button{padding:1px 8px;font-size:12px}
 pre{max-height:420px;overflow:auto}
 pre.log{border-color:var(--line);max-height:320px}
 
-/* The inspector and its 3D view */
-canvas.viewer{display:block;width:100%;height:460px;background:var(--view);border:1px solid var(--line);cursor:grab;touch-action:none}
-canvas.viewer:active{cursor:grabbing}
-/* The slot keeps the view's place; the frame leaves it for a corner when the page scrolls past */
-.viewer-slot{height:460px}
-.viewer-frame{height:100%}
-.viewer-frame canvas.viewer{height:100%}
-.viewer-frame.docked{position:fixed;right:24px;bottom:24px;z-index:15;display:flex;flex-direction:column;
-  width:min(520px,calc(100vw - 48px));height:min(340px,45vh);background:var(--bg);border:1px solid var(--accent);
-  box-shadow:var(--shadow)}
-.viewer-frame.docked.left{right:auto;left:24px}
-.viewer-frame.docked canvas.viewer{flex:1;min-height:0;height:auto;border:0}
-.dock-bar{display:none}
-.viewer-frame.docked .dock-bar{display:flex;align-items:center;gap:8px;padding:4px 8px;border-top:1px solid var(--line);font-size:12px}
-.dock-bar .mono{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dock-bar button{padding:2px 8px;font-size:12px}
+/* A switch between a few names */
+.seg{display:inline-flex;border:1px solid var(--line)}
+.seg a{padding:4px 10px;text-decoration:none;color:var(--muted);font-size:13px;white-space:nowrap}
+.seg a:hover{color:var(--fg)}
+.seg a.on{background:var(--fg);color:var(--bg);font-weight:600}
 tr.picked td{background:var(--grid)}
 tr.picked td:first-child{box-shadow:inset 3px 0 var(--accent)}
 table.pickable tbody tr{cursor:pointer}
 tr:focus-visible{outline-offset:-2px}
+a.play,button.play{display:inline-block;padding:0 7px;border:1px solid var(--line);color:var(--fg);text-decoration:none;font-size:12px;line-height:20px}
+a.play:hover,button.play:hover{border-color:var(--fg);color:var(--accent)}
 
-/* The USD prims: a tree beside the picked prim (prims.js) */
-.usd{display:flex;flex-direction:column;gap:10px}
-.usd .toolbar input[type=text]{flex:1;min-width:200px;max-width:420px}
-.usd-split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px;align-items:start}
-@media (max-width:900px){.usd-split{grid-template-columns:minmax(0,1fr)}}
-.tree{position:relative;max-height:70vh;overflow:auto;border:1px solid var(--line);background:var(--raised);padding:4px 0}
-.tree .prim{display:flex;align-items:baseline;gap:4px;padding:1px 8px 1px 4px;font-size:13px;white-space:nowrap;cursor:pointer}
-.tree .prim:hover{background:var(--grid)}
+/* The inspector (docs/gui.md, section 6.5): a page as high as the window. Its parts scroll, and the page does not */
+body:has(.inspector){display:flex;flex-direction:column;height:100vh}
+main:has(> .inspector){flex:1;min-height:0;width:100%;max-width:none;padding:0;gap:0}
+.inspector{flex:1;min-height:0;display:grid;grid-template-columns:clamp(236px,20vw,320px) minmax(0,1fr) clamp(300px,25vw,400px);
+  grid-template-rows:auto minmax(0,1fr) auto}
+.work-bar{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 24px;border-bottom:1px solid var(--line)}
+.work-bar h1{font-size:20px}
+.work-bar .grow{flex:1}
+.work-bar .look-note{font-size:13px}
+.work-left{grid-row:2/span 2;display:flex;flex-direction:column;gap:8px;min-height:0;padding:10px 0 0;border-right:1px solid var(--line)}
+.work-left > .seg,.work-left > input{flex:none;margin:0 12px}
+.work-left > .seg a{flex:1;padding:4px;text-align:center}
+.work-view{grid-column:2;position:relative;min-height:0}
+.work-dock{grid-column:2;max-height:50vh;overflow:auto;padding:10px 14px;border-top:1px solid var(--line)}
+.work-right{grid-column:3;grid-row:2/span 2;overflow:auto;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:10px;padding:14px 16px 24px;border-left:1px solid var(--line)}
+.work-right h2{margin:0;padding:0;border:0;font-size:20px}
+.work-right h3{margin-top:8px;padding-top:12px;border-top:1px solid var(--line);font-size:14px}
+.work-right .banner{padding:6px 10px;font-size:13px}
+.work-right .notes.banner{padding-left:26px}
+.work-right dl.facts{gap:6px 14px;font-size:13px}
+.work-right dl.facts .muted{font-family:var(--sans)}
+.work-right .attributes{margin:0}
+.whole-value{white-space:nowrap}
+.share{display:flex;flex-direction:column;gap:3px;padding-top:4px;font:12px var(--sans);color:var(--muted)}
+.share .track{height:6px;background:var(--grid)}
+.share .track i{display:block;height:100%;background:var(--dim)}
+canvas.viewer{position:absolute;inset:0;display:block;width:100%;height:100%;background:var(--view);cursor:grab;touch-action:none}
+canvas.viewer:active{cursor:grabbing}
+.view-help{position:absolute;right:12px;bottom:8px;max-width:60%;color:var(--dim);font-size:12px;text-align:right;pointer-events:none}
+
+/* The names on the left: a sign, the name, and the margin or the mass */
+.parts{flex:1;min-height:0;overflow:auto;border-top:1px solid var(--line);padding-bottom:12px}
+.part{display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:baseline;gap:8px;padding:5px 12px;cursor:pointer}
+.part:hover{background:var(--sunk)}
+.part:focus-visible{outline-offset:-2px}
+.part.picked{background:var(--grid);box-shadow:inset 3px 0 var(--accent)}
+.part-sign{color:var(--dim);font-weight:700;text-align:center}
+.part-sign.fail{color:var(--bad)}.part-sign.close{color:var(--warn)}.part-sign.ok{color:var(--ok)}
+.part-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.part-more{font:12px var(--mono);color:var(--muted)}
+.parts summary{padding:8px 12px;border-top:1px solid var(--line)}
+
+/* The picked part on the right: what the run measured, the plan, and what the file writes */
+.one-result{display:grid;grid-template-columns:22px minmax(0,1fr) auto 26px;align-items:start;gap:2px 8px;padding:5px 0;font-size:13px;border-bottom:1px solid var(--grid)}
+.one-result .result-value{text-align:right;font-size:12px}
+.one-result button.play{padding:0 5px;justify-self:end}
+.plan > div{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;padding:3px 0;font-size:13px}
+.usd-prim{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.usd-prim h4{margin:6px 0 0;font:500 11.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+dl.authored{font:12px/1.45 var(--mono)}
+dl.authored dt{color:var(--muted)}
+dl.authored dd{margin:0 0 5px;padding-left:12px}
+.attributes{font:12px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 10px;padding:8px;background:var(--raised);border:1px solid var(--grid)}
+
+/* Tables, in the place of the view, the replay and the panel: the numbers of all parts side by side. The whole box
+   scrolls, so a head stays in sight */
+.work-tables{grid-column:2/-1;grid-row:2/span 2;overflow:auto;padding:0 16px 24px}
+.inspector:has(> .work-tables:not([hidden])) > :is(.work-view,.work-dock,.work-right){display:none}
+.inspector:has(> .work-tables:not([hidden])) .looks{display:none}
+.work-tables td:first-child,.work-tables th:first-child{position:sticky;left:0}  /* the name stays when the rest scrolls sideways */
+.work-tables tr:not(.picked) td:first-child{background:var(--raised)}
+.work-tables th:first-child{z-index:1}
+.work-tables h2{border:0;margin:0;padding:16px 0 8px}
+.work-tables .sub{max-width:90ch;padding-top:8px}
+.work-tables .toolbar{padding-bottom:8px}
+.work-tables .wide{width:max-content;min-width:100%;border:1px solid var(--line);background:var(--raised)}
+
+/* The prims of the stage, as a tree (prims.js) */
+.usd{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+.usd > .seg,.usd > input{flex:none;margin:0 12px}
+.usd > .seg a{flex:1;text-align:center}
+.tree{position:relative;flex:1;min-height:0;overflow:auto;border-top:1px solid var(--line);padding:4px 0 12px}
+.tree .prim{display:flex;align-items:baseline;gap:4px;width:max-content;min-width:100%;padding:1px 8px 1px 4px;font-size:13px;white-space:nowrap;cursor:pointer}
+.tree .prim:hover{background:var(--sunk)}
+.tree .prim:focus-visible{outline-offset:-2px}
 .tree .prim.picked{background:var(--grid);box-shadow:inset 3px 0 var(--accent)}
 .tree .prim .muted{font-size:12px}
 .tree .twist{flex:none;display:inline-block;width:18px;padding:0;border:0;background:none;color:var(--dim);font-size:12px;text-align:center}
 .tree button.twist:hover{color:var(--accent)}
-.prim-panel{position:sticky;top:64px;max-height:calc(100vh - 88px);overflow:auto;display:flex;flex-direction:column;gap:8px;
-  border:1px solid var(--line);background:var(--raised);padding:12px}
-.prim-panel h3{font-size:16px;overflow-wrap:anywhere}
-.prim-panel h4{margin:6px 0 0;font:500 11.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
-.prim-panel .sub{overflow-wrap:anywhere}
-table.attributes-table td{font-size:12px;padding:3px 6px;overflow-wrap:anywhere}
-table.attributes-table td:first-child{white-space:nowrap;color:var(--muted);width:1%}
-.attributes{font:12px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 10px;padding:8px;background:var(--raised);border:1px solid var(--grid)}
-.seg{display:inline-flex;border:1px solid var(--line)}
-.seg a{padding:4px 10px;text-decoration:none;color:var(--muted);font-size:13px}
-.seg a:hover{color:var(--fg)}
-.seg a.on{background:var(--fill);color:var(--on-fill);font-weight:600}
 
-/* The replay of a run's checks (docs/gui.md, section 6.11) */
-.player{display:flex;flex-direction:column;gap:10px}
-.player:empty{display:none}
-.player-bar input[type=range]{flex:1;min-width:160px;accent-color:var(--fill)}
-.player-bar .time{font-size:12px;min-width:118px;text-align:right}
-.player-bar button{min-width:40px}
-.clip-title{font:500 13px var(--mono);display:flex;align-items:center;gap:6px}
-.clips{max-height:340px}
-.clips tbody tr{cursor:pointer}
-.clips tr.group td{background:var(--sunk);font-weight:600;cursor:default}
+/* The replay of a run's checks (docs/gui.md, section 6.11): its controls under the view, its clips on the left */
+.player{display:flex;flex-direction:column;gap:8px}
+.player-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.player-bar .steps{display:inline-flex}
+.player-bar .steps button{padding:6px 9px;margin-left:-1px}
+.player-bar .steps button:hover{position:relative}
+.player-bar .time{font-size:12px}
+.player-bar select{padding:5px 4px}
+.player input[type=range]{width:100%;margin:0;accent-color:var(--fill)}
+.clip-title{flex:1;min-width:180px;font:500 13px var(--mono);display:flex;align-items:center;gap:6px}
 .force{display:flex;flex-direction:column;gap:4px}
 .force .chart-title{font:12px var(--mono);margin:0}
-canvas.force-chart{display:block;width:100%;height:150px;background:var(--view);border:1px solid var(--line);cursor:crosshair}
-a.play{display:inline-block;padding:0 7px;border:1px solid var(--line);color:var(--fg);text-decoration:none;font-size:12px;line-height:20px}
-a.play:hover{border-color:var(--fg);color:var(--accent)}
+canvas.force-chart{display:block;width:100%;height:112px;background:var(--view);border:1px solid var(--line);cursor:crosshair}
+.work-clips{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+.work-clips > .seg{flex:none;margin:0 12px}
+.work-clips > .seg a{flex:1;padding:4px;text-align:center}
+.work-clips > .status,.work-clips > .empty{margin:0 12px}
+.clips{flex:1;min-height:0;overflow:auto;border-top:1px solid var(--line)}
+.clips table{font-size:13px}
+.clips td{padding:4px 8px}
+.clips tbody tr{cursor:pointer}
+.clips tr.group td{background:var(--sunk);font-weight:600;cursor:default}
+
+/* A narrow or a low window: one column, and the page scrolls */
+@media (max-width:900px),(max-height:520px){
+  body:has(.inspector){display:block;height:auto}
+  .inspector{display:flex;flex-direction:column}
+  .work-bar{padding:8px 16px}
+  .work-view{order:1;height:min(420px,80vh);flex:none}
+  .work-dock{order:2;max-height:none}
+  .work-left{order:3;border-right:0;border-top:1px solid var(--line)}
+  .parts,.tree,.clips{flex:none;max-height:50vh}
+  .work-right{order:4;border-left:0;border-top:1px solid var(--line)}
+  .work-tables{order:4}
+}
 
 /* The Lab (docs/gui.md, section 6.12): the text of an entry beside its drawing, which stays in sight */
 .why{font:500 11px/16px var(--mono);letter-spacing:normal;text-transform:none;display:inline-block;padding:0 4px;border:1px solid var(--line);

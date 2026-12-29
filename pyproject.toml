@@ -53,6 +53,7 @@ exclude = ["docs/images"]
 [dependency-groups]
 dev = [
     "jsonschema>=4.23",
+    "playwright>=1.55",
     "pytest>=9.0",
     "ruff>=0.17",
     "usd-core>=25.5",

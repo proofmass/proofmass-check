@@ -159,8 +159,8 @@ function makeViewer(canvas, data, marks, onPick) {
   let look = 'colliders';  // what the view shows: 'colliders', 'both' (the colliders see-through), or 'render'
 
   const palette = () => ({
-    part: color('--part'), collider: color('--collider'), fg: color('--fg'), dim: color('--dim'), grid: color('--grid'), accent: color('--accent'),
-    bad: color('--bad'), warn: color('--warn'), ok: color('--ok'), x: color('--ax-x'), y: color('--ax-y'), z: color('--ax-z'),
+    part: color('--part'), collider: color('--collider'), bg: color('--bg'), fg: color('--fg'), dim: color('--dim'), grid: color('--grid'),
+    accent: color('--accent'), bad: color('--bad'), warn: color('--warn'), ok: color('--ok'), x: color('--ax-x'), y: color('--ax-y'), z: color('--ax-z'),
   });
 
   function basis() {
@@ -189,7 +189,16 @@ function makeViewer(canvas, data, marks, onPick) {
     const say = (words, rgb) => {
       ctx.fillStyle = css(rgb);
       ctx.font = font;
-      ctx.fillText(words, 12, textLine);
+      let row = '';
+      for (const word of words.split(' ')) {  // a text wider than the view takes more lines
+        const longer = row ? `${row} ${word}` : word;
+        if (row && ctx.measureText(longer).width > width - 24) {
+          ctx.fillText(row, 12, textLine);
+          textLine += 17;
+          row = word;
+        } else row = longer;
+      }
+      ctx.fillText(row, 12, textLine);
       textLine += 17;
     };
     if (!drawHulls) {
@@ -200,7 +209,8 @@ function makeViewer(canvas, data, marks, onPick) {
         + 'as the hull of 64 of them. The checks use the whole hulls.', colours.dim);
     }
     const b = basis();
-    const focal = height / (2 * Math.tan((40 * Math.PI) / 360));
+    // 40 degrees from the top to the bottom. A view much higher than wide shows as much from side to side instead.
+    const focal = Math.min(height, width * 1.2) / (2 * Math.tan((40 * Math.PI) / 360));
     const near = size * 0.01;
     const toView = p => { const d = sub(p, b.eye); return [dot(d, b.right), dot(d, b.up), dot(d, b.forward)]; };
     const toScreen = v => [width / 2 + (v[0] * focal) / v[2], height / 2 - (v[1] * focal) / v[2]];
@@ -216,13 +226,28 @@ function makeViewer(canvas, data, marks, onPick) {
       ctx.setLineDash([]);
     };
     const line = (from, to, rgb, widthPx, dash = []) => polyline([from, to], rgb, widthPx, dash);
+    // Words with an edge in the colour of the background, so that they stay legible over a body of any colour.
+    const label = (words, x, y) => {
+      ctx.strokeStyle = css(colours.bg);
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      ctx.strokeText(words, x, y);
+      ctx.fillText(words, x, y);
+    };
+    // A text beside a point. Where it would cover an earlier one, it goes below that: the two limits of a joint that
+    // turns almost all the way round are at the same place.
+    const written = [];
     const text = (at, words, rgb) => {
       const v = toView(at);
       if (v[2] < near) return;
       const [x, y] = toScreen(v);
       ctx.fillStyle = css(rgb);
       ctx.font = font;
-      ctx.fillText(words, x + 6, y - 6);
+      const place = {x: x + 6, y: y - 6, width: ctx.measureText(words).width};
+      const covered = () => written.find(w => Math.abs(w.y - place.y) < 14 && place.x < w.x + w.width && w.x < place.x + place.width);
+      for (let below = covered(); below; below = covered()) place.y = below.y + 14;
+      written.push(place);
+      label(words, place.x, place.y);
     };
     // An arrow's head at `tip`, pointing along the unit vector `along`, across the line of sight.
     const head = (tip, along, length, rgb, widthPx = 2.5) => {
@@ -319,7 +344,7 @@ function makeViewer(canvas, data, marks, onPick) {
       ctx.fill();
       if (isChosen || mark === 'fail') {
         ctx.font = font;
-        ctx.fillText(j.name, x + 8, y - 8);
+        label(j.name, x + 8, y - 8);
       }
     }
     for (const s of (data.sites || []).map(placeSite)) {

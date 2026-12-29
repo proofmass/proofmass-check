@@ -14,6 +14,9 @@
 const LAB_RULES = {GRAVITY: 9.81, SETTLE_S: 1.5, ANGULAR_TOL_DEG: 0.5, LINEAR_TOL: 0.002, SAG_MAX: 20, INERTIA_MIN_RATIO: 0.01,
   INERTIA_MAX_RATIO: 100, MASS_TOL: 0.01, ONE_DENSITY_SHARE: 0.8, ONE_DENSITY_MIN_PARTS: 3, STAND_TILT_DEG: 2, SPEED_TOL: 0.05,
   DEFAULT_FRICTION: 0.5, SLOPE_FRICTION: 0.5, GRIP_FRICTION: 2};
+// How often each engine calculates the world in one second. The same test compares them with the engines' own steps.
+const LAB_STEPS = {physx: 240, newton: 2000, isaacsim: 60};
+const HULL_CORNERS = 64;  // the most that PhysX keeps of a convex hull, and what Newton keeps unless the file asks for more
 const SAG_DEG = LAB_RULES.SAG_MAX * LAB_RULES.ANGULAR_TOL_DEG;  // the most that HOLD and TRACK let a revolute joint sag
 const DEG = 180 / Math.PI;  // degrees in one radian
 
@@ -316,9 +319,9 @@ const LAB = [
         `To stay within ${LAB_RULES.ANGULAR_TOL_DEG} deg, the same load needs about 1,100 N m/rad.`]],
       ['In the USD file', [
         [code('drive:angular:physics:stiffness'), ' counts per degree, in N m/deg. Divide N m/rad by 57.3: 100 N m/rad is 1.75 N m/deg.'],
-        'The joints table of the inspector shows N m/rad. The USD prims below it show the number as the file writes it.',
+        'The inspector shows N m/rad. Under "In the USD file", it shows the number as the file writes it.',
         ['These units are for a drive of type ', code('force'), '. With type ', code('acceleration'), ' the spring gives an acceleration, '
-          + 'which the engine multiplies by the inertia, so the same number means something else.']]],
+          + 'which the engine multiplies by the inertia. The same number then means something else, and the inspector shows it in 1/s².']]],
       ['What goes wrong', [
         'A value per radian written in the attribute that counts per degree. The drive is 57 times too stiff.',
         `Too soft: the arm sags far under its own weight. HOLD and TRACK fail it when the sag is more than ${SAG_DEG} deg.`,
@@ -466,6 +469,55 @@ const LAB = [
     },
   },
   {
+    id: 'armature', title: 'Armature', unit: 'kg m²',
+    plain: 'In a salad spinner, you turn the handle slowly and the basket spins fast. The handle feels heavy, because you must get '
+      + 'the basket going too. Behind the gears of a joint, a small rotor spins like that basket. Armature counts it.',
+    brief: 'The inertia of the motor\'s rotor, as the joint feels it through the gears. A sliding joint has kg.',
+    where: 'the joints of a geared robot, under "In the USD file"',
+    checks: ['TRACK', 'SPEED'],
+    sections: () => [
+      ['What the unit says', [
+        ['It has the unit of ', entryLink('inertia', 'inertia'), ', and it adds to that of the parts that the joint moves.'],
+        [code('armature = inertia of the rotor × gear ratio²'), '. The ratio counts twice. With 100:1 the rotor turns 100 times faster '
+          + 'than the joint, and the gears make each push of the joint 100 times weaker at the rotor.'],
+        'It has no weight. Gravity does not pull on it, so it changes how fast a joint speeds up, and not where it comes to rest.']],
+      ['By hand', [
+        'A rotor of 50 g cm² is 0.000005 kg m². Behind gears of 100:1 it counts as 0.000005 × 100² = 0.05 kg m².',
+        'That is as much as a load of 0.2 kg at the end of a 0.5 m arm: 0.2 × 0.5² = 0.05 kg m².']],
+      ['In the USD file', [
+        ['The physics schema of USD has no armature, so each engine adds its own. PhysX has ', code('physxJoint:armature'), ', and ',
+          code('physxJointAxis:angular:armature'), ' for one axis. Newton has ', code('newton:armature'), ', and MuJoCo ', code('mjc:armature'), '.'],
+        'All of them are in kg m², or in kg for a sliding joint. There is no angle in this unit, so there is nothing to convert.']],
+      ['What goes wrong', [
+        'None at all, as in many files. The model then speeds up faster than the robot. In a small arm with strong gears, the rotors can '
+          + 'be most of the inertia.',
+        'The ratio counted once. With 100:1 the armature is then 100 times too small.',
+        'A large value that somebody chose to stop the model from shaking. The joint is then slower than the real one.']],
+      ['In proofmass-check', [
+        'The Newton engine reads all four attributes. PhysX reads its own two.',
+        'A strong drive on a light part can shake in Newton. The check then adds armature to that joint, and a note says how much.',
+        'INERTIA looks at the bodies only. An armature belongs to a joint, so it does not count there.']],
+    ],
+    figure: {
+      sliders: [{name: 'rotor', label: 'Inertia of the rotor', unit: 'g cm²', min: 1, max: 1000, log: true, value: 50},
+        {name: 'ratio', label: 'Gear ratio', unit: ': 1', min: 1, max: 200, step: 1, value: 100}, MASS, LENGTH],
+      compute(v) {
+        const armature = v.rotor * 1e-7 * v.ratio ** 2, arm = v.mass * v.length ** 2;  // 1 g cm² is 1e-7 kg m²
+        return {armature, arm, share: armature / (armature + arm), load: armature / v.length ** 2};
+      },
+      draw(v, r) {
+        const most = Math.max(r.armature, r.arm), wide = value => 20 + 400 * value / most;
+        const bar = (y, value, kind) => shape([[30, y], [wide(value) + 10, y], [wide(value) + 10, y + 34], [30, y + 34]], kind);
+        return [dot([85, 75], 20, 'hot'), dot([85, 75], 4, 'axis'), words(95, 124, `the rotor turns ${v.ratio}×`, 'middle'),
+          line([105, 75], [225, 75], 'target'), dot([275, 75], 50, 'thin'), dot([275, 75], 6, 'axis'), words(338, 80, 'the joint, once'),
+          words(30, 164, 'the arm and its load'), bar(172, r.arm, 'load'), words(30, 236, 'the rotor, through the gears'), bar(244, r.armature, 'hot-fill')];
+      },
+      say: (v, r) => `Through the gears, the rotor counts as ${number(r.armature)} kg m²: ${fixed(100 * r.share, 0)} % of the inertia that the joint moves.`,
+      facts: (v, r) => [['Armature', `${number(r.armature)} kg m²`], ['The arm and its load', `${number(r.arm)} kg m²`],
+        ['The rotor is like', `${number(r.load)} kg more at the end of the arm`]],
+    },
+  },
+  {
     id: 'friction', title: 'Friction', unit: 'no unit',
     plain: 'Put a book on a board, and lift one end of the board. At some angle the book starts to slide. The better the two surfaces '
       + 'grip, the steeper the board can get before that. Friction is the number behind this angle.',
@@ -515,6 +567,61 @@ const LAB = [
       say: (v, r) => `Gravity pulls the block down the slope with ${fixed(r.pull, 1)} N. Friction can hold ${fixed(r.grip, 1)} N, so the block `
         + `${r.stays ? 'stays' : 'slides'}.`,
       facts: (v, r) => [['Slides above', `${fixed(r.slides, 1)} deg`], ['The block', r.stays ? 'stays' : 'slides', r.stays]],
+    },
+  },
+  {
+    id: 'colliders', title: 'Colliders', unit: 'no unit',
+    plain: 'Pack a mug in cling film and pull it tight. You still see a mug, but your hand meets the film: it has no hole for a finger, '
+      + 'and no inside for coffee. An engine touches the film, not the mug. That film is the collider.',
+    brief: 'The shapes with which a body touches things. They are simpler than what you see, and a round one gets flat sides.',
+    where: 'the colliders of a body',
+    checks: ['DROP', 'DRIVE', 'GRIP'],
+    sections: () => [
+      ['What the shape says', [
+        'A box, a sphere, a cylinder and a capsule are exact, and quick to calculate.',
+        [code('convexHull'), ' is the film: the tightest shape without dents or holes. ', code('convexDecomposition'), ' cuts the part into '
+          + 'pieces, and gives each piece its own hull. So a mug gets its hole back.'],
+        [code('boundingCube'), ' and ', code('boundingSphere'), ' are the box and the ball around the part. ', code('none'),
+          ' keeps every triangle of the mesh.'],
+        `An engine keeps at most about ${HULL_CORNERS} corners of a hull. So a round part becomes a shape with flat sides.`]],
+      ['By hand', [
+        `The hull of a wheel has a circle of corners on each side, so ${HULL_CORNERS} corners give ${HULL_CORNERS / 2} around the rim. `
+          + `A wheel with a radius of 50 mm then has flat sides of 2 × 50 × sin(180° / ${HULL_CORNERS / 2}) = 9.8 mm.`,
+        `It goes up and down by 50 × (1 − cos(180° / ${HULL_CORNERS / 2})) = 0.24 mm as it rolls. With 8 corners it is 3.8 mm, and the robot shakes.`]],
+      ['In the USD file', [
+        ['A prim with the schema ', code('PhysicsCollisionAPI'), ' is a collider. For a mesh, ', code('physics:approximation'), ' names the shape '
+          + 'that the engine makes of it.'],
+        [code('physxConvexHullCollision:hullVertexLimit'), ` is the most corners that PhysX keeps, from 8 to ${HULL_CORNERS}.`],
+        'What you see and what collides are often two prims. The inspector shows either, or both together.']],
+      ['What goes wrong', [
+        'A hull around a part with a hole, such as a cup, a shelf or a hook. The hole is closed, and nothing goes in.',
+        'A round wheel or roller as a hull. Its flat sides make the robot shake or drift. A cylinder or a sphere rolls better, or '
+          + 'several slices next to each other.',
+        'A part without a collider. It goes through everything. And when its mass is not in the file, the engine has no shape to compute it from.',
+        'A collider much larger than the part. The robot stops before it touches anything.']],
+      ['In proofmass-check', [
+        `A note names the hulls of more than ${HULL_CORNERS} corners, because each engine makes them simpler in its own way.`,
+        'DROP lets an object fall on the floor, and looks at where its lowest collider comes to rest. DRIVE shows whether the wheels roll straight.',
+        'The 3D view shows the colliders as the checks read them. Compare them with the render meshes.']],
+    ],
+    figure: {
+      sliders: [{name: 'corners', label: 'Corners around the rim', unit: '', min: 3, max: 64, step: 1, value: 10},
+        {name: 'radius', label: 'Radius of the wheel', unit: 'mm', min: 10, max: 200, step: 5, value: 50},
+        {name: 'speed', label: 'Speed', unit: 'm/s', min: 0.1, max: 2, step: 0.1, value: 0.5}],
+      compute(v) {
+        const half = Math.PI / v.corners, flat = 2 * v.radius * Math.sin(half);
+        return {flat, bump: v.radius * (1 - Math.cos(half)), bumps: 1000 * v.speed / flat, all: 2 * v.corners, kept: 2 * v.corners <= HULL_CORNERS};
+      },
+      draw(v) {
+        // The wheel stands on one of its flat sides. Its size on the paper stays the same.
+        const at = [240, 140], reach = 115, half = Math.PI / v.corners, floor = at[1] + reach * Math.cos(half);
+        const rim = Array.from({length: v.corners}, (_, i) => along(...at, reach, -Math.PI / 2 + half + 2 * half * i));
+        return [line([60, floor], [420, floor], 'line'), shape(rim, 'load'), dot(at, reach, 'target'), rim.map(p => dot(p, 3, 'axis')),
+          line(rim[0], rim[v.corners - 1], 'hot'), dot(at, 6, 'axis'), words(at[0], floor + 28, `flat side ${fixed(2 * v.radius * Math.sin(half), 1)} mm`, 'middle')];
+      },
+      say: (v, r) => `The wheel rolls on flat sides of ${fixed(r.flat, 1)} mm, and its centre goes up and down by ${number(r.bump)} mm.`,
+      facts: (v, r) => [['Bumps', `${fixed(r.bumps, 0)} each second`], ['Corners of the hull', `${r.all}, on two sides`],
+        ['The engine', r.kept ? 'keeps them all' : `keeps ${HULL_CORNERS} of them`, r.kept]],
     },
   },
   {
@@ -576,6 +683,69 @@ const LAB = [
         ['The servo', r.holds ? 'holds the load' : 'cannot hold the load', r.holds]],
     },
   },
+  {
+    id: 'step', title: 'Physics step', unit: 's',
+    plain: 'A film is a row of still pictures. Between two of them, nobody knows what happened. An engine works like that too: it calculates '
+      + 'the robot at one moment, and then at the next. The step is the time between the two.',
+    brief: 'The time between two moments that the engine calculates. A shorter step is closer to the real motion, and takes longer.',
+    where: 'the physics scene of a stage, and the settings of the simulator',
+    checks: ['SPEED', 'TRACK'],
+    sections: () => [
+      ['What the unit says', [
+        `Settings often give it as steps in each second: ${LAB_STEPS.isaacsim} steps are 1/${LAB_STEPS.isaacsim} s, or ${fixed(1000 / LAB_STEPS.isaacsim, 1)} ms each.`,
+        ['In a simple engine, a force counts for the whole step. A ', entryLink('stiffness', 'stiff'), ' spring on a light part can throw it past its '
+          + 'target within one step. The next step then pulls back harder, and the swing grows until the model blows up.'],
+        'Some engines calculate the force at the end of the step instead, which is called implicit. That does not blow up, but with a long step it '
+          + 'makes a joint slower and softer than it is.']],
+      ['By hand', [
+        ['Without a brake, the longest step that does not blow up is ', code('2 / √(stiffness / inertia)'), '. 100 N m/rad on 0.05 kg m² gives '
+          + '2 / √2000 = 0.045 s.'],
+        'On 0.0005 kg m², a light finger, it gives 0.0045 s. A step of 1/60 s is then nearly four times too long.']],
+      ['In the USD file', [
+        ['A ', code('PhysicsScene'), ' prim can ask for a step: ', code('newton:timeStepsPerSecond'), ', and ', code('physxScene:timeStepsPerSecond'),
+          ' in older files.'],
+        'It belongs to the scene, not to the robot. The simulator that opens the robot usually has its own.']],
+      ['What goes wrong', [
+        'A drive tuned at one step and used at another. It can hold still at 1/240 s, and shake at 1/60 s.',
+        'A longer step to save time. Fast joints and light parts go wrong first.',
+        'Two simulators compared at two different steps. A difference between them then says little about the engines.']],
+      ['In proofmass-check', [
+        `Its steps are short: 1/${LAB_STEPS.physx} s in PhysX, and 1/${LAB_STEPS.newton} s in Newton. A physics scene in the asset does not change them.`,
+        'PhysX calculates a drive implicitly. Newton, with MuJoCo, does that only for the damping, and not for the stiffness. That is why its step is shorter.',
+        `SPEED runs at 1/${LAB_STEPS.isaacsim} s, the default step of Isaac Sim, because that is where a strong drive goes past its speed limit.`]],
+    ],
+    figure: {
+      sliders: [{name: 'step', label: 'Step', unit: 'ms', min: 0.5, max: 100, log: true, value: 17},
+        {name: 'stiffness', label: 'Stiffness', unit: 'N m/rad', min: 20, max: 2000, log: true, value: 100},
+        {name: 'inertia', label: 'Inertia', unit: 'kg m²', min: 0.0005, max: 1, log: true, value: 0.05}],
+      swings: 3,  // of the exact motion, across the drawing
+      compute(v) {
+        const speed = Math.sqrt(v.stiffness / v.inertia), step = v.step / 1000, seconds = this.swings * 2 * Math.PI / speed;
+        // A spring that starts 1 from its target, with no brake: the force of each step is that of the place where the step starts.
+        const places = [1];
+        let velocity = 0;
+        while (places.length * step <= seconds && Math.abs(places.at(-1)) < 5) {
+          velocity -= speed ** 2 * places.at(-1) * step;
+          places.push(places.at(-1) + velocity * step);
+        }
+        return {speed, seconds, places, longest: 2000 / speed, stays: speed * step < 2, perSwing: 2 * Math.PI / (speed * step)};
+      },
+      draw(v, r) {
+        const x = t => 40 + 400 * t / r.seconds, y = value => 145 - 62 * Math.max(-2, Math.min(2, value));
+        const curve = points => points.map(([a, b]) => `${x(a).toFixed(1)},${y(b).toFixed(1)}`).join(' ');
+        const exact = Array.from({length: 181}, (_, i) => r.seconds * i / 180).map(t => [t, Math.cos(r.speed * t)]);
+        const every = Math.ceil(r.places.length / 600);  // a short step gives more points than the drawing has pixels
+        const steps = r.places.map((value, i) => [i * v.step / 1000, value]).filter((_, i) => i % every === 0);
+        return [line([40, 145], [440, 145], 'line'), line([40, 20], [40, 270], 'line'), words(440, 290, `${number(1000 * r.seconds)} ms`, 'end'),
+          words(40, 290, '0', 'middle'), svg('polyline', {points: curve(exact), class: 'target'}), svg('polyline', {points: curve(steps), class: 'hot'}),
+          steps.length <= 80 ? steps.map(([t, value]) => dot([x(t), y(value)], 3.5, 'hot-fill')) : []];
+      },
+      say: (v, r) => (r.stays ? `The engine calculates ${fixed(r.perSwing, r.perSwing < 20 ? 1 : 0)} places in each swing. The dashed line is the exact motion.`
+        : 'Each step throws the joint further past its target: the model blows up. The dashed line is the exact motion.'),
+      facts: (v, r) => [['Steps', `${number(1000 / v.step)} each second`], ['Longest step here', `${number(r.longest)} ms`],
+        ['The swing', r.stays ? 'does not grow' : 'grows without end', r.stays]],
+    },
+  },
 ];
 
 /* The words of the GUI and of the results that have no number and no unit, and the parts of a real robot that they
@@ -588,9 +758,9 @@ const LAB_WORDS = [
       + 'does. A prismatic joint slides, as a drawer does. A fixed joint does not move.', entry: 'radian'},
     {id: 'articulation', word: 'Articulation', text: 'Bodies and joints that the engine calculates together, as one mechanism, such as a whole arm.'},
     {id: 'collider', word: 'Collider', text: 'The shape with which a body touches things. It is often simpler than the shape that you see. A part without '
-      + 'a collider goes through everything.', entry: 'friction'},
+      + 'a collider goes through everything.', entry: 'colliders'},
     {id: 'hull', word: 'Convex hull', text: 'The shape of a rubber sheet pulled tight around a part: it has no dents and no holes. Engines keep only '
-      + 'about 64 of its corners, so a round wheel gets flat sides.'},
+      + 'about 64 of its corners, so a round wheel gets flat sides.', entry: 'colliders'},
   ]],
   ['What moves the model', [
     {id: 'drive', word: 'Drive', text: 'The motor of a joint in the model: a spring, a brake, and the most force they may give.', entry: 'servo'},
@@ -603,6 +773,8 @@ const LAB_WORDS = [
   ]],
   ['On the real robot', [
     {id: 'motor', word: 'Motor', text: 'It makes torque from electricity. Alone it is fast and weak, so most joints have gears too.', entry: 'torque'},
+    {id: 'rotor', word: 'Rotor', text: 'The part of a motor that spins. It is small, but gears make a joint feel it as something much heavier.',
+      entry: 'armature'},
     {id: 'gear-ratio', word: 'Gear ratio', text: 'How many turns of the motor make one turn of the joint. With 100:1 the joint is 100 times slower. It is '
       + 'also 100 times stronger, less what the gears lose.', entry: 'servo'},
     {id: 'servo', word: 'Servo', text: 'A motor, gears, an angle sensor and a small controller in one box. You give it an angle, and it goes there and '
@@ -639,7 +811,10 @@ function labOfAttribute(name, type) {
   if (name === 'physics:mass' || name === 'physics:density') return 'mass';
   if (name === 'physics:centerOfMass') return 'centre-of-mass';
   if (/^(physxJoint|physxJointAxis:\w+):maxJointVelocity$|^newton:velocityLimit$/.test(name)) return 'speed';
+  if (/^((newton|mjc|physxJoint)|physxJointAxis:\w+):armature$/.test(name)) return 'armature';
   if (/^physics:(static|dynamic)Friction$/.test(name)) return 'friction';
+  if (name === 'physics:approximation' || name === 'physxConvexHullCollision:hullVertexLimit') return 'colliders';
+  if (/^(newton|physxScene):timeStepsPerSecond$/.test(name)) return 'step';
   if (/^drive:(angular|rot[XYZ]):physics:target(Position|Velocity)$/.test(name)) return 'radian';
   if (type === 'PhysicsRevoluteJoint' && /^physics:(lower|upper)Limit$/.test(name)) return 'radian';
   return null;

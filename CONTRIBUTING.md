@@ -14,7 +14,8 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-These need no GPU and no engine. They run in CI on Linux and Windows.
+These need no GPU and no engine. They run in CI on Linux and Windows. The tests of the GUI also use
+Node.js and an installed Chrome or Edge, and are skipped without them.
 
 ## How the code is built
 

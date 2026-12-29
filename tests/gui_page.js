@@ -19,6 +19,7 @@ let focused = null;  // the element that has the focus, and how it got it
 const MATCHES = {  // the selectors the page uses
   '.scroll': e => e.className.split(' ').includes('scroll'),
   '[aria-label]': e => 'aria-label' in e.attrs,
+  '.part': e => e.className.split(' ').includes('part'),
   'tr.picked': e => e.tag === 'tr' && e.className.split(' ').includes('picked'),
 };
 
@@ -41,6 +42,7 @@ class Element extends Node {
   prepend(...children) { this.children.unshift(...children); }
   focus(options) { focused = {element: this, options}; }
   scrollIntoView() {}
+  getBoundingClientRect() { return {top: 0, bottom: 0, left: 0, right: 0}; }
   contains(other) { return other === this || this.all().includes(other); }
   querySelectorAll(selector) { return this.all().filter(MATCHES[selector]); }
   querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
@@ -55,7 +57,7 @@ class Element extends Node {
   // A 2D context that keeps its state, as a canvas does, and each text drawn with the alignment it had.
   getContext() {
     this.context ||= new Proxy({textAlign: 'start'}, {get: (now, name) => name in now ? now[name]
-      : name === 'fillText' ? words => this.drawn.push({words, align: now.textAlign})
+      : name === 'fillText' ? (words, x, y) => this.drawn.push({words, x, y, align: now.textAlign})
         : name === 'measureText' ? () => ({width: 10}) : () => {}});
     return this.context;
   }
@@ -72,7 +74,7 @@ function open(hash, server) {
   const ids = {main: new Element('main'), crumbs: new Element('nav'), version: new Element('span')};
   const stored = new Map();
   const listeners = {};
-  const page = {main: ids.main, asked: [], held: new Map()};
+  const page = {main: ids.main, asked: [], held: new Map(), frames: []};
   let address = hash;
   const location = {
     search: '?token=t',
@@ -92,7 +94,7 @@ function open(hash, server) {
   const context = vm.createContext({
     window, location, fetch, Node, URLSearchParams, setTimeout, clearTimeout, setInterval, clearInterval,
     TextDecoder, ArrayBuffer, Uint8Array, Float32Array, DataView, IntersectionObserver: Observer, ResizeObserver: Observer,
-    requestAnimationFrame: () => 1, cancelAnimationFrame() {}, getComputedStyle: () => ({getPropertyValue: () => '#888888'}),
+    requestAnimationFrame: draw => page.frames.push(draw), cancelAnimationFrame() {}, getComputedStyle: () => ({getPropertyValue: () => '#888888'}),
     history: {state: null, replaceState: (_state, _title, to) => { address = to; }},
     document: {getElementById: id => ids[id], createElement: tag => new Element(tag),
       createElementNS: (_space, tag) => new Element(tag), addEventListener() {}, removeEventListener() {},
@@ -103,6 +105,7 @@ function open(hash, server) {
   for (const [, name] of scripts) vm.runInContext(fs.readFileSync(path.join(STATIC, name), 'utf8'), context, {filename: name});
   return Object.assign(page, {
     settle: () => new Promise(go => setTimeout(go, 20)),  // every answer that is not held has come
+    paint: () => page.frames.splice(0).forEach(draw => draw(0)),  // a browser does it by itself, here only a test does
     async go(to) { location.hash = to; await page.settle(); },
     hash: () => address,
     hold: name => page.held.set(name, []),
@@ -112,6 +115,10 @@ function open(hash, server) {
     button: text => ids.main.all().find(e => e.tag === 'button' && e.textContent.startsWith(text)),
     labelled: text => ids.main.all().find(e => (e.attrs['aria-label'] || '').startsWith(text)),
     row: text => ids.main.all().find(e => e.tag === 'tr' && e.attrs.tabindex && e.textContent.includes(text)),
+    // The inspector: a name on its left side, one of its switches, and the panel on its right side.
+    part: text => ids.main.all().find(e => e.className.split(' ').includes('part') && e.textContent.includes(text)),
+    choose: text => ids.main.all().find(e => e.tag === 'a' && e.textContent === text).click(),
+    panel: () => ids.main.all().find(e => e.className === 'work-right'),
     run: code => vm.runInContext(code, context),
     ticked: () => JSON.parse(vm.runInContext('JSON.stringify([...selected].map(refOf))', context)),
   });
@@ -139,7 +146,7 @@ const ARM = {name: 'arm', file: 'C:/arm.usda', sha256: 'a'.repeat(64), layers_sh
   render_meshes: {missing: 'none in this test'},
   prims: ['/arm', '/arm/base', '/arm/fore', '/arm/elbow'].map(path => ({path, type: 'Xform', schemas: ['PhysicsRigidBodyAPI'], attributes: {}, relationships: {}})),
   joints: [{name: 'elbow', prim: '/arm/elbow', kind: 'revolute', body0: '/arm/base', body1: '/arm/fore', pivot: [0, 0, 0], direction: [0, 0, 1],
-    lower: -1, upper: 1, rest: 0, limited: true, driven: true, pushed: false, drive: null, speed_limit: null, mimic: null, d6: null,
+    lower: -1, upper: 1, rest: 0, limited: true, driven: true, pushed: false, drive: null, max_speed: null, mimic: null, d6: null,
     carried_mass: 1, carried_centre: null, lever: null, gravity_load: null}]};
 const measured = (check, subject, ok) => ({check, subject, ok, case: '', quantity: 'error', margin: ok ? 0.1 : 2, bound: 'max', limit: 1,
   shown_value: '1', shown_unit: 'deg', shown_limit: '1'});
@@ -330,36 +337,128 @@ const SCENARIOS = {
   },
 
   async the_inspector_says_what_the_run_failed() {
-    let more = {verdicts: {HOLD: 'PASS', DRIVE: 'FAIL'}, measurements: [measured('DRIVE', '', false), measured('HOLD', 'elbow', true)]};
+    let more = {passed: false, verdicts: {HOLD: 'PASS', DRIVE: 'FAIL'}, measurements: [measured('DRIVE', '', false), measured('HOLD', 'elbow', true)]};
     const page = open(inspecting, {...inspected(), '/api/run': () => details('mujoco', more)});
     const banner = async start => {
       await page.go('#/x');
       await page.go(inspecting);
       return page.banners().map(b => b.textContent).find(text => text.startsWith(start));
     };
-    // DRIVE measures the whole asset, so no joint has its mark.
-    assert.match(await banner('The run arm'), /^The run arm · mujoco: DRIVE failed\. .*: 0 with one that failed/);
+    assert.equal(await banner('The run arm'), 'The run arm · mujoco: DRIVE failed.');  // on the whole asset, so no joint has its mark
+    assert.deepEqual(['arm', 'elbow'].map(name => page.part(name).textContent[0]), ['✕', '✓']);
     assert.match(await banner('The run is from'), /^The run is from mujoco\. .* the one for physx\.$/);
-    more = {verdicts: {HOLD: 'FAIL'}, measurements: [measured('HOLD', 'elbow', false)]};
-    assert.match(await banner('The run arm'), /: HOLD failed\. .*: 1 with one that failed/);
-    more = {verdicts: {HOLD: 'PASS'}};
-    assert.match(await banner('The run arm'), /: no check failed\./);
+    more = {passed: false, verdicts: {HOLD: 'FAIL'}, measurements: [measured('LOAD', '', true), measured('HOLD', 'elbow', false)]};
+    assert.match(await banner('The run arm'), /: HOLD failed\. In red: 1 joint with a measurement that failed\.$/);
+    assert.equal(page.part('elbow').textContent, '✕elbow200%');
+    assert.equal(page.part('arm').textContent, '✕arm200%');  // the row of the asset is of the whole run
+    more = {verdicts: {HOLD: 'PASS'}, measurements: [{...measured('HOLD', 'elbow', true), margin: 0.95}]};
+    assert.match(await banner('The run arm'), /: no check failed\. In amber: 1 joint that passed close to a limit\.$/);
     more = {verdicts: {}, error: 'the engine stopped'};
-    assert.match(await banner('The run arm'), /: stopped with an error\./);
+    assert.match(await banner('The run arm'), /: stopped with an error\.$/);
+  },
+
+  async the_panel_shows_what_the_run_measured_on_the_part_picked() {
+    // A joint and a body of one name: INERTIA measures the body, the other checks the joint.
+    const same = {...ARM, bodies: ARM.bodies.map(b => (b.name === 'fore' ? {...b, name: 'elbow'} : b))};
+    const measurements = [measured('DRIVE', '', false), measured('GRIP', 'tool', true), measured('INERTIA', 'elbow', false), measured('HOLD', 'elbow', true)];
+    const page = open(inspecting, {...inspected({verdicts: {}, measurements}), '/api/inspect': () => same});
+    await page.settle();
+    const checks = () => page.panel().all().filter(e => e.className === 'one-result').map(e => e.textContent.match(/[A-Z]{3,}/)[0]);
+    assert.deepEqual(checks(), ['DRIVE', 'GRIP']);  // nothing picked: what is on no joint and no body
+    page.part('elbow').click();
+    assert.deepEqual(checks(), ['HOLD']);
+    assert.match(page.panel().textContent, /Limits \?-57\.3 deg to 57\.3 deg/);
+    page.main.all().find(e => e.className === 'part' && e.attrs.title === '/arm/fore').click();
+    assert.deepEqual(checks(), ['INERTIA']);
+    page.part('arm').click();
+    assert.deepEqual(checks(), ['DRIVE', 'GRIP']);
+  },
+
+  async a_drive_of_type_acceleration_has_units_of_its_own() {
+    const drive = {stiffness: 100, damping: 5, max_force: 20, kind: 'position', mode: 'acceleration', target_position: 0, target_velocity: 0};
+    let joint = {drive};
+    const page = open(inspecting, {...inspected(), '/api/inspect': () => ({...ARM, joints: [{...ARM.joints[0], ...joint}]})});
+    const says = async () => {
+      await page.go('#/x');
+      await page.go(inspecting);
+      page.part('elbow').click();
+      assert.ok(page.row('elbow').textContent.includes(page.panel().textContent.match(/k 100.*(N m|N)(?=Phys|target)/)[0]));  // the table too
+      return page.panel().textContent.match(/k 100.*? · max 20 (N m|N)(?=target)/)[0];
+    };
+    // The spring gives rad/s² for each rad, or m/s² for each m. The max force is still a torque or a force.
+    assert.equal(await says(), 'k 100 1/s² · d 5 1/s · max 20 N m');
+    joint = {drive, kind: 'prismatic'};
+    assert.equal(await says(), 'k 100 1/s² · d 5 1/s · max 20 N');
+    joint = {drive: {...drive, mode: 'force'}};
+    assert.equal(await says(), 'k 100 N m/rad · d 5 N m s/rad · max 20 N m');
+    joint = {drive: {...drive, mode: 'force'}, kind: 'prismatic'};
+    assert.equal(await says(), 'k 100 N/m · d 5 N s/m · max 20 N');
   },
 
   async the_rows_of_the_inspector_take_the_keyboard() {
     const page = open(inspecting, inspected());
     await page.settle();
-    const picked = text => page.row(text).className.includes('picked');
-    page.row('elbow').fire('keydown', {key: ' '});  // Space plays and pauses the replay
-    assert.equal(picked('elbow'), false);
-    page.row('elbow').fire('keydown', {key: 'Enter'});
-    assert.equal(picked('elbow'), true);
+    const picked = found => found.className.includes('picked');
+    for (const elbow of [() => page.part('elbow'), () => page.row('elbow')]) {  // on the left side, and in the tables
+      page.part('arm').click();
+      elbow().fire('keydown', {key: ' '});  // Space plays and pauses the replay
+      assert.ok(!picked(elbow()));
+      elbow().fire('keydown', {key: 'Enter'});
+      assert.ok(picked(page.part('elbow')) && picked(page.row('elbow')));
+    }
     const body = page.main.all().filter(e => e.tag === 'tr' && e.attrs.title === '/arm/fore')[0];
     assert.equal(body.attrs.tabindex, '0');
     body.fire('keydown', {key: 'Enter'});
-    assert.ok(body.className.includes('picked') && !picked('elbow'));
+    assert.ok(picked(body) && picked(page.part('fore')) && !picked(page.row('elbow')));
+  },
+
+  async the_inspector_lists_the_wheels_by_side() {
+    const wheels = [['front_left', 'left', true], ['front_right', 'right', true], ['caster', 'centre', false]].map(([name, side, driven]) => ({name, side, driven}));
+    let more = {wheeled: {drive: 'differential', radius: 0.05, track: 0.3, axle_centre: [0, 0, 0.05], wheels}};
+    const page = open(inspecting, {...inspected(), '/api/inspect': () => ({...ARM, ...more})});
+    await page.settle();
+    assert.match(page.panel().textContent, /Drivedifferential.*300 mm.*50 mm.*On the leftfront_leftOn the rightfront_rightIn the centrecaster · not driven/);
+    const mobile = {drive: 'differential', radius: 0.05, track: 0.3, wheels: {left: {side: 'left', driven: true, spin: -1}}};
+    more = {derived_mobile: {mobile, notes: ['one wheel']}};
+    await page.go('#/x');
+    await page.go(inspecting);
+    assert.match(page.panel().textContent, /proposes the description below.*On the leftleft · spin -1proofmass-check describe-wheels "C:\/arm\.usda" --writeone wheel/);
+  },
+
+  async the_inspector_finds_and_filters_its_joints() {
+    const loose = {...ARM.joints[0], name: 'wheel', prim: '/arm/wheel', limited: false, driven: false}, still = {...loose, name: 'weld', kind: 'fixed'};
+    const page = open(inspecting, {...inspected(), '/api/inspect': () => ({...ARM, joints: [{...ARM.joints[0], drive: {kind: 'position'}}, loose, still]})});
+    await page.settle();
+    const shown = found => ['elbow', 'wheel', 'weld'].filter(name => !found(name).hidden);
+    const find = page.labelled('Find a joint or a body by name');
+    find.value = 'WHE';
+    find.fire('input');
+    assert.deepEqual(shown(page.part), ['wheel']);
+    assert.ok(!page.part('arm').hidden);  // the asset stays
+    find.value = '';
+    find.fire('input');
+    assert.deepEqual(shown(page.part), ['elbow', 'wheel', 'weld']);
+    assert.deepEqual(shown(page.row), ['elbow', 'wheel']);  // the table starts without the fixed joints
+    page.choose('Driven (1)');
+    assert.deepEqual(shown(page.row), ['elbow']);
+    page.choose('All (3)');
+    assert.deepEqual(shown(page.row), ['elbow', 'wheel', 'weld']);
+  },
+
+  async the_address_keeps_what_the_inspector_shows() {
+    const page = open(inspecting, inspected());
+    await page.settle();
+    page.choose('Bodies');
+    page.choose('Tables');
+    page.part('elbow').click();
+    const again = open(page.hash(), inspected());
+    await again.settle();
+    const on = label => again.labelled(label).children.find(e => e.className === 'on').textContent;
+    assert.deepEqual([on('What the left side lists'), on('The middle of the page')], ['Bodies', 'Tables']);
+    const list = name => again.labelled(name);
+    assert.ok(list('The joints').hidden && !list('The bodies').hidden);
+    assert.ok(!again.main.all().find(e => e.className === 'work-tables').hidden);
+    assert.match(again.panel().textContent, /^elbow/);
   },
 
   async the_next_clip_is_the_next_one_in_the_list() {
@@ -385,6 +484,26 @@ const SCENARIOS = {
     assert.ok(focused.element !== row && focused.element.className === 'picked');  // the list is drawn again
   },
 
+  async a_measurement_of_the_panel_plays_its_clips() {
+    const file = replayFile([{case: 'a', ok: false}, {check: 'DRIVE', subject: ''}, {check: 'STAND', subject: ''}]);
+    const measurements = [measured('DRIVE', '', false), measured('LOAD', '', true), measured('STAND', '', true)];
+    const server = {...inspected({replay: true, verdicts: {}, measurements}), '/api/replay': () => file};
+    const page = open(inspecting, server);
+    await page.settle();
+    const now = at => at.main.all().find(e => e.className === 'clip-title').textContent.trim();
+    assert.match(now(page), /HOLD · elbow · a$/);
+    page.part('arm').click();
+    const plays = page.panel().all().filter(e => e.className === 'play').map(e => e.attrs['aria-label']);
+    assert.deepEqual(plays, ['Play DRIVE', 'Play STAND']);  // LOAD runs no step, so the replay has no clip of it
+    page.labelled('Play STAND').click();
+    assert.match(now(page), /STAND$/);
+    assert.match(page.panel().textContent, /^arm/);  // a clip of the whole asset leaves the pick
+    page.choose('Of STAND (1)');
+    const again = open(page.hash(), server);
+    await again.settle();
+    assert.match(now(again), /STAND$/);
+  },
+
   async a_reload_keeps_the_prim_picked_beside_a_replay() {
     const file = replayFile([{case: 'a', force: 2}]);
     const server = {...inspected({replay: true}), '/api/replay': () => file};
@@ -407,7 +526,8 @@ const SCENARIOS = {
     const chart = page.labelled('The force at the chosen joint');
     assert.ok(chart.drawn.some(t => t.words === '0 s'));  // the chart of the first clip
     page.labelled('Next clip').click();
-    assert.deepEqual(chart.drawn.at(-1), {words: 'The engine gave no force for this joint.', align: 'left'});
+    const {words, align} = chart.drawn.at(-1);
+    assert.deepEqual({words, align}, {words: 'The engine gave no force for this joint.', align: 'left'});
   },
 
   async the_lab_opens_each_entry_and_goes_on_to_the_next() {
@@ -418,7 +538,7 @@ const SCENARIOS = {
     const [words, ...entries] = links();
     assert.deepEqual(words, ['#/lab/words', 'Words']);
     assert.deepEqual(entries.map(([, title]) => title), ['Radian', 'Mass and density', 'Torque', 'Centre of mass', 'Inertia', 'Stiffness',
-      'Damping', 'Speed limit', 'Friction', 'From a servo to a drive']);
+      'Damping', 'Speed limit', 'Armature', 'Friction', 'Colliders', 'From a servo to a drive', 'Physics step']);
     for (const [i, [href, title]] of entries.entries()) {
       await page.go(href);
       assert.ok(page.title().startsWith(title));
@@ -521,6 +641,34 @@ const SCENARIOS = {
     near(servo.stiffness, 18.7, 0.05);
     assert.ok(servo.holds && !compute('servo', {stall: 9, sixty: 0.2, load: 1, sag: 3}).holds);
 
+    // The numbers that the entries on armature, colliders and the step work out by hand.
+    const rotor = compute('armature', {rotor: 50, ratio: 100, mass: 2, length: 0.5});
+    near(rotor.armature, 0.05);
+    near(rotor.load, 0.2);
+    near(rotor.share, 0.05 / 0.55);
+    const wheel = compute('colliders', {corners: 32, radius: 50, speed: 0.5});
+    near(wheel.flat, 9.8, 0.01);
+    near(wheel.bump, 0.24, 0.001);
+    assert.ok(wheel.kept && !compute('colliders', {corners: 33, radius: 50, speed: 0.5}).kept);  // two sides of 32 are 64 corners
+    near(compute('colliders', {corners: 8, radius: 50, speed: 0.5}).bump, 3.8, 0.01);
+    near(compute('step', {step: 1, stiffness: 100, inertia: 0.05}).longest, 44.7, 0.05);
+    near(compute('step', {step: 1, stiffness: 100, inertia: 0.0005}).longest, 4.47, 0.005);
+    // Just below the longest step the swing stays, and just above it grows.
+    for (const [step, stays] of [[44.6, true], [44.9, false]]) {
+      const found = compute('step', {step, stiffness: 100, inertia: 0.05});
+      assert.equal(found.stays, stays);
+      let [place, velocity, most] = [1, 0, 0];
+      for (let i = 0; i < 2000; i += 1) {
+        velocity -= 100 / 0.05 * place * step / 1000;
+        place += velocity * step / 1000;
+        most = Math.max(most, Math.abs(place));
+      }
+      assert.equal(most < 100, stays);
+    }
+    // A short step follows the exact motion.
+    const fine = compute('step', {step: 0.5, stiffness: 100, inertia: 0.05});
+    fine.places.forEach((place, i) => near(place, Math.cos(fine.speed * i * 0.0005), 0.05));
+
     // The formula of the drive's answer, against small steps of torque = stiffness x error - damping x speed:
     // too little damping, just enough, and too much.
     near(compute('damping', {damping: 3, stiffness: 100, inertia: 0.25}).least, 10);
@@ -545,15 +693,24 @@ const SCENARIOS = {
       {...ARM.prims[0], path: '/arm/base/pad', type: 'Cube', collider: {body: '/arm/base', approximation: null, material}}];
     const page = open(inspecting, {...inspected(), '/api/inspect': () => ({...ARM, prims})});
     await page.settle();
-    const marks = () => page.main.all().filter(e => e.className === 'why');
-    const table = [['words/joint', '?'], ['radian', '?'], ['stiffness', 'k?'], ['damping', 'd?'], ['speed', '?'], ['torque', '?'],
-      ['words/mimic', '?'], ['mass', '?'], ['centre-of-mass', '?'], ['inertia', '?'], ['words/collider', '?'], ['friction', '?']];
-    assert.deepEqual(marks().map(e => [e.attrs.href.replace('#/lab/', ''), e.textContent]), table);
-    assert.ok(marks().every(e => e.attrs.target === '_blank'));  // the inspector keeps its place
-    assert.match(marks()[2].attrs.title, /^Stiffness, N m\/rad\. How much torque/);
-    assert.match(marks()[0].attrs.title, /^Joint\. It connects two bodies/);
-    page.row('elbow').click();  // its prim's attributes: the limit and the stiffness have an entry, the axis has none
-    assert.deepEqual(marks().slice(table.length).map(e => e.attrs.href), ['#/lab/radian', '#/lab/stiffness']);
+    const marks = found => found.all().filter(e => e.className === 'why');
+    const shown = found => marks(found).map(e => [e.attrs.href.replace('#/lab/', ''), e.textContent]);
+    const tables = page.main.all().find(e => e.className === 'work-tables');
+    assert.deepEqual(shown(tables), [['words/joint', '?'], ['radian', '?'], ['stiffness', 'k?'], ['damping', 'd?'], ['speed', '?'], ['torque', '?'],
+      ['words/mimic', '?'], ['mass', '?'], ['centre-of-mass', '?'], ['inertia', '?'], ['colliders', '?'], ['friction', '?']]);
+    assert.ok(marks(page.main).every(e => e.attrs.target === '_blank'));  // the inspector keeps its place
+    assert.match(marks(tables)[2].attrs.title, /^Stiffness, N m\/rad\. How much torque/);
+    assert.match(marks(tables)[0].attrs.title, /^Joint\. It connects two bodies/);
+    assert.deepEqual(shown(page.panel()), [['words/articulation', '?']]);
+    // The joint's own values, and then its prim's attributes: the limit and the stiffness have an entry, the axis has none.
+    page.part('elbow').click();
+    assert.deepEqual(shown(page.panel()), [['words/joint', '?'], ['radian', '?'], ['stiffness', 'k?'], ['damping', 'd?'], ['speed', '?'],
+      ['radian', '?'], ['stiffness', '?']]);
+    page.main.all().find(e => e.attrs.title === '/arm/base/pad').click();
+    assert.deepEqual(shown(page.panel()), [['colliders', '?'], ['friction', '?']]);
+    page.part('base').click();
+    assert.deepEqual(shown(page.panel()), [['inertia', '?'], ['colliders', '?']]);
+    page.run(`for (const e of LAB) labMark(e.id); for (const [, words] of LAB_WORDS) for (const w of words) wordMark(w.id)`);
     const of = (name, type) => page.run(`labOfAttribute('${name}', '${type}')`);
     assert.equal(of('physics:lowerLimit', 'PhysicsPrismaticJoint'), null);  // a length
     assert.equal(of('drive:linear:physics:targetPosition', 'PhysicsPrismaticJoint'), null);
@@ -566,7 +723,26 @@ const SCENARIOS = {
       assert.equal(of(name, 'PhysicsRevoluteJoint'), 'speed');
     }
     assert.equal(of('physics:dynamicFriction', 'Material'), 'friction');
+    for (const name of ['newton:armature', 'mjc:armature', 'physxJoint:armature', 'physxJointAxis:angular:armature']) {
+      assert.equal(of(name, 'PhysicsRevoluteJoint'), 'armature');
+    }
+    assert.equal(of('physics:approximation', 'Mesh'), 'colliders');
+    assert.equal(of('physxConvexHullCollision:hullVertexLimit', 'Mesh'), 'colliders');
+    for (const name of ['newton:timeStepsPerSecond', 'physxScene:timeStepsPerSecond']) assert.equal(of(name, 'PhysicsScene'), 'step');
     assert.equal(of('physxJoint:jointFriction', 'PhysicsRevoluteJoint'), null);  // the friction of a joint is another value
+  },
+
+  async the_limits_of_a_joint_do_not_cover_each_other() {
+    // It turns by almost 180 deg each way, so its two limits are at the same place.
+    const joints = [{...ARM.joints[0], lower: -3.14, upper: 3.14}];
+    const page = open(inspecting, {...inspected(), '/api/inspect': () => ({...ARM, joints})});
+    await page.settle();
+    page.part('elbow').click();
+    page.paint();
+    const canvas = page.main.all().find(e => e.tag === 'canvas' && e.className === 'viewer');
+    const label = start => canvas.drawn.findLast(t => t.words.startsWith(start));
+    assert.ok(Math.abs(label('lower').x - label('upper').x) < 10);
+    assert.ok(Math.abs(label('lower').y - label('upper').y) >= 14);
   },
 
   async cylinders_are_drawn_when_the_hulls_are_too_many() {

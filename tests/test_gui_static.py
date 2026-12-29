@@ -45,6 +45,18 @@ def test_the_lab_quotes_the_numbers_of_the_rules():
     assert quoted == {name: getattr(rules, name) for name in quoted} and len(quoted) == 15
 
 
+def test_the_lab_quotes_the_steps_of_the_engines():
+    """Read from the engines' files, not imported: an engine's module needs its engine."""
+    script = (STATIC / "lab.js").read_text(encoding="utf-8")
+    quoted = dict(re.findall(r"(\w+): (\d+)", re.search(r"^const LAB_STEPS = \{([^}]*)\};", script, re.M).group(1)))
+    steps = {}
+    for engine in ("physx", "newton"):
+        source = (Path(rules.__file__).parent / "engines" / f"{engine}.py").read_text(encoding="utf-8")
+        above, _, below = re.search(r"^STEP = ([\d.]+)( / (\d+))?", source, re.M).groups()
+        steps[engine] = round(float(below or 1) / float(above))
+    assert {name: int(value) for name, value in quoted.items()} == steps | {"isaacsim": round(1 / rules.SPEED_DT)}
+
+
 def test_the_lab_names_checks_that_exist():
     script = (STATIC / "lab.js").read_text(encoding="utf-8")
     named = {name for names in re.findall(r"checks: \[([^\]]*)\]", script) for name in re.findall(r"'(\w+)'", names)}
