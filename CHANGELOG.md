@@ -8,8 +8,10 @@ and the spec version.
 
 ## [Unreleased]
 
-The checks follow docs/spec.md, version 0.27. INERTIA can turn from a PASS or an N/A into a FAIL. Of 114 USD files
-that we read with both versions, only the drone below changed.
+## [0.26.0] - 2026-12-30
+
+The checks follow docs/spec.md, version 0.27. Run an asset again when its USD gives a body an inertia: INERTIA can turn
+from a PASS or an N/A into a FAIL. Of 114 USD files that we read with both versions, only the drone below changed.
 
 ### Added
 
@@ -1301,7 +1303,8 @@ The first release. The checks follow docs/spec.md, version 0.2.
 - The `proofmass-check` command: `run` and `list-checks`.
 - Engines: PhysX in Isaac Sim 6.1, and Newton as an experiment.
 
-[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.25.0...HEAD
+[Unreleased]: https://github.com/proofmass/proofmass-check/compare/v0.26.0...HEAD
+[0.26.0]: https://github.com/proofmass/proofmass-check/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/proofmass/proofmass-check/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/proofmass/proofmass-check/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/proofmass/proofmass-check/compare/v0.22.0...v0.23.0
